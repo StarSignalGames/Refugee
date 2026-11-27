@@ -36,20 +36,39 @@ pub struct Tex2D {
 impl Tex2D {
     const FORMAT: vk::Format = vk::Format::R8G8B8A8_SRGB;
 
-    /// Loads an image file (PNG, JPEG, BMP, TGA) and uploads it to the GPU.
+    /// Loads an image file (PNG, JPEG, BMP, TGA) as colour data (sRGB: decoded to linear when sampled).
     pub fn load(gfx: &Graphics, path: impl AsRef<Path>) -> Result<Self> {
+        Self::load_with_format(gfx, path, Self::FORMAT)
+    }
+
+    /// Loads an image file as non-colour data (normal, roughness, metallic, occlusion): the
+    /// values are used as stored, with no sRGB decoding.
+    pub fn load_linear(gfx: &Graphics, path: impl AsRef<Path>) -> Result<Self> {
+        Self::load_with_format(gfx, path, vk::Format::R8G8B8A8_UNORM)
+    }
+
+    fn load_with_format(gfx: &Graphics, path: impl AsRef<Path>, format: vk::Format) -> Result<Self> {
         let path = path.as_ref();
         let img = image::open(path)
             .map_err(|e| format!("failed to load texture '{}': {e}", path.display()))?
             .into_rgba8();
         let (width, height) = img.dimensions();
-        let tex = Self::from_rgba8(gfx, width, height, img.as_raw())?;
+        let tex = Self::from_rgba8_format(gfx, width, height, img.as_raw(), format)?;
         println!("[engine] Tex2D loaded '{}' ({width}x{height})", path.display());
         Ok(tex)
     }
 
-    /// Creates a texture from tightly packed RGBA8 pixels (`width * height * 4` bytes).
+    /// Creates a colour texture (sRGB) from tightly packed RGBA8 pixels (`width * height * 4` bytes).
     pub fn from_rgba8(gfx: &Graphics, width: u32, height: u32, pixels: &[u8]) -> Result<Self> {
+        Self::from_rgba8_format(gfx, width, height, pixels, Self::FORMAT)
+    }
+
+    /// Creates a non-colour texture (UNORM, no sRGB decoding) from RGBA8 pixels.
+    pub fn from_rgba8_linear(gfx: &Graphics, width: u32, height: u32, pixels: &[u8]) -> Result<Self> {
+        Self::from_rgba8_format(gfx, width, height, pixels, vk::Format::R8G8B8A8_UNORM)
+    }
+
+    fn from_rgba8_format(gfx: &Graphics, width: u32, height: u32, pixels: &[u8], format: vk::Format) -> Result<Self> {
         if width == 0 || height == 0 {
             return Err("texture size must be non-zero".into());
         }
@@ -87,7 +106,7 @@ impl Tex2D {
             device.create_image(
                 &vk::ImageCreateInfo::default()
                     .image_type(vk::ImageType::TYPE_2D)
-                    .format(Self::FORMAT)
+                    .format(format)
                     .extent(extent)
                     .mip_levels(1)
                     .array_layers(1)
@@ -149,7 +168,7 @@ impl Tex2D {
                 &vk::ImageViewCreateInfo::default()
                     .image(image)
                     .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(Self::FORMAT)
+                    .format(format)
                     .subresource_range(COLOR_RANGE),
                 None,
             )?

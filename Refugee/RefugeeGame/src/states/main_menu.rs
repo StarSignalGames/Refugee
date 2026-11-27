@@ -33,11 +33,12 @@ const BUTTONS: [(&str, MenuAction); 4] = [
 /// has its own sound).
 const THEME: &str = "Music/Menu/ThemeSong.mp3";
 
-const WINDOW_WIDTH: f32 = 340.0;
+// All sizes are in UI units: the UI is designed for 1920x1080 and scaled to the real screen.
+const WINDOW_WIDTH: f32 = 460.0;
 /// Space between buttons.
-const BUTTON_GAP: f32 = 14.0;
+const BUTTON_GAP: f32 = 18.0;
 /// Space between the window and the bottom edge of the screen.
-const BOTTOM_MARGIN: f32 = 40.0;
+const BOTTOM_MARGIN: f32 = 70.0;
 
 pub struct StateMainMenu {
     ui: Option<GameUI>,
@@ -115,13 +116,17 @@ impl AppState for StateMainMenu {
 
     fn on_update(&mut self, ctx: &mut StateContext, input: &Input) {
         if let (Some(ui), Some(window)) = (&mut self.ui, self.window) {
-            // Bottom center, following window resizes.
-            let (screen_w, screen_h) = input.window_size();
+            ui.update(input);
+            // Bottom center of the screen, whatever its size or aspect ratio: `bounds()` is
+            // the whole visible screen in UI units.
+            let screen = ui.bounds();
             ui.with_control(window, |w| {
                 let (width, height) = w.size();
-                w.set_position((screen_w - width) * 0.5, screen_h - height - BOTTOM_MARGIN);
+                w.set_position(
+                    screen.x + (screen.w - width) * 0.5,
+                    screen.bottom() - height - BOTTOM_MARGIN,
+                );
             });
-            ui.update(input);
         }
         match self.chosen.take() {
             None => {}

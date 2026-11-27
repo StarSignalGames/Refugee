@@ -1,0 +1,125 @@
+//! The lab's front window: one button per test, in a scrolling window.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use refugee_engine::{AppState, FontRole, GameUI, IButton, IControl, IVBox, IWindow, Input, Rect, SmartDraw, StateContext, ThemeColor};
+
+use crate::common::{DESIGN, new_ui};
+use crate::drawing_test::StateDrawingTest;
+use crate::gui_test::StateGuiTest;
+use crate::render_test::{Mode, StateRender3d};
+use crate::simple3d_test::StateSimple3d;
+use crate::skeletal_test::StateSkeletal;
+
+#[derive(Clone, Copy)]
+enum Choice {
+    Gui,
+    Drawing,
+    Simple3d,
+    Render3dSimple,
+    Render3dPbr,
+    Environment,
+    Mirror,
+    Shadows,
+    SunShadows,
+    Skeletal,
+    Quit,
+}
+
+/// The tests, in the order they are listed. To add a test: write its state, add a `Choice`,
+/// and add a line here.
+const TESTS: [(&str, Choice); 11] = [
+    ("GUI test", Choice::Gui),
+    ("SmartDraw test", Choice::Drawing),
+    ("3D Simple Test", Choice::Simple3d),
+    ("3D Render Test(Simple)", Choice::Render3dSimple),
+    ("3D Render Test(PBR)", Choice::Render3dPbr),
+    ("Environment Mapping", Choice::Environment),
+    ("Mirror Environment Test", Choice::Mirror),
+    ("Point Light Shadows", Choice::Shadows),
+    ("Directional Light Shadows (VSM)", Choice::SunShadows),
+    ("Skeletal Animation", Choice::Skeletal),
+    ("Quit", Choice::Quit),
+];
+
+/// Size of the window that holds the test buttons. Shorter than the list, so it scrolls.
+const LIST_SIZE: (f32, f32) = (380.0, 300.0);
+
+pub struct StateLabMenu {
+    ui: Option<GameUI>,
+    chosen: Rc<Cell<Option<Choice>>>,
+}
+
+impl StateLabMenu {
+    pub fn new() -> Self {
+        Self { ui: None, chosen: Rc::new(Cell::new(None)) }
+    }
+}
+
+impl AppState for StateLabMenu {
+    fn on_enter(&mut self, ctx: &mut StateContext) {
+        if self.ui.is_some() {
+            return; // back from a test: the buttons are still there
+        }
+        let m = ctx.theme().metrics();
+        let mut ui = new_ui(ctx);
+
+        // All the tests in one window. The buttons stack in a vertical box, and the window
+        // scrolls when they do not all fit.
+        let mut list = IWindow::new()
+            .at(DESIGN.0 * 0.5 - LIST_SIZE.0 * 0.5, 170.0)
+            .sized(LIST_SIZE.0, LIST_SIZE.1)
+            .with_title("Tests");
+        let mut stack = IVBox::new()
+            .at(0.0, 0.0)
+            .sized(LIST_SIZE.0 - 2.0 * m.border_width, 0.0)
+            .padding(m.padding)
+            .spacing(12.0)
+            .stretch()
+            .shrink_to_fit();
+        for (label, choice) in TESTS {
+            let chosen = self.chosen.clone();
+            stack.add_child(Box::new(
+                IButton::new(label).sized(100.0, m.button_height).on_click(move || chosen.set(Some(choice))),
+            ));
+        }
+        list.add_child(Box::new(stack));
+        ui.add(list);
+        self.ui = Some(ui);
+    }
+
+    fn on_update(&mut self, ctx: &mut StateContext, input: &Input) {
+        if let Some(ui) = &mut self.ui {
+            ui.update(input);
+        }
+        match self.chosen.take() {
+            Some(Choice::Gui) => ctx.push(StateGuiTest::new()),
+            Some(Choice::Drawing) => ctx.push(StateDrawingTest::new()),
+            Some(Choice::Simple3d) => ctx.push(StateSimple3d::new()),
+            Some(Choice::Render3dSimple) => ctx.push(StateRender3d::new(Mode::Simple)),
+            Some(Choice::Render3dPbr) => ctx.push(StateRender3d::new(Mode::Pbr)),
+            Some(Choice::Environment) => ctx.push(StateRender3d::new(Mode::Environment)),
+            Some(Choice::Mirror) => ctx.push(StateRender3d::new(Mode::Mirror)),
+            Some(Choice::Shadows) => ctx.push(StateRender3d::new(Mode::Shadows)),
+            Some(Choice::SunShadows) => ctx.push(StateRender3d::new(Mode::Sun)),
+            Some(Choice::Skeletal) => ctx.push(StateSkeletal::new()),
+            Some(Choice::Quit) => ctx.quit(),
+            None => {}
+        }
+    }
+
+    fn on_render(&mut self, ctx: &mut StateContext, sd: &mut SmartDraw) {
+        let theme = ctx.theme();
+        sd.draw_rect(Rect::new(0.0, 0.0, DESIGN.0, DESIGN.1), theme.color(ThemeColor::Background));
+        if let Some(font) = theme.font(FontRole::Title) {
+            sd.draw_text_centered(font, "Refugee Lab", Rect::new(0.0, 80.0, DESIGN.0, 60.0), theme.color(ThemeColor::Text));
+        }
+        if let Some(font) = theme.font(FontRole::Body) {
+            sd.draw_text_centered(font, "Pick a test", Rect::new(0.0, 130.0, DESIGN.0, 30.0), theme.color(ThemeColor::TextDim));
+        }
+        if let Some(ui) = &mut self.ui {
+            ui.render(sd);
+        }
+    }
+}

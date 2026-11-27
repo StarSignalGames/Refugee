@@ -1,5 +1,9 @@
 //! Input state, refreshed by the engine and handed to [`App::update`](crate::App::update).
 
+use std::collections::HashSet;
+
+pub use winit::keyboard::KeyCode;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseButton {
     Left,
@@ -23,6 +27,10 @@ impl MouseButton {
 #[derive(Debug, Clone, Default)]
 pub struct Input {
     mouse: (f32, f32),
+    /// Mouse position at the previous frame, for the per-frame delta.
+    last_mouse: (f32, f32),
+    mouse_delta: (f32, f32),
+    keys: HashSet<KeyCode>,
     mouse_inside: bool,
     down: [bool; MouseButton::COUNT],
     pressed: [bool; MouseButton::COUNT],
@@ -41,6 +49,16 @@ impl Input {
     /// Whether the mouse cursor is over the window.
     pub fn mouse_in_window(&self) -> bool {
         self.mouse_inside
+    }
+
+    /// How far the mouse moved since the previous frame, in pixels.
+    pub fn mouse_delta(&self) -> (f32, f32) {
+        self.mouse_delta
+    }
+
+    /// Keyboard key is currently held (by its physical position, so WASD works on any layout).
+    pub fn key_down(&self, key: KeyCode) -> bool {
+        self.keys.contains(&key)
     }
 
     /// Button is currently held.
@@ -73,18 +91,22 @@ impl Input {
         self.window_size
     }
 
-    // ---- engine-side updates ----------------------------------------------------------
+    // ---- updates --------------------------------------------------------------------------
+    //
+    // The engine calls these as window events arrive. They are public so tests can build an
+    // `Input` by hand ("the mouse moved here, the button went down") and feed it to
+    // `GameUI::update` without a real mouse. Call `end_frame` after each simulated frame.
 
-    pub(crate) fn set_mouse_position(&mut self, x: f32, y: f32) {
+    pub fn set_mouse_position(&mut self, x: f32, y: f32) {
         self.mouse = (x, y);
         self.mouse_inside = true;
     }
 
-    pub(crate) fn set_mouse_inside(&mut self, inside: bool) {
+    pub fn set_mouse_inside(&mut self, inside: bool) {
         self.mouse_inside = inside;
     }
 
-    pub(crate) fn set_button(&mut self, button: MouseButton, is_down: bool) {
+    pub fn set_button(&mut self, button: MouseButton, is_down: bool) {
         let i = button.index();
         if is_down && !self.down[i] {
             self.pressed[i] = true;
@@ -94,20 +116,30 @@ impl Input {
         self.down[i] = is_down;
     }
 
-    pub(crate) fn add_scroll(&mut self, delta: f32) {
+    pub fn add_scroll(&mut self, delta: f32) {
         self.scroll += delta;
     }
 
-    pub(crate) fn set_window_size(&mut self, width: u32, height: u32) {
+    pub fn set_key(&mut self, key: KeyCode, is_down: bool) {
+        if is_down {
+            self.keys.insert(key);
+        } else {
+            self.keys.remove(&key);
+        }
+    }
+
+    pub fn set_window_size(&mut self, width: u32, height: u32) {
         self.window_size = (width as f32, height as f32);
     }
 
-    pub(crate) fn begin_frame(&mut self, delta_time: f32) {
+    pub fn begin_frame(&mut self, delta_time: f32) {
         self.delta_time = delta_time;
+        self.mouse_delta = (self.mouse.0 - self.last_mouse.0, self.mouse.1 - self.last_mouse.1);
+        self.last_mouse = self.mouse;
     }
 
     /// Clears the one-frame events once the app has seen them.
-    pub(crate) fn end_frame(&mut self) {
+    pub fn end_frame(&mut self) {
         self.pressed = Default::default();
         self.released = Default::default();
         self.scroll = 0.0;

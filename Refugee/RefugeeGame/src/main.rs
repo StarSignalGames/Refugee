@@ -77,7 +77,7 @@ impl App for Refugee {
             title: format!("Refugee {}", self.version),
             width: 1280,
             height: 720,
-            window_mode: WindowMode::Windowed,
+            window_mode: WindowMode::Fullscreen, // borderless, at the desktop resolution
             vsync: false,
             // The logos are on black.
             clear_color: [0.0, 0.0, 0.0, 1.0],

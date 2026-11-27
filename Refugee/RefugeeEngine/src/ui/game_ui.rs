@@ -1,14 +1,36 @@
 //! [`GameUI`]: owns the root control and drives the whole UI.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use glam::{Mat4, Vec3};
 
 use crate::{Camera, Input, MouseButton, Rect, SmartDraw};
 
-use super::control::{ControlId, IControl, MouseEvent};
-use super::panel::IPanel;
+use super::control::{ControlBase, ControlId, IControl, MouseEvent};
 use super::theme::{AppTheme, DefaultTheme};
+
+/// The UI's root control: sits at the design origin, so children are positioned in design
+/// coordinates, but a `fill_parent` child covers the whole screen (which may reach past the
+/// design area into negative coordinates).
+struct RootPanel {
+    base: ControlBase,
+    visible: Rc<Cell<Rect>>,
+}
+
+impl IControl for RootPanel {
+    fn base(&self) -> &ControlBase {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut ControlBase {
+        &mut self.base
+    }
+
+    fn fill_rect(&self) -> Rect {
+        self.visible.get()
+    }
+}
 
 /// Moves the origin of a control's children (see [`IControl::child_origin`]).
 fn child_space(world: &Mat4, control: &dyn IControl) -> Mat4 {
@@ -22,6 +44,9 @@ fn child_space(world: &Mat4, control: &dyn IControl) -> Mat4 {
 
 /// Default distance from the camera to the screen plane, in pixels.
 const DEFAULT_CAMERA_DISTANCE: f32 = 1000.0;
+
+/// The resolution UIs are laid out for unless told otherwise.
+const DEFAULT_DESIGN_SIZE: (f32, f32) = (1920.0, 1080.0);
 
 /// The game's UI. Holds the root control, and each frame:
 /// - [`update`](Self::update) runs control updates and turns mouse input into events
@@ -42,6 +67,48 @@ pub struct GameUI {
     last_mouse: (f32, f32),
     camera_distance: f32,
     theme: Rc<dyn AppTheme>,
+    /// The whole screen in UI units, shared with the root control (which fills children
+    /// with it).
+    visible: Rc<Cell<Rect>>,
+    /// The resolution the UI is laid out for. See [`set_design_size`](Self::set_design_size).
+    design_size: (f32, f32),
+    /// How the design area maps onto the screen; refreshed by `update`.
+    view: View,
+}
+
+/// Mapping from UI units to screen pixels: a uniform scale, and where the design area's
+/// top-left corner lands on the screen.
+#[derive(Debug, Clone, Copy)]
+struct View {
+    screen: (f32, f32),
+    scale: f32,
+    origin: (f32, f32),
+}
+
+impl View {
+    /// The design area is scaled uniformly as large as fits the screen and centered.
+    fn fit(screen: (f32, f32), design: (f32, f32)) -> Self {
+        let scale = (screen.0 / design.0).min(screen.1 / design.1);
+        let origin = ((screen.0 - design.0 * scale) * 0.5, (screen.1 - design.1 * scale) * 0.5);
+        Self { screen, scale, origin }
+    }
+
+    /// UI units -> screen pixels.
+    fn matrix(&self) -> Mat4 {
+        Mat4::from_translation(Vec3::new(self.origin.0, self.origin.1, 0.0))
+            * Mat4::from_scale(Vec3::splat(self.scale))
+    }
+
+    /// The whole screen in UI units. Larger than the design area when the screen's aspect
+    /// ratio differs from the design's (the design area stays centered in it).
+    fn visible(&self) -> Rect {
+        Rect::new(
+            -self.origin.0 / self.scale,
+            -self.origin.1 / self.scale,
+            self.screen.0 / self.scale,
+            self.screen.1 / self.scale,
+        )
+    }
 }
 
 impl GameUI {
@@ -53,17 +120,54 @@ impl GameUI {
 
     /// A UI whose controls are drawn and sized by `theme`.
     pub fn with_theme(theme: Rc<dyn AppTheme>) -> Self {
-        let mut root = IPanel::new();
-        root.base_mut().name = "root".into();
-        root.set_mouse_enabled(false); // the root itself is never hovered
+        let visible = Rc::new(Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)));
+        let mut root = RootPanel { base: ControlBase::new(), visible: visible.clone() };
+        root.base.name = "root".into();
+        root.base.mouse_enabled = false; // the root itself is never hovered
         Self {
             root: Box::new(root),
+            visible,
             hovered: None,
             pressed: [None; MouseButton::COUNT],
             last_mouse: (f32::NAN, f32::NAN),
             camera_distance: DEFAULT_CAMERA_DISTANCE,
             theme,
+            design_size: DEFAULT_DESIGN_SIZE,
+            view: View::fit(DEFAULT_DESIGN_SIZE, DEFAULT_DESIGN_SIZE),
         }
+    }
+
+    /// The resolution the UI is laid out for, in UI units (default 1920 x 1080). Whatever the
+    /// real screen resolution, the design area is scaled uniformly to fit it and centered, so
+    /// the UI has the same proportions at every resolution. If the screen's aspect ratio
+    /// differs, the extra space shows up beside (or above and below) the design area; the
+    /// root control and `fill_parent` backgrounds cover all of it (see
+    /// [`bounds`](Self::bounds)).
+    pub fn set_design_size(&mut self, width: f32, height: f32) {
+        self.design_size = (width.max(1.0), height.max(1.0));
+        self.view = View::fit(self.view.screen, self.design_size);
+    }
+
+    pub fn design_size(&self) -> (f32, f32) {
+        self.design_size
+    }
+
+    /// Screen pixels per UI unit.
+    pub fn scale(&self) -> f32 {
+        self.view.scale
+    }
+
+    /// The whole visible screen in UI units, as of the last `update`. It contains the design
+    /// area `(0, 0, design width, design height)`, and extends past it (so `x` or `y` may be
+    /// negative) when the screen is wider or taller than the design. Use it to anchor
+    /// controls to the screen's edges.
+    pub fn bounds(&self) -> Rect {
+        self.view.visible()
+    }
+
+    /// UI units -> screen pixels.
+    fn base_transform(&self) -> Mat4 {
+        self.view.matrix()
     }
 
     pub fn set_theme(&mut self, theme: Rc<dyn AppTheme>) {
@@ -93,7 +197,8 @@ impl GameUI {
     ) -> Option<R> {
         let mut f = Some(f);
         let mut result = None;
-        with_control(self.root.as_mut(), id, &Mat4::IDENTITY, &mut |c, _| {
+        let base = self.base_transform();
+        with_control(self.root.as_mut(), id, &base, &mut |c, _| {
             if let Some(f) = f.take() {
                 result = Some(f(c));
             }
@@ -111,16 +216,24 @@ impl GameUI {
         self.camera_distance
     }
 
-    /// The camera: looks at the middle of the window.
+    /// The camera: looks at the middle of the screen. Its distance scales with the UI, so
+    /// perspective looks the same at every resolution.
     pub(crate) fn camera(&self) -> Camera {
-        let r = self.root.base().rect;
-        Camera::new((r.w * 0.5, r.h * 0.5), self.camera_distance)
+        Camera::new(
+            (self.view.screen.0 * 0.5, self.view.screen.1 * 0.5),
+            self.camera_distance * self.view.scale,
+        )
     }
 
     /// Call once per frame from `App::update`.
     pub fn update(&mut self, input: &Input) {
-        let (w, h) = input.window_size();
-        self.root.set_rect(Rect::new(0.0, 0.0, w, h));
+        let screen = input.window_size();
+        if screen.0 > 0.0 && screen.1 > 0.0 {
+            self.view = View::fit(screen, self.design_size);
+        }
+        // The root sits at the design origin; `fill_parent` children cover the whole screen.
+        self.root.set_rect(Rect::new(0.0, 0.0, self.design_size.0, self.design_size.1));
+        self.visible.set(self.view.visible());
 
         update_tree(self.root.as_mut(), input.delta_time(), &*self.theme);
         self.dispatch_mouse(input);
@@ -130,18 +243,20 @@ impl GameUI {
     /// Leaves `sd`'s camera and transform as it found them.
     pub fn render(&mut self, sd: &mut SmartDraw) {
         let camera = self.camera();
+        let base = self.base_transform();
         let (previous_camera, previous_transform) = (sd.camera(), sd.transform());
         sd.set_camera(camera);
-        render_tree(self.root.as_mut(), sd, &camera, &Mat4::IDENTITY, &*self.theme);
+        render_tree(self.root.as_mut(), sd, &camera, &base, &*self.theme);
         sd.set_camera(previous_camera);
         sd.set_transform(previous_transform);
     }
 
     fn dispatch_mouse(&mut self, input: &Input) {
         let camera = self.camera();
+        let base = self.base_transform();
         let (mx, my) = input.mouse_position();
         let hit = if input.mouse_in_window() {
-            hit_test(self.root.as_ref(), &Mat4::IDENTITY, &camera, (mx, my))
+            hit_test(self.root.as_ref(), &base, &camera, (mx, my))
         } else {
             None
         };
@@ -151,13 +266,13 @@ impl GameUI {
         // Enter / leave.
         if hit != self.hovered {
             if let Some(old) = self.hovered {
-                with_control(self.root.as_mut(), old, &Mat4::IDENTITY, &mut |c, _| {
+                with_control(self.root.as_mut(), old, &base, &mut |c, _| {
                     c.base_mut().hovered = false;
                     c.on_leave();
                 });
             }
             if let Some(new) = hit {
-                with_control(self.root.as_mut(), new, &Mat4::IDENTITY, &mut |c, _| {
+                with_control(self.root.as_mut(), new, &base, &mut |c, _| {
                     c.base_mut().hovered = true;
                     c.on_enter();
                 });
@@ -170,7 +285,7 @@ impl GameUI {
             self.last_mouse = (mx, my);
             let target = self.pressed.iter().flatten().next().copied().or(hit);
             if let Some(id) = target {
-                with_control(self.root.as_mut(), id, &Mat4::IDENTITY, &mut |c, world| {
+                with_control(self.root.as_mut(), id, &base, &mut |c, world| {
                     let (x, y) = local(world);
                     c.on_mouse_move(x, y);
                 });
@@ -182,7 +297,7 @@ impl GameUI {
             if input.mouse_pressed(button) {
                 if let Some(id) = hit {
                     self.pressed[button.index()] = Some(id);
-                    with_control(self.root.as_mut(), id, &Mat4::IDENTITY, &mut |c, world| {
+                    with_control(self.root.as_mut(), id, &base, &mut |c, world| {
                         let (x, y) = local(world);
                         c.base_mut().pressed = true;
                         c.on_mouse_down(&MouseEvent { x, y, button });
@@ -195,7 +310,7 @@ impl GameUI {
                 if let Some(id) = self.pressed[button.index()].take() {
                     let still_pressed = self.pressed.iter().any(|p| *p == Some(id));
                     let clicked = hit == Some(id);
-                    with_control(self.root.as_mut(), id, &Mat4::IDENTITY, &mut |c, world| {
+                    with_control(self.root.as_mut(), id, &base, &mut |c, world| {
                         let (x, y) = local(world);
                         let e = MouseEvent { x, y, button };
                         c.base_mut().pressed = still_pressed;
@@ -215,7 +330,7 @@ impl GameUI {
             if let Some(path) = hit.and_then(|id| path_to(self.root.as_ref(), id)) {
                 for id in path.into_iter().rev() {
                     let mut used = false;
-                    with_control(self.root.as_mut(), id, &Mat4::IDENTITY, &mut |c, _| {
+                    with_control(self.root.as_mut(), id, &base, &mut |c, _| {
                         used = c.on_mouse_wheel(scroll);
                     });
                     if used {
@@ -235,11 +350,11 @@ impl Default for GameUI {
 
 fn update_tree(control: &mut dyn IControl, dt: f32, theme: &dyn AppTheme) {
     control.on_update(dt, theme);
-    // `fill_parent` children cover the parent's client area.
-    let client = control.client_rect();
+    // `fill_parent` children cover the parent's fill area (its client area).
+    let fill = control.fill_rect();
     for child in control.base_mut().children.iter_mut() {
         if child.base().fill_parent {
-            child.set_rect(Rect::new(0.0, 0.0, client.w, client.h));
+            child.set_rect(fill);
         }
         update_tree(child.as_mut(), dt, theme);
     }
@@ -374,7 +489,7 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::TDRotation;
+    use crate::{IPanel, TDRotation};
     use crate::ui::control::ControlBase;
 
     type Log = Rc<RefCell<Vec<String>>>;
@@ -448,8 +563,10 @@ mod tests {
     fn setup() -> (GameUI, Input, Log) {
         let mut input = Input::default();
         input.set_window_size(1280, 720);
-        // The root (and so the camera) takes its size from the first update, as in the engine.
+        // The view of the screen is set by the first update, as in the engine. These tests
+        // use a 1280x720 design on a 1280x720 screen, so UI units are screen pixels.
         let mut ui = GameUI::new();
+        ui.set_design_size(1280.0, 720.0);
         ui.update(&input);
         (ui, input, Log::default())
     }
@@ -560,11 +677,125 @@ mod tests {
         let r = ui.root.children()[0].base().rect;
         assert_eq!((r.x, r.y, r.w, r.h), (0.0, 0.0, 1280.0, 720.0));
 
-        // And it follows a window resize.
+        // And it follows a window resize. The design (1280x720) is scaled to fit 800x600 (a
+        // taller 4:3 screen), so the visible area is 1280 x 960 UI units, reaching 120 units
+        // above the design area; a filling child covers all of it.
         input.set_window_size(800, 600);
         ui.update(&input);
         let r = ui.root.children()[0].base().rect;
-        assert_eq!((r.w, r.h), (800.0, 600.0));
+        assert_eq!((r.x, r.y, r.w, r.h), (0.0, -120.0, 1280.0, 960.0));
+    }
+
+    // ---- resolution independence --------------------------------------------------------------
+
+    /// A UI with a 1920x1080 design on a screen of the given size, holding a probe at design
+    /// position (100,100) sized 200x100.
+    fn scaled_ui(screen: (u32, u32), log: &Log) -> (GameUI, Input, Rc<Cell<(f32, f32)>>) {
+        let mut input = Input::default();
+        input.set_window_size(screen.0, screen.1);
+        let mut ui = GameUI::new();
+        ui.set_design_size(1920.0, 1080.0);
+        let probe = Probe::new("p", Rect::new(100.0, 100.0, 200.0, 100.0), log);
+        let at = probe.down_at.clone();
+        ui.add(probe);
+        ui.update(&input);
+        (ui, input, at)
+    }
+
+    #[test]
+    fn the_design_area_is_scaled_uniformly_and_centered() {
+        let log = Log::default();
+        for (screen, scale) in [
+            ((1920, 1080), 1.0),
+            ((1280, 720), 2.0 / 3.0),
+            ((2560, 1440), 4.0 / 3.0),
+            ((3840, 2160), 2.0),
+        ] {
+            let (ui, _, _) = scaled_ui(screen, &log);
+            assert!((ui.scale() - scale).abs() < 1e-5, "{screen:?}: scale {}", ui.scale());
+            // Same aspect: the visible area is exactly the design area.
+            let b = ui.bounds();
+            assert!(b.x.abs() < 1e-3 && b.y.abs() < 1e-3, "{b:?}");
+            assert!((b.w - 1920.0).abs() < 1e-2 && (b.h - 1080.0).abs() < 1e-2, "{b:?}");
+        }
+    }
+
+    #[test]
+    fn other_aspect_ratios_keep_the_design_proportions_and_extend_the_bounds() {
+        let log = Log::default();
+        // Ultrawide 3440x1440: scale set by the height; the design area is centered, with
+        // extra room to the left and right.
+        let (ui, _, _) = scaled_ui((3440, 1440), &log);
+        assert!((ui.scale() - 1440.0 / 1080.0).abs() < 1e-5);
+        let b = ui.bounds();
+        assert!((b.w - 3440.0 / ui.scale()).abs() < 1e-2 && (b.h - 1080.0).abs() < 1e-2);
+        assert!((b.x + (b.w - 1920.0) * 0.5).abs() < 1e-2, "centered: {b:?}");
+        assert!(b.x < 0.0);
+        // A 4:3 screen: scale set by the width, extra room above and below.
+        let (ui, _, _) = scaled_ui((1600, 1200), &log);
+        assert!((ui.scale() - 1600.0 / 1920.0).abs() < 1e-5);
+        let b = ui.bounds();
+        assert!((b.w - 1920.0).abs() < 1e-2 && b.h > 1080.0 && b.y < 0.0, "{b:?}");
+    }
+
+    #[test]
+    fn controls_land_where_the_scale_puts_them_and_report_design_coordinates() {
+        let log = Log::default();
+        // 2560x1440 = scale 4/3: the probe (design 100,100 200x100) covers screen
+        // (133.3, 133.3) to (400, 266.7).
+        let (mut ui, mut input, at) = scaled_ui((2560, 1440), &log);
+        frame(&mut ui, &mut input, 120.0, 120.0, None);
+        assert!(take(&log).is_empty(), "just outside the scaled control");
+        frame(&mut ui, &mut input, 140.0, 140.0, Some(true));
+        assert_eq!(take(&log).first().map(String::as_str), Some("p:enter"));
+        // The press is reported in the control's own (design) units: 140/(4/3) - 100 = 5.
+        let (x, y) = at.get();
+        assert!((x - 5.0).abs() < 1e-3 && (y - 5.0).abs() < 1e-3, "({x},{y})");
+        frame(&mut ui, &mut input, 140.0, 140.0, Some(false));
+        frame(&mut ui, &mut input, 410.0, 200.0, None);
+        assert_eq!(take(&log).last().map(String::as_str), Some("p:leave"), "just past the right edge");
+    }
+
+    #[test]
+    fn ultrawide_screens_offset_the_design_area_for_the_mouse_too() {
+        let log = Log::default();
+        // 3440x1440: scale 4/3, the design area is 2560 px wide, starting at screen x = 440.
+        let (mut ui, mut input, at) = scaled_ui((3440, 1440), &log);
+        frame(&mut ui, &mut input, 440.0 + 140.0, 140.0, Some(true));
+        assert_eq!(take(&log).first().map(String::as_str), Some("p:enter"));
+        let (x, y) = at.get();
+        assert!((x - 5.0).abs() < 1e-3 && (y - 5.0).abs() < 1e-3, "({x},{y})");
+        frame(&mut ui, &mut input, 440.0 + 140.0, 140.0, Some(false));
+        take(&log);
+        // The same screen x without the offset is outside the control.
+        frame(&mut ui, &mut input, 140.0, 140.0, None);
+        assert_eq!(take(&log), ["p:leave"]);
+    }
+
+    #[test]
+    fn perspective_looks_the_same_at_every_resolution() {
+        // A 60 degree yaw: relative to the control's own size, the projected width must be
+        // the same at 1080p and at 4K.
+        let width_ratio = |screen: (u32, u32)| {
+            let mut input = Input::default();
+            input.set_window_size(screen.0, screen.1);
+            let mut ui = GameUI::new();
+            ui.set_design_size(1920.0, 1080.0);
+            let mut p = IPanel::new().at(700.0, 300.0).sized(500.0, 400.0);
+            p.set_rotation(TDRotation::from_degrees(0.0, 60.0, 0.0));
+            let local = p.base().local_transform();
+            ui.add(p);
+            ui.update(&input); // sets the screen mapping
+            let world = ui.base_transform() * local;
+            let cam = ui.camera();
+            let x = |lx: f32| {
+                let [px, _, w] = cam.project(world.transform_point3(Vec3::new(lx, 200.0, 0.0)));
+                px / w
+            };
+            (x(500.0) - x(0.0)).abs() / ui.scale()
+        };
+        let (a, b) = (width_ratio((1920, 1080)), width_ratio((3840, 2160)));
+        assert!((a - b).abs() < 0.01, "projected width in UI units: {a} vs {b}");
     }
 
     #[test]
@@ -864,17 +1095,48 @@ mod tests {
         w.add_child(Box::new(big));
         ui.add(w);
 
-        // Grab the thumb (top of the track, screen x 285..299, y from 128), 12px below its top.
-        frame(&mut ui, &mut input, 292.0, 140.0, Some(true));
+        // The window widened by the scrollbar's 14px, so its track is at screen x 298..312 and
+        // starts at y 128. Grab the thumb 12px below its top.
+        frame(&mut ui, &mut input, 305.0, 140.0, Some(true));
         // The thumb is 35.9px long on an 85.1px travel: dragging it half-way scrolls half-way.
-        frame(&mut ui, &mut input, 292.0, 140.0 + 85.11 / 2.0, None);
-        frame(&mut ui, &mut input, 292.0, 140.0 + 85.11 / 2.0, Some(false));
+        frame(&mut ui, &mut input, 305.0, 140.0 + 85.11 / 2.0, None);
+        frame(&mut ui, &mut input, 305.0, 140.0 + 85.11 / 2.0, Some(false));
 
         // Max scroll is 408 - 121 = 287, so we are at 143.5. Press inside the content:
         frame(&mut ui, &mut input, 150.0, 200.0, Some(true));
         let (x, y) = at.get();
         assert!((x - 49.0).abs() < 0.01, "x {x}");
         assert!((y - (200.0 - 128.0 + 143.5)).abs() < 0.6, "y {y}");
+    }
+
+    #[test]
+    fn dragging_the_title_bar_moves_the_window_with_the_mouse() {
+        let (mut ui, mut input, _log) = setup();
+        let id = ui.add(IWindow::new().at(100.0, 100.0).sized(200.0, 150.0).with_title("T"));
+        let position = |ui: &mut GameUI| ui.with_control(id, |c| c.position()).unwrap();
+
+        // Press on the title bar (window y 0..28 by default), then drag by (50, 20).
+        frame(&mut ui, &mut input, 150.0, 110.0, Some(true));
+        frame(&mut ui, &mut input, 200.0, 130.0, None);
+        assert_eq!(position(&mut ui), (150.0, 120.0));
+
+        // Keeps following the mouse by the distance it moves, grab point under the cursor.
+        frame(&mut ui, &mut input, 210.0, 140.0, None);
+        assert_eq!(position(&mut ui), (160.0, 130.0));
+
+        // Released: moving the mouse no longer moves the window.
+        frame(&mut ui, &mut input, 210.0, 140.0, Some(false));
+        frame(&mut ui, &mut input, 300.0, 300.0, None);
+        assert_eq!(position(&mut ui), (160.0, 130.0));
+    }
+
+    #[test]
+    fn pressing_the_body_of_a_window_does_not_move_it() {
+        let (mut ui, mut input, _log) = setup();
+        let id = ui.add(IWindow::new().at(100.0, 100.0).sized(200.0, 150.0).with_title("T"));
+        frame(&mut ui, &mut input, 150.0, 200.0, Some(true));
+        frame(&mut ui, &mut input, 250.0, 240.0, None);
+        assert_eq!(ui.with_control(id, |c| c.position()).unwrap(), (100.0, 100.0));
     }
 
     #[test]

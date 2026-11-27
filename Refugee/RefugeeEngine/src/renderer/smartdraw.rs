@@ -193,6 +193,7 @@ struct VertexBuffer {
 
 pub struct SmartDraw {
     gfx: Graphics,
+    color_format: vk::Format,
     set_layout: vk::DescriptorSetLayout,
     layout: vk::PipelineLayout,
     pipeline: vk::Pipeline,
@@ -312,6 +313,7 @@ impl SmartDraw {
 
         Ok(Self {
             gfx: gfx.clone(),
+            color_format,
             set_layout,
             layout,
             pipeline,
@@ -340,6 +342,21 @@ impl SmartDraw {
     // ---- engine-facing frame plumbing -------------------------------------------------
 
     /// Called by the engine at the start of each frame's draw phase.
+    /// The format of the frame's colour target.
+    pub fn color_format(&self) -> vk::Format {
+        self.color_format
+    }
+
+    /// Finishes any pending 2D batches and returns the frame's command buffer and size, so
+    /// other drawing (3D) can record into the same render pass in order. Only valid inside the
+    /// engine's draw phase.
+    pub(crate) fn frame_target(&mut self) -> (vk::CommandBuffer, vk::Extent2D, usize) {
+        if self.begun {
+            self.flush();
+        }
+        (self.cmd, self.extent, self.frame)
+    }
+
     pub(crate) fn bind_frame(&mut self, cmd: vk::CommandBuffer, extent: vk::Extent2D, frame: usize) {
         self.cmd = cmd;
         self.extent = extent;
@@ -894,8 +911,14 @@ fn create_pipeline(
     let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamic_states);
 
     let color_formats = [color_format];
-    let mut rendering =
-        vk::PipelineRenderingCreateInfo::default().color_attachment_formats(&color_formats);
+    let mut rendering = vk::PipelineRenderingCreateInfo::default()
+        .color_attachment_formats(&color_formats)
+        .depth_attachment_format(super::DEPTH_FORMAT);
+    // The 2D pipelines are drawn in a render pass that has a depth buffer, but never test or
+    // write it.
+    let depth_stencil = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(false)
+        .depth_write_enable(false);
 
     let info = vk::GraphicsPipelineCreateInfo::default()
         .stages(&stages)
@@ -905,6 +928,7 @@ fn create_pipeline(
         .rasterization_state(&raster)
         .multisample_state(&multisample)
         .color_blend_state(&blend)
+        .depth_stencil_state(&depth_stencil)
         .dynamic_state(&dynamic)
         .layout(layout)
         .push_next(&mut rendering);

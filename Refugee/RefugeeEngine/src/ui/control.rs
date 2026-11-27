@@ -145,6 +145,14 @@ pub trait IControl {
         Rect::new(0.0, 0.0, r.w, r.h)
     }
 
+    /// The rectangle, in the space children are positioned in (see
+    /// [`child_origin`](Self::child_origin)), that a `fill_parent` child covers. Defaults to
+    /// the client area; the UI's root overrides it to cover the whole screen.
+    fn fill_rect(&self) -> Rect {
+        let client = self.client_rect();
+        Rect::new(0.0, 0.0, client.w, client.h)
+    }
+
     /// Where children's `(0, 0)` is, in this control's own space. Defaults to the top-left
     /// corner; a window returns the top-left of its client area shifted up by the scroll
     /// offset, which is all it takes to scroll its content.

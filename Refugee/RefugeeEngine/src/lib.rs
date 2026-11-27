@@ -9,6 +9,9 @@ mod console;
 mod font;
 mod input;
 mod renderer;
+pub mod render3d;
+pub mod scene;
+mod screenshot;
 mod state;
 mod transform;
 mod ui;
@@ -26,21 +29,28 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Fullscreen, Window, WindowId};
 
 pub use app::{App, AppConfig, WindowMode};
+pub use renderer::PreFrame;
 pub use audio::{GameAudio, Music, PlaybackState, Sound, Voice};
 pub use font::Font;
+pub use screenshot::Screenshot;
 pub use video::GameVideo;
-pub use input::{Input, MouseButton};
+pub use input::{Input, KeyCode, MouseButton};
 pub use state::{AppState, StateContext, StateStack};
 pub use transform::Camera;
 pub use ui::{
-    AppTheme, DefaultTheme, FontRole, IButton, IWindow, ThemeColor, ThemeMetrics, WidgetState,
+    AppTheme, DefaultTheme, FontRole, IButton, IHBox, IVBox, IWindow, ThemeColor, ThemeMetrics, WidgetState,
     draw_outline,
     ControlBase, ControlId, GameUI, IControl, IImage, IPanel, ImageFit, MouseEvent, TDRotation,
 };
 
 /// Math types used by the transform API (`SmartDraw::set_transform`, ...).
 pub use glam;
-pub use renderer::{Color, DrawStats, Graphics, Rect, SmartDraw, Tex2D};
+pub use renderer::{Color, DrawStats, Graphics, Rect, SmartDraw, Tex2D, TexCube};
+pub use render3d::{DirShadowStatus, DirShadowUpdate, Frame3d, ShadowView, shadow_window_for_view, Renderer3d, RenderQuality, ShadowPass, ShadowQuality};
+pub use scene::{
+    CameraComponent, Component, DefaultMap, DefaultTextures, DrawList, GraphNode, LightComponent, LightKind,
+    Mesh, NodeId, Pass, PbrMaterial, RenderSink, SceneGraph, StaticMeshComponent, Submesh, Transform, Vertex,
+};
 pub use version::Version;
 
 /// Counts frames and prints the average FPS to the console every [`FpsCounter::INTERVAL`].
@@ -168,6 +178,11 @@ impl<A: App> ApplicationHandler for Runner<A> {
             WindowEvent::CursorMoved { position, .. } => {
                 self.input.set_mouse_position(position.x as f32, position.y as f32);
             }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key {
+                    self.input.set_key(code, event.state == ElementState::Pressed);
+                }
+            }
             WindowEvent::CursorEntered { .. } => self.input.set_mouse_inside(true),
             WindowEvent::CursorLeft { .. } => self.input.set_mouse_inside(false),
             WindowEvent::MouseInput { state, button, .. } => {
@@ -202,16 +217,25 @@ impl<A: App> ApplicationHandler for Runner<A> {
                     return;
                 }
                 let Some(r) = &mut self.renderer else { return };
+                if self.app.wants_screenshot() {
+                    r.request_capture();
+                }
                 let (app, sd) = (&mut self.app, &mut self.sd);
-                let result = r.render(self.config.clear_color, |frame| {
-                    if let Some(sd) = sd.as_mut() {
-                        sd.bind_frame(frame.cmd, frame.extent, frame.frame_index);
-                        app.draw(sd);
-                        sd.finish_frame();
+                let result = r.render(self.config.clear_color, |stage| match stage {
+                    renderer::FrameStage::Pre(pre) => app.pre_draw(pre),
+                    renderer::FrameStage::Draw(frame) => {
+                        if let Some(sd) = sd.as_mut() {
+                            sd.bind_frame(frame.cmd, frame.extent, frame.frame_index);
+                            app.draw(sd);
+                            sd.finish_frame();
+                        }
                     }
                 });
                 match result {
                     Ok(true) => {
+                        if let Some(shot) = r.take_capture() {
+                            self.app.on_screenshot(&shot);
+                        }
                         if let Some((fps, ms)) = self.fps.tick() {
                             let stats = self.sd.as_ref().map(SmartDraw::stats).unwrap_or_default();
                             println!(

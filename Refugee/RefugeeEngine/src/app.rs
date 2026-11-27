@@ -68,10 +68,23 @@ pub trait App {
     /// Called every frame, before rendering, with this frame's input.
     fn update(&mut self, _input: &Input) {}
 
+    /// Polled every frame before rendering; return `true` to get a [`Screenshot`] of that
+    /// frame, delivered to [`on_screenshot`](Self::on_screenshot) right after it is drawn.
+    fn wants_screenshot(&mut self) -> bool {
+        false
+    }
+
+    /// The screenshot asked for with `wants_screenshot`.
+    fn on_screenshot(&mut self, _shot: &crate::Screenshot) {}
+
     /// Polled every frame after `update`; return `true` to close the game.
     fn wants_exit(&self) -> bool {
         false
     }
+
+    /// Called every frame before the frame's render pass starts, with the frame's command
+    /// buffer open. Use it for work that renders to other targets, such as shadow maps.
+    fn pre_draw(&mut self, _frame: &crate::PreFrame) {}
 
     /// Called every frame after `update`. Draw the frame with `sd`:
     /// `sd.begin()`, any number of draw calls, then `sd.flush()`.

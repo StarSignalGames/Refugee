@@ -1,6 +1,7 @@
 //! Vulkan renderer (ash). All Vulkan code lives under this module.
 
 mod context;
+mod cubemap;
 mod geometry;
 mod graphics;
 mod smartdraw;
@@ -9,19 +10,42 @@ mod texture;
 mod yuv;
 
 use ash::{Device, khr, vk};
+use gpu_allocator::MemoryLocation;
+use gpu_allocator::vulkan::Allocation;
 use winit::window::Window;
 
+use crate::Screenshot;
 use context::VulkanContext;
 use swapchain::{COLOR_RANGE, Swapchain};
 
 pub use graphics::Graphics;
 pub use smartdraw::{Color, DrawStats, Rect, SmartDraw};
+pub use cubemap::TexCube;
 pub use texture::Tex2D;
 pub(crate) use yuv::{YuvColorSpace, YuvConversion, YuvTexture};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(crate) const FRAMES_IN_FLIGHT: usize = 2;
+
+/// Format of the depth buffer every frame renders into. The 2D pipelines declare it too (with
+/// depth testing off), so one render pass serves both 2D and 3D drawing.
+pub(crate) const DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT;
+
+const DEPTH_RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
+    aspect_mask: vk::ImageAspectFlags::DEPTH,
+    base_mip_level: 0,
+    level_count: 1,
+    base_array_layer: 0,
+    layer_count: 1,
+};
+
+/// A depth image and its view, one per frame in flight.
+struct DepthBuffer {
+    image: vk::Image,
+    view: vk::ImageView,
+    allocation: Option<Allocation>,
+}
 
 /// Passed to the draw callback of [`Renderer::render`]: where to record draw commands.
 pub(crate) struct FrameInfo {
@@ -30,6 +54,34 @@ pub(crate) struct FrameInfo {
     pub extent: vk::Extent2D,
     /// Index of the frame in flight (0..FRAMES_IN_FLIGHT).
     pub frame_index: usize,
+}
+
+/// This frame before its main render pass starts. Work recorded here (such as shadow maps)
+/// lands in the same command buffer, ahead of the frame's drawing.
+pub struct PreFrame {
+    pub(crate) cmd: vk::CommandBuffer,
+    pub(crate) extent: vk::Extent2D,
+    pub(crate) frame_index: usize,
+    pub(crate) gfx: Graphics,
+    pub(crate) color_format: vk::Format,
+}
+
+impl PreFrame {
+    /// Handle for creating GPU resources.
+    pub fn graphics(&self) -> &Graphics {
+        &self.gfx
+    }
+
+    /// Size of the frame in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.extent.width, self.extent.height)
+    }
+}
+
+/// The two stages of a frame, passed to the callback given to [`Renderer::render`].
+pub(crate) enum FrameStage<'a> {
+    Pre(&'a PreFrame),
+    Draw(FrameInfo),
 }
 
 #[derive(Clone, Copy)]
@@ -51,8 +103,22 @@ pub struct Renderer {
     height: u32,
     vsync: bool,
     needs_resize: bool,
+    /// A screenshot of the next presented frame was asked for.
+    capture_requested: bool,
+    /// Host-visible buffer the frame is copied into, sized for the current swapchain.
+    capture: Option<CaptureBuffer>,
+    /// The finished screenshot, until `take_capture` collects it.
+    captured: Option<Screenshot>,
+    depth: Vec<DepthBuffer>,
     // Declared last so it is dropped after everything above has been destroyed.
     ctx: VulkanContext,
+}
+
+struct CaptureBuffer {
+    buffer: vk::Buffer,
+    allocation: Option<gpu_allocator::vulkan::Allocation>,
+    width: u32,
+    height: u32,
 }
 
 impl Renderer {
@@ -104,7 +170,7 @@ impl Renderer {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        Ok(Self {
+        let mut renderer = Self {
             swapchain_loader,
             swapchain,
             render_finished,
@@ -115,8 +181,82 @@ impl Renderer {
             height: size.height,
             vsync,
             needs_resize: false,
+            capture_requested: false,
+            capture: None,
+            captured: None,
+            depth: Vec::new(),
             ctx,
-        })
+        };
+        renderer.depth = create_depth_buffers(&renderer.graphics(), renderer.swapchain.extent)?;
+        Ok(renderer)
+    }
+
+    /// Asks for a screenshot of the next frame that gets presented. Collect it with
+    /// [`take_capture`](Self::take_capture) after that frame has been rendered.
+    pub fn request_capture(&mut self) {
+        self.capture_requested = true;
+    }
+
+    /// The screenshot asked for with `request_capture`, once the frame has been rendered.
+    pub fn take_capture(&mut self) -> Option<Screenshot> {
+        self.captured.take()
+    }
+
+    /// Makes sure the readback buffer fits the current swapchain images.
+    fn prepare_capture(&mut self) -> Result<()> {
+        let (width, height) = (self.swapchain.extent.width, self.swapchain.extent.height);
+        if self.capture.as_ref().is_some_and(|c| (c.width, c.height) == (width, height)) {
+            return Ok(());
+        }
+        self.free_capture_buffer();
+        let gfx = (*self.ctx.gpu).clone();
+        let device = gfx.device();
+        let size = width as u64 * height as u64 * 4;
+        let buffer = unsafe {
+            device.create_buffer(
+                &vk::BufferCreateInfo::default()
+                    .size(size)
+                    .usage(vk::BufferUsageFlags::TRANSFER_DST)
+                    .sharing_mode(vk::SharingMode::EXCLUSIVE),
+                None,
+            )?
+        };
+        let reqs = unsafe { device.get_buffer_memory_requirements(buffer) };
+        let allocation =
+            gfx.allocate("screenshot readback", reqs, gpu_allocator::MemoryLocation::CpuToGpu, true)?;
+        unsafe { device.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())? };
+        self.capture = Some(CaptureBuffer { buffer, allocation: Some(allocation), width, height });
+        Ok(())
+    }
+
+    fn free_capture_buffer(&mut self) {
+        if let Some(mut c) = self.capture.take() {
+            unsafe {
+                let _ = self.ctx.device.device_wait_idle();
+                self.ctx.device.destroy_buffer(c.buffer, None);
+            }
+            if let Some(a) = c.allocation.take() {
+                self.ctx.gpu.free(a);
+            }
+        }
+    }
+
+    /// Reads the captured frame back once its commands have finished.
+    fn read_capture(&mut self, frame_fence: vk::Fence) -> Result<()> {
+        unsafe { self.ctx.device.wait_for_fences(&[frame_fence], true, u64::MAX)? };
+        let capture = self.capture.as_ref().ok_or("no capture buffer")?;
+        let allocation = capture.allocation.as_ref().ok_or("no capture memory")?;
+        let bytes = allocation.mapped_slice().ok_or("capture memory is not host-visible")?;
+        let len = capture.width as usize * capture.height as usize * 4;
+        let bgra = matches!(
+            self.swapchain.format,
+            vk::Format::B8G8R8A8_SRGB | vk::Format::B8G8R8A8_UNORM
+        );
+        let mut shot = Screenshot::from_pixels(capture.width, capture.height, bytes[..len].to_vec(), bgra);
+        // The swapchain is opaque: make the alpha channel say so.
+        let _ = &mut shot;
+        self.captured = Some(shot);
+        Ok(())
     }
 
     /// Pixel format of the swapchain images (pipelines drawing to the screen must match).
@@ -141,16 +281,23 @@ impl Renderer {
     /// Records and presents one frame that clears the screen to `clear_color` (linear RGBA).
     /// `draw` is called while the frame is being recorded, to add draw commands.
     /// Returns `false` if no frame was presented (minimized or swapchain out of date).
-    pub fn render(
+    pub(crate) fn render(
         &mut self,
         clear_color: [f32; 4],
-        draw: impl FnOnce(FrameInfo),
+        mut hook: impl FnMut(FrameStage),
     ) -> Result<bool> {
         if self.width == 0 || self.height == 0 {
             return Ok(false); // minimized
         }
         if self.needs_resize {
             self.recreate_swapchain()?;
+        }
+        let capturing = self.capture_requested && self.swapchain.can_capture;
+        if capturing {
+            self.prepare_capture()?;
+        } else if self.capture_requested {
+            eprintln!("[renderer] this surface does not allow screenshots");
+            self.capture_requested = false;
         }
 
         let frame = self.frames[self.frame_index];
@@ -191,6 +338,15 @@ impl Renderer {
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
 
+            let pre = PreFrame {
+                cmd,
+                extent: self.swapchain.extent,
+                frame_index: self.frame_index,
+                gfx: self.graphics(),
+                color_format: self.swapchain.format,
+            };
+            hook(FrameStage::Pre(&pre));
+
             image_barrier(
                 device,
                 cmd,
@@ -203,6 +359,9 @@ impl Renderer {
                 ),
             );
 
+            let depth = &self.depth[self.frame_index];
+            depth_barrier(device, cmd, depth.image);
+
             let color_attachments = [vk::RenderingAttachmentInfo::default()
                 .image_view(view)
                 .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
@@ -211,32 +370,84 @@ impl Renderer {
                 .clear_value(vk::ClearValue {
                     color: vk::ClearColorValue { float32: clear_color },
                 })];
+            let depth_attachment = vk::RenderingAttachmentInfo::default()
+                .image_view(depth.view)
+                .image_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
+                .load_op(vk::AttachmentLoadOp::CLEAR)
+                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .clear_value(vk::ClearValue {
+                    depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
+                });
             let rendering_info = vk::RenderingInfo::default()
                 .render_area(vk::Rect2D {
                     offset: vk::Offset2D::default(),
                     extent: self.swapchain.extent,
                 })
                 .layer_count(1)
-                .color_attachments(&color_attachments);
+                .color_attachments(&color_attachments)
+                .depth_attachment(&depth_attachment);
             device.cmd_begin_rendering(cmd, &rendering_info);
-            draw(FrameInfo {
+            hook(FrameStage::Draw(FrameInfo {
                 cmd,
                 extent: self.swapchain.extent,
                 frame_index: self.frame_index,
-            });
+            }));
             device.cmd_end_rendering(cmd);
 
-            image_barrier(
-                device,
-                cmd,
-                image,
-                (vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::ImageLayout::PRESENT_SRC_KHR),
-                (
-                    vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-                    vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
-                ),
-                (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
-            );
+            if capturing {
+                // Copy the finished picture into the readback buffer on its way to the screen.
+                let buffer = self.capture.as_ref().expect("prepared above").buffer;
+                image_barrier(
+                    device,
+                    cmd,
+                    image,
+                    (vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::ImageLayout::TRANSFER_SRC_OPTIMAL),
+                    (
+                        vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                        vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+                    ),
+                    (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_READ),
+                );
+                let region = vk::BufferImageCopy::default()
+                    .image_subresource(vk::ImageSubresourceLayers {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        mip_level: 0,
+                        base_array_layer: 0,
+                        layer_count: 1,
+                    })
+                    .image_extent(vk::Extent3D {
+                        width: self.swapchain.extent.width,
+                        height: self.swapchain.extent.height,
+                        depth: 1,
+                    });
+                device.cmd_copy_image_to_buffer(
+                    cmd,
+                    image,
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    buffer,
+                    &[region],
+                );
+                image_barrier(
+                    device,
+                    cmd,
+                    image,
+                    (vk::ImageLayout::TRANSFER_SRC_OPTIMAL, vk::ImageLayout::PRESENT_SRC_KHR),
+                    (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_READ),
+                    (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
+                );
+            } else {
+                image_barrier(
+                    device,
+                    cmd,
+                    image,
+                    (vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::ImageLayout::PRESENT_SRC_KHR),
+                    (
+                        vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                        vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+                    ),
+                    (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
+                );
+            }
             device.end_command_buffer(cmd)?;
 
             let waits = [vk::SemaphoreSubmitInfo::default()
@@ -266,6 +477,11 @@ impl Renderer {
             }
         }
 
+        if capturing {
+            self.capture_requested = false;
+            self.read_capture(frame.in_flight)?;
+        }
+
         self.frame_index = (self.frame_index + 1) % FRAMES_IN_FLIGHT;
         Ok(true)
     }
@@ -287,6 +503,11 @@ impl Renderer {
 
         destroy_semaphores(device, &self.render_finished);
         self.render_finished = create_semaphores(device, self.swapchain.images.len())?;
+
+        // The depth buffers match the old size: replace them too.
+        let old_depth = std::mem::take(&mut self.depth);
+        destroy_depth_buffers(&self.graphics(), old_depth);
+        self.depth = create_depth_buffers(&self.graphics(), self.swapchain.extent)?;
         self.needs_resize = false;
         Ok(())
     }
@@ -304,9 +525,80 @@ impl Drop for Renderer {
             destroy_semaphores(device, &self.render_finished);
             device.destroy_command_pool(self.command_pool, None);
         }
+        self.free_capture_buffer();
+        let depth = std::mem::take(&mut self.depth);
+        destroy_depth_buffers(&self.graphics(), depth);
+        let device = &self.ctx.device;
         self.swapchain.destroy(device, &self.swapchain_loader);
         // `ctx` drops after this, destroying the device, surface and instance.
     }
+}
+
+/// One depth buffer per frame in flight, sized to the swapchain.
+fn create_depth_buffers(gfx: &Graphics, extent: vk::Extent2D) -> Result<Vec<DepthBuffer>> {
+    (0..FRAMES_IN_FLIGHT).map(|_| create_depth_buffer(gfx, extent)).collect()
+}
+
+fn create_depth_buffer(gfx: &Graphics, extent: vk::Extent2D) -> Result<DepthBuffer> {
+    let device = gfx.device();
+    let image = unsafe {
+        device.create_image(
+            &vk::ImageCreateInfo::default()
+                .image_type(vk::ImageType::TYPE_2D)
+                .format(DEPTH_FORMAT)
+                .extent(vk::Extent3D { width: extent.width, height: extent.height, depth: 1 })
+                .mip_levels(1)
+                .array_layers(1)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                .initial_layout(vk::ImageLayout::UNDEFINED),
+            None,
+        )?
+    };
+    let reqs = unsafe { device.get_image_memory_requirements(image) };
+    let allocation = gfx.allocate("depth buffer", reqs, MemoryLocation::GpuOnly, false)?;
+    unsafe { device.bind_image_memory(image, allocation.memory(), allocation.offset())? };
+    let view = unsafe {
+        device.create_image_view(
+            &vk::ImageViewCreateInfo::default()
+                .image(image)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(DEPTH_FORMAT)
+                .subresource_range(DEPTH_RANGE),
+            None,
+        )?
+    };
+    Ok(DepthBuffer { image, view, allocation: Some(allocation) })
+}
+
+fn destroy_depth_buffers(gfx: &Graphics, buffers: Vec<DepthBuffer>) {
+    let device = gfx.device();
+    for mut buffer in buffers {
+        unsafe {
+            device.destroy_image_view(buffer.view, None);
+            device.destroy_image(buffer.image, None);
+        }
+        if let Some(allocation) = buffer.allocation.take() {
+            gfx.free(allocation);
+        }
+    }
+}
+
+/// Takes the depth image from its previous frame's contents to a writable attachment.
+unsafe fn depth_barrier(device: &Device, cmd: vk::CommandBuffer, image: vk::Image) {
+    let barriers = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::NONE)
+        .src_access_mask(vk::AccessFlags2::NONE)
+        .dst_stage_mask(vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS)
+        .dst_access_mask(vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE)
+        .old_layout(vk::ImageLayout::UNDEFINED)
+        .new_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
+        .image(image)
+        .subresource_range(DEPTH_RANGE)];
+    let dependency = vk::DependencyInfo::default().image_memory_barriers(&barriers);
+    unsafe { device.cmd_pipeline_barrier2(cmd, &dependency) };
 }
 
 fn create_semaphores(device: &Device, count: usize) -> Result<Vec<vk::Semaphore>> {

@@ -1,0 +1,178 @@
+"""Reads the open Blender scene into MeshData for the .rfmesh writer. Needs bpy."""
+
+import os
+
+import bpy
+
+from . import format as rfmt
+
+# Position, normal and uv are rounded to this many decimals when matching vertices, so that
+# float noise does not split a vertex that should be shared.
+_KEY_DECIMALS = 5
+
+
+def _texture_path(material, warnings):
+    """The colour texture file behind a material's Base Color, or '' if there is none."""
+    if material is None or not material.use_nodes or material.node_tree is None:
+        return ""
+    principled = next((n for n in material.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+    if principled is None:
+        return ""
+    base_color = principled.inputs.get("Base Color")
+    if base_color is None or not base_color.is_linked:
+        return ""
+    source = base_color.links[0].from_node
+    if source.bl_idname != "ShaderNodeTexImage" or source.image is None:
+        return ""
+    image = source.image
+    path = bpy.path.abspath(image.filepath, library=image.library)
+    if not path or not os.path.isfile(path):
+        warnings.append(f"texture not found for material {material.name!r}: {image.filepath}")
+        return ""
+    return os.path.normpath(path)
+
+
+def _store_path(absolute, output_dir):
+    """Relative to the output file's folder when the file is under it, otherwise absolute."""
+    try:
+        relative = os.path.relpath(absolute, output_dir)
+    except ValueError:  # different drive
+        return absolute
+    if relative.startswith("..") or os.path.isabs(relative):
+        return absolute
+    return relative.replace(os.sep, "/")
+
+
+def _corner_normals(mesh):
+    """One normal per loop (corner), in object space."""
+    if hasattr(mesh, "corner_normals"):  # Blender 4.1 and later
+        return [tuple(n.vector) for n in mesh.corner_normals]
+    return [tuple(loop.normal) for loop in mesh.loops]
+
+
+def _mesh_geometry(mesh):
+    """Triangles grouped by material slot, as (vertices, indices-per-slot)."""
+    mesh.calc_loop_triangles()
+    normals = _corner_normals(mesh)
+    uv_layer = mesh.uv_layers.active.data if mesh.uv_layers.active else None
+
+    vertices = []
+    lookup = {}
+    per_slot = {}
+
+    def vertex_index(loop_index):
+        loop = mesh.loops[loop_index]
+        normal = normals[loop_index]
+        uv = tuple(uv_layer[loop_index].uv) if uv_layer else (0.0, 0.0)
+        co = tuple(mesh.vertices[loop.vertex_index].co)
+        key = (
+            loop.vertex_index,
+            tuple(round(v, _KEY_DECIMALS) for v in normal),
+            tuple(round(v, _KEY_DECIMALS) for v in uv),
+        )
+        index = lookup.get(key)
+        if index is None:
+            index = len(vertices) // rfmt.FLOATS_PER_VERTEX
+            lookup[key] = index
+            vertices.extend(co + normal + uv)
+        return index
+
+    for tri in mesh.loop_triangles:
+        slot = tri.material_index
+        bucket = per_slot.setdefault(slot, [])
+        bucket.extend(vertex_index(loop_index) for loop_index in tri.loops)
+    return vertices, per_slot
+
+
+def _matrix_row_major(matrix):
+    return tuple(float(matrix[row][col]) for row in range(4) for col in range(4))
+
+
+def collect_scene(context, output_dir):
+    """All mesh objects in the scene, parents first, with warnings for anything skipped.
+
+    Returns (meshes, warnings). Transforms are relative to the nearest exported ancestor, so
+    an empty or camera between two meshes does not change where the mesh ends up.
+    """
+    warnings = []
+    depsgraph = context.evaluated_depsgraph_get()
+    # Meshes deformed by an armature are skeletal: they go in .rfskel files with their rig.
+    from .collect_skeletal import is_skinned
+
+    skinned = [o for o in context.scene.objects if is_skinned(o)]
+    for obj in skinned:
+        warnings.append(f"{obj.name!r} is deformed by an armature, skipped (export it as Refugee Skeletal)")
+    objects = [o for o in context.scene.objects if o.type == "MESH" and not is_skinned(o)]
+    exported = {o.as_pointer(): o for o in objects}
+
+    def exported_ancestor(obj):
+        parent = obj.parent
+        while parent is not None:
+            if parent.as_pointer() in exported:
+                return parent
+            parent = parent.parent
+        return None
+
+    order = []
+    placed = set()
+
+    def place(obj):
+        key = obj.as_pointer()
+        if key in placed:
+            return
+        ancestor = exported_ancestor(obj)
+        if ancestor is not None:
+            place(ancestor)
+        placed.add(key)
+        order.append(obj)
+
+    for obj in objects:
+        place(obj)
+
+    index_of = {}  # object key -> index in the output, only for meshes actually written
+    meshes = []
+    for obj in order:
+        if obj.data is None:
+            warnings.append(f"{obj.name!r} has no mesh data, skipped")
+            continue
+        ancestor = exported_ancestor(obj)
+        parent_index = rfmt.NO_PARENT
+        local = obj.matrix_world
+        if ancestor is not None and ancestor.as_pointer() in index_of:
+            parent_index = index_of[ancestor.as_pointer()]
+            local = ancestor.matrix_world.inverted() @ obj.matrix_world
+
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        try:
+            if len(mesh.loop_triangles) == 0 and len(mesh.polygons) == 0:
+                warnings.append(f"{obj.name!r} has no faces, skipped")
+                continue
+            vertices, per_slot = _mesh_geometry(mesh)
+        finally:
+            evaluated.to_mesh_clear()
+
+        slots = list(obj.material_slots) or [None]
+        submeshes = []
+        indices = []
+        for slot_index, slot in enumerate(slots):
+            triangle_indices = per_slot.get(slot_index, [])
+            if not triangle_indices:
+                continue
+            material = slot.material if slot is not None else None
+            texture = _store_path(_texture_path(material, warnings), output_dir) if material else ""
+            submeshes.append(rfmt.Submesh(texture, len(triangle_indices)))
+            indices.extend(triangle_indices)
+
+        index_of[obj.as_pointer()] = len(meshes)
+        meshes.append(
+            rfmt.MeshData(
+                name=obj.name,
+                parent=parent_index,
+                transform=_matrix_row_major(local),
+                submeshes=submeshes,
+                vertices=vertices,
+                indices=indices,
+            )
+        )
+    return meshes, warnings

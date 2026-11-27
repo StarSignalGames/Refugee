@@ -93,6 +93,7 @@ impl WindowLayout {
 enum Part {
     None,
     Close,
+    TitleBar,
     Thumb,
     Track,
 }
@@ -114,6 +115,10 @@ pub struct IWindow {
     hover: Part,
     /// Distance from the top of the thumb to where it was grabbed, while dragging.
     drag: Option<f32>,
+    /// Where inside the window the title bar was grabbed, while the window is being moved.
+    move_grab: Option<(f32, f32)>,
+    /// Width added to the window while its scrollbar shows.
+    scroll_extra: f32,
     pressed_close: bool,
 }
 
@@ -131,6 +136,8 @@ impl IWindow {
             content_height: 0.0,
             hover: Part::None,
             drag: None,
+            move_grab: None,
+            scroll_extra: 0.0,
             pressed_close: false,
         }
     }
@@ -209,6 +216,8 @@ impl IWindow {
         let layout = self.layout();
         if self.has_title_bar() && self.closable && layout.close_button().contains(x, y) {
             Part::Close
+        } else if self.has_title_bar() && layout.title_bar().contains(x, y) {
+            Part::TitleBar
         } else if layout.scrollable() && layout.thumb(self.scroll).contains(x, y) {
             Part::Thumb
         } else if layout.scrollable() && layout.track().contains(x, y) {
@@ -262,6 +271,13 @@ impl IControl for IWindow {
             .map(|c| c.base().rect.bottom())
             .fold(None, |max: Option<f32>, b| Some(max.map_or(b, |m| m.max(b))));
         self.content_height = bottom.map_or(0.0, |b| b + self.metrics.padding);
+        // A visible scrollbar takes its strip out of the window's width. Widen the window by
+        // that strip, so the content keeps the width it had without the scrollbar.
+        let extra = if self.layout().scrollable() { self.metrics.scrollbar_width } else { 0.0 };
+        if extra != self.scroll_extra {
+            self.base.rect.w += extra - self.scroll_extra;
+            self.scroll_extra = extra;
+        }
         self.scroll = self.scroll.clamp(0.0, self.layout().max_scroll());
     }
 
@@ -299,6 +315,12 @@ impl IControl for IWindow {
         if let Some(grab) = self.drag {
             let layout = self.layout();
             self.scroll = layout.scroll_for_thumb_top(y - grab);
+        } else if let Some((gx, gy)) = self.move_grab {
+            // The grab point stays under the cursor: the window follows the mouse by the
+            // distance it moved. The next event's local coordinates are measured from the
+            // new position, so the grab point is the same every time.
+            let (px, py) = self.position();
+            self.set_position(px + x - gx, py + y - gy);
         } else {
             self.hover = self.part_at(x, y);
         }
@@ -312,6 +334,7 @@ impl IControl for IWindow {
         let layout = self.layout();
         match self.part_at(e.x, e.y) {
             Part::Close => self.pressed_close = true,
+            Part::TitleBar => self.move_grab = Some((e.x, e.y)),
             Part::Thumb => self.drag = Some(e.y - layout.thumb(self.scroll).y),
             Part::Track => {
                 // Page up or down toward the click.
@@ -327,6 +350,7 @@ impl IControl for IWindow {
     fn on_mouse_up(&mut self, e: &MouseEvent) {
         if e.button == MouseButton::Left {
             self.drag = None;
+            self.move_grab = None;
         }
     }
 
@@ -437,6 +461,24 @@ mod tests {
         for s in [0.0, 17.0, 90.0, l.max_scroll()] {
             assert!(approx(l.scroll_for_thumb_top(l.thumb(s).y), s), "scroll {s}");
         }
+    }
+
+    #[test]
+    fn a_window_widens_by_its_scrollbar_so_the_content_width_is_kept() {
+        use crate::ui::{DefaultTheme, IPanel};
+        let mut w = IWindow::new().at(0.0, 0.0).sized(200.0, 150.0).with_title("T");
+        let client_before = w.client_rect().w;
+        w.add_child(Box::new(IPanel::new().at(0.0, 0.0).sized(100.0, 400.0)));
+        w.on_update(0.0, &DefaultTheme);
+        assert!(w.is_scrollable());
+        assert!(approx(w.size().0, 200.0 + 14.0), "{}", w.size().0);
+        assert!(approx(w.client_rect().w, client_before));
+
+        // Content that fits again: the window goes back to its own width.
+        w.base_mut().children.clear();
+        w.on_update(0.0, &DefaultTheme);
+        assert!(!w.is_scrollable());
+        assert!(approx(w.size().0, 200.0));
     }
 
     #[test]

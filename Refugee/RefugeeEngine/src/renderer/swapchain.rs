@@ -8,6 +8,8 @@ use super::context::VulkanContext;
 pub struct Swapchain {
     pub handle: vk::SwapchainKHR,
     pub format: vk::Format,
+    /// Whether the images can be copied from (needed to capture a screenshot).
+    pub can_capture: bool,
     pub extent: vk::Extent2D,
     pub images: Vec<vk::Image>,
     pub views: Vec<vk::ImageView>,
@@ -62,6 +64,13 @@ impl Swapchain {
                 .unwrap_or(vk::PresentModeKHR::FIFO)
         };
 
+        // Images can also be copied from, when the surface allows it, for screenshots.
+        let can_capture = caps.supported_usage_flags.contains(vk::ImageUsageFlags::TRANSFER_SRC);
+        let mut usage = vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        if can_capture {
+            usage |= vk::ImageUsageFlags::TRANSFER_SRC;
+        }
+
         let mut image_count = caps.min_image_count + 1;
         if caps.max_image_count > 0 {
             image_count = image_count.min(caps.max_image_count);
@@ -74,7 +83,7 @@ impl Swapchain {
             .image_color_space(format.color_space)
             .image_extent(extent)
             .image_array_layers(1)
-            .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+            .image_usage(usage)
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
             .pre_transform(caps.current_transform)
             .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
@@ -105,7 +114,7 @@ impl Swapchain {
             present_mode
         );
 
-        Ok(Self { handle, format: format.format, extent, images, views })
+        Ok(Self { handle, format: format.format, can_capture, extent, images, views })
     }
 
     pub fn destroy(&self, device: &Device, loader: &khr::swapchain::Device) {

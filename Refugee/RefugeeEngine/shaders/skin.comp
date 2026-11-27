@@ -1,0 +1,46 @@
+#version 450
+// Compute skinning: moves each bind-pose vertex by its (up to) four bones, weighted, and writes
+// the result as an ordinary mesh vertex (position, normal, uv), ready to draw and shadow like
+// any static mesh.
+
+layout(local_size_x = 64) in;
+
+struct SkinVertex {
+    vec4 position_u; // xyz: bind-pose position; w: texture u
+    vec4 normal_v;   // xyz: bind-pose normal; w: texture v
+    uvec4 joints;    // bone indices
+    vec4 weights;    // their weights (adding up to 1)
+};
+
+layout(set = 0, binding = 0, std430) readonly buffer Source { SkinVertex source[]; };
+// One matrix per bone: from the bind pose to where the bone has moved it.
+layout(set = 0, binding = 1, std430) readonly buffer Palette { mat4 bones[]; };
+// Skinned vertices, 8 floats each: position xyz, normal xyz, uv.
+layout(set = 0, binding = 2, std430) writeonly buffer Target { float target[]; };
+
+layout(push_constant) uniform Push {
+    uint vertex_count;
+} pc;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.vertex_count) {
+        return;
+    }
+    SkinVertex v = source[i];
+    mat4 skin = bones[v.joints.x] * v.weights.x
+              + bones[v.joints.y] * v.weights.y
+              + bones[v.joints.z] * v.weights.z
+              + bones[v.joints.w] * v.weights.w;
+    vec3 position = (skin * vec4(v.position_u.xyz, 1.0)).xyz;
+    vec3 normal = normalize(mat3(skin) * v.normal_v.xyz);
+    uint o = i * 8u;
+    target[o + 0u] = position.x;
+    target[o + 1u] = position.y;
+    target[o + 2u] = position.z;
+    target[o + 3u] = normal.x;
+    target[o + 4u] = normal.y;
+    target[o + 5u] = normal.z;
+    target[o + 6u] = v.position_u.w;
+    target[o + 7u] = v.normal_v.w;
+}

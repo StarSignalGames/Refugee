@@ -102,59 +102,81 @@ pub trait AppTheme {
         draw_outline(sd, rect, self.metrics().border_width, self.color(ThemeColor::Border));
     }
 
-    /// The body and outline of a window, behind its title bar and content.
+    /// The body and outline of a window, behind its title bar and content. A short accent
+    /// bracket marks the bottom-right corner, a common HUD cue.
     fn draw_window_frame(&self, sd: &mut SmartDraw, rect: Rect) {
         self.draw_panel(sd, rect);
-    }
-
-    /// A window's title bar. `rect` is the bar itself; `title` may be empty.
-    fn draw_title_bar(&self, sd: &mut SmartDraw, rect: Rect, title: &str) {
-        sd.draw_rect(rect, self.color(ThemeColor::TitleBar));
-        if let Some(font) = self.font(FontRole::Title) {
-            let pad = self.metrics().padding;
-            let y = rect.y + (rect.h - font.line_height()) * 0.5;
-            sd.draw_text(font, title, rect.x + pad, y, self.color(ThemeColor::Text));
+        let accent = self.color(ThemeColor::Accent);
+        let (len, t) = (16.0_f32.min(rect.w * 0.5), 2.0);
+        if rect.w > 2.0 * len && rect.h > 2.0 * len {
+            sd.draw_rect(Rect::new(rect.right() - len, rect.bottom() - t, len, t), accent);
+            sd.draw_rect(Rect::new(rect.right() - t, rect.bottom() - len, t, len), accent);
         }
     }
 
-    /// The close button of a title bar.
+    /// A window's title bar: a soft top-to-bottom gradient, the title in capitals, and a
+    /// thin accent rule along its lower edge. `rect` is the bar itself; `title` may be empty.
+    fn draw_title_bar(&self, sd: &mut SmartDraw, rect: Rect, title: &str) {
+        let base = self.color(ThemeColor::TitleBar);
+        sd.draw_rect_gradient(rect, base.lerp(Color::WHITE, 0.08), base);
+        let rule = 2.0_f32.min(rect.h);
+        sd.draw_rect(Rect::new(rect.x, rect.bottom() - rule, rect.w, rule), self.color(ThemeColor::Accent).with_alpha(0.8));
+        if let Some(font) = self.font(FontRole::Title) {
+            let pad = self.metrics().padding;
+            let y = rect.y + (rect.h - font.line_height()) * 0.5;
+            sd.draw_text(font, &title.to_uppercase(), rect.x + pad, y, self.color(ThemeColor::Text));
+        }
+    }
+
+    /// The close button of a title bar: a quiet glyph that lights up in the accent color.
     fn draw_close_button(&self, sd: &mut SmartDraw, rect: Rect, state: WidgetState) {
-        let fill = match state {
-            WidgetState::Hovered => self.color(ThemeColor::AccentHover),
-            WidgetState::Pressed => self.color(ThemeColor::AccentPressed),
-            _ => self.color(ThemeColor::SurfaceRaised),
+        let accent = self.color(ThemeColor::Accent);
+        let (fill, text) = match state {
+            WidgetState::Hovered => (accent.with_alpha(0.35), ThemeColor::Text),
+            WidgetState::Pressed => (accent.with_alpha(0.7), ThemeColor::TextOnAccent),
+            _ => (Color::TRANSPARENT, ThemeColor::TextDim),
         };
-        sd.draw_rect(rect, fill);
+        if fill.a > 0.0 {
+            sd.draw_rect(rect, fill);
+        }
         if let Some(font) = self.font(FontRole::Button) {
-            sd.draw_text_centered(font, "×", rect, self.color(ThemeColor::Text));
+            sd.draw_text_centered(font, "×", rect, self.color(text));
         }
     }
 
     /// A push button with its label.
     fn draw_button(&self, sd: &mut SmartDraw, rect: Rect, label: &str, state: WidgetState) {
         let border = self.metrics().border_width;
-        let (fill, text) = match state {
-            WidgetState::Normal => (self.color(ThemeColor::SurfaceRaised), ThemeColor::Text),
-            WidgetState::Hovered => (self.color(ThemeColor::AccentHover), ThemeColor::TextOnAccent),
-            WidgetState::Pressed => (self.color(ThemeColor::AccentPressed), ThemeColor::TextOnAccent),
-            WidgetState::Disabled => (self.color(ThemeColor::Surface), ThemeColor::TextDim),
+        let raised = self.color(ThemeColor::SurfaceRaised);
+        let accent = self.color(ThemeColor::Accent);
+        // Top and bottom colors of a vertical gradient, the edge color, and the label color.
+        let (top, bottom, edge, text) = match state {
+            WidgetState::Normal => (raised.lerp(Color::WHITE, 0.05), raised, self.color(ThemeColor::Border), ThemeColor::Text),
+            WidgetState::Hovered => (self.color(ThemeColor::AccentHover), accent, self.color(ThemeColor::AccentHover), ThemeColor::TextOnAccent),
+            WidgetState::Pressed => (accent, self.color(ThemeColor::AccentPressed), accent, ThemeColor::TextOnAccent),
+            WidgetState::Disabled => (self.color(ThemeColor::Surface), self.color(ThemeColor::Surface), self.color(ThemeColor::Border), ThemeColor::TextDim),
         };
-        sd.draw_rect(rect, self.color(ThemeColor::Border));
-        sd.draw_rect(rect.inset(border), fill);
+        sd.draw_rect(rect, edge);
+        sd.draw_rect_gradient(rect.inset(border), top, bottom);
+        // A thin accent tab on the left edge, so resting buttons still read as controls.
+        if state == WidgetState::Normal {
+            sd.draw_rect(Rect::new(rect.x + border, rect.y + border, 3.0, rect.h - 2.0 * border), accent.with_alpha(0.6));
+        }
         if let Some(font) = self.font(FontRole::Button) {
             sd.draw_text_centered(font, label, rect, self.color(text));
         }
     }
 
-    /// A vertical scrollbar: its `track` and the `thumb` on it.
+    /// A vertical scrollbar: a dark groove with a slim thumb that brightens with the mouse.
     fn draw_scrollbar(&self, sd: &mut SmartDraw, track: Rect, thumb: Rect, thumb_state: WidgetState) {
-        sd.draw_rect(track, self.color(ThemeColor::Surface));
+        sd.draw_rect(track, self.color(ThemeColor::Background));
         let fill = match thumb_state {
             WidgetState::Hovered => self.color(ThemeColor::AccentHover),
-            WidgetState::Pressed => self.color(ThemeColor::AccentPressed),
+            WidgetState::Pressed => self.color(ThemeColor::Accent),
             _ => self.color(ThemeColor::Border),
         };
-        sd.draw_rect(thumb.inset(1.0), fill);
+        let slim = Rect::new(thumb.x + 3.0, thumb.y + 1.0, (thumb.w - 6.0).max(0.0), (thumb.h - 2.0).max(0.0));
+        sd.draw_rect(slim, fill);
     }
 }
 

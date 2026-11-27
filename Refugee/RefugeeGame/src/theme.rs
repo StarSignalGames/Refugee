@@ -53,15 +53,15 @@ pub struct ThemeRefugee {
 
 impl ThemeRefugee {
     pub fn new(gfx: &Graphics) -> Self {
-        let body = load_font(gfx, 18.0);
+        let body = load_font(gfx, 22.0);
         if body.is_none() {
             eprintln!(
                 "[theme] no usable font found; put a .ttf at {ASSETS}/Fonts/Theme.ttf. Text will not be drawn."
             );
         }
         Self {
-            title: load_font(gfx, 24.0),
-            button: load_font(gfx, 22.0),
+            title: load_font(gfx, 30.0),
+            button: load_font(gfx, 28.0),
             body,
             background: Color::from_hex(0x050B1A),
             surface: Color::from_hex(0x0A1630).with_alpha(0.93),
@@ -112,13 +112,14 @@ impl AppTheme for ThemeRefugee {
 
     fn metrics(&self) -> ThemeMetrics {
         ThemeMetrics {
-            padding: 14.0,
+            // Sized for the 1920x1080 design resolution of the UI.
+            padding: 18.0,
             border_width: 2.0,
-            title_bar_height: 40.0,
-            close_button_size: 26.0,
-            scrollbar_width: 16.0,
-            min_scroll_thumb: 30.0,
-            button_height: 52.0,
+            title_bar_height: 50.0,
+            close_button_size: 34.0,
+            scrollbar_width: 20.0,
+            min_scroll_thumb: 40.0,
+            button_height: 66.0,
         }
     }
 

@@ -16,7 +16,7 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use crate::{AppTheme, DefaultTheme, GameAudio, Graphics, Input, SmartDraw};
+use crate::{AppTheme, DefaultTheme, GameAudio, Graphics, Input, Screenshot, SmartDraw};
 
 /// One screen or mode of the game. All methods have empty defaults.
 pub trait AppState {
@@ -33,6 +33,14 @@ pub trait AppState {
 
     /// Every frame while active, between `SmartDraw::begin` and `flush`.
     fn on_render(&mut self, _ctx: &mut StateContext, _sd: &mut SmartDraw) {}
+
+    /// Before the frame's render pass, with the command buffer open: render to other targets
+    /// (such as shadow maps). Runs before `on_render` in the same frame.
+    fn on_pre_render(&mut self, _ctx: &mut StateContext, _frame: &crate::PreFrame) {}
+
+    /// A screenshot asked for with [`StateContext::request_screenshot`]: a copy of the frame
+    /// that was drawn right after the request.
+    fn on_screenshot(&mut self, _ctx: &mut StateContext, _shot: &Screenshot) {}
 }
 
 enum Request {
@@ -40,6 +48,8 @@ enum Request {
     Pop,
     /// End every state (which closes the game).
     Quit,
+    /// Capture the next frame.
+    Screenshot,
 }
 
 /// Handed to every [`AppState`] callback: access to the GPU for loading resources, and the
@@ -70,6 +80,13 @@ impl StateContext<'_> {
     /// Ends every state, which closes the game, once the current callback returns.
     pub fn quit(&mut self) {
         self.requests.push(Request::Quit);
+    }
+
+    /// Asks for a screenshot of the next frame drawn. It arrives at
+    /// [`AppState::on_screenshot`] of the active state, so it shows exactly what was drawn,
+    /// which lets a test check real pixels.
+    pub fn request_screenshot(&mut self) {
+        self.requests.push(Request::Screenshot);
     }
 
     /// Starts `path` (wav or mp3) as the looping background music, replacing the current
@@ -106,9 +123,30 @@ pub struct StateStack {
     theme: Rc<dyn AppTheme>,
     states: Vec<Box<dyn AppState>>,
     requests: Vec<Request>,
+    screenshot_requested: bool,
 }
 
 impl StateStack {
+    /// Whether a state asked for a screenshot since the last call. The app returns this from
+    /// `App::wants_screenshot`.
+    pub fn take_screenshot_request(&mut self) -> bool {
+        std::mem::take(&mut self.screenshot_requested)
+    }
+
+    /// Hands a screenshot to the active state. The app calls this from `App::on_screenshot`.
+    pub fn deliver_screenshot(&mut self, shot: &Screenshot) {
+        let mut ctx = StateContext {
+            gfx: self.gfx.as_ref(),
+            audio: &self.audio,
+            theme: &self.theme,
+            requests: &mut self.requests,
+        };
+        if let Some(top) = self.states.last_mut() {
+            top.on_screenshot(&mut ctx, shot);
+        }
+        self.apply_requests();
+    }
+
     pub fn new(gfx: &Graphics, audio: &GameAudio, theme: &Rc<dyn AppTheme>) -> Self {
         Self {
             gfx: Some(gfx.clone()),
@@ -116,6 +154,7 @@ impl StateStack {
             theme: theme.clone(),
             states: Vec::new(),
             requests: Vec::new(),
+            screenshot_requested: false,
         }
     }
 
@@ -127,6 +166,7 @@ impl StateStack {
             theme: Rc::new(DefaultTheme),
             states: Vec::new(),
             requests: Vec::new(),
+            screenshot_requested: false,
         }
     }
 
@@ -160,6 +200,15 @@ impl StateStack {
     }
 
     /// Renders the active state. Call between `sd.begin()` and `sd.flush()`.
+    /// Runs the top state's pre-render step (see [`AppState::on_pre_render`]).
+    pub fn pre_render(&mut self, frame: &crate::PreFrame) {
+        let mut ctx = StateContext { gfx: self.gfx.as_ref(), audio: &self.audio, theme: &self.theme, requests: &mut self.requests };
+        if let Some(top) = self.states.last_mut() {
+            top.on_pre_render(&mut ctx, frame);
+        }
+        self.apply_requests();
+    }
+
     pub fn render(&mut self, sd: &mut SmartDraw) {
         let mut ctx = StateContext { gfx: self.gfx.as_ref(), audio: &self.audio, theme: &self.theme, requests: &mut self.requests };
         if let Some(top) = self.states.last_mut() {
@@ -214,6 +263,7 @@ impl StateStack {
                     Request::Push(state) => self.push_boxed(state),
                     Request::Pop => self.pop_top(),
                     Request::Quit => self.end_all(),
+                    Request::Screenshot => self.screenshot_requested = true,
                 }
             }
         }
