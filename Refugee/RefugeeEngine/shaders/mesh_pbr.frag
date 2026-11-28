@@ -21,11 +21,12 @@ layout(set = 1, binding = 0) uniform samplerCube env_map;
 
 // The light's shadow map (point lights): distance to the nearest surface, divided by the range.
 layout(set = 2, binding = 0) uniform samplerCube shadow_map;
-// The light's shadow maps (directional lights): two cascades, near and far, each holding blurred
+// The light's shadow maps (directional lights): three cascades, near to far, each holding blurred
 // EVSM moments (exp(c d), exp(c d)^2) of the light-space depth d over a square window that scrolls
 // with the camera. Addressed toroidally (repeat): texel = light-space position / texel size, wrapped.
 layout(set = 2, binding = 1) uniform sampler2D dir_shadow_near;
-layout(set = 2, binding = 2) uniform sampler2D dir_shadow_far;
+layout(set = 2, binding = 2) uniform sampler2D dir_shadow_mid;
+layout(set = 2, binding = 3) uniform sampler2D dir_shadow_far;
 
 layout(push_constant) uniform Push {
     mat4 model;
@@ -35,7 +36,8 @@ layout(push_constant) uniform Push {
     vec4 light_color;
     vec4 params;
     vec4 shadow;
-    vec4 cascade; // directional lights: the far cascade's window origin xy, size, blur sigma
+    vec4 cascade_mid; // directional lights: the middle cascade's window origin xy, size, blur sigma
+    vec4 cascade_far; // directional lights: the far cascade's, likewise
 } pc;
 
 const float PI = 3.14159265359;
@@ -105,13 +107,14 @@ float shadow_visibility(vec3 frag, vec3 normal, vec3 light_pos, float range, flo
     return visible / max(samples, 1.0);
 }
 
-// Directional-light shadows: two cascades of scrolling EVSM maps, a near one (small window, small
-// texels, for detail close to the camera) inside a far one (reaching the whole shadow distance).
+// Directional-light shadows: three cascades of scrolling EVSM maps, near to far. The nearer, the
+// smaller the window and the sharper the texels; the far one reaches the whole shadow distance.
 // Push constants (light pass, directional):
-//   near cascade: camera.w, params.y: window origin (light-space x, y); params.w: window size;
-//                 shadow.w: blur sigma (world units)
-//   far cascade:  cascade.xy: window origin; cascade.z: window size; cascade.w: blur sigma
-//   shared:       shadow.y: depth at 0; shadow.z: 1 / depth range
+//   near cascade:   camera.w, params.y: window origin (light-space x, y); params.w: window size;
+//                   shadow.w: blur sigma (world units)
+//   middle cascade: cascade_mid.xy: window origin; .z: window size; .w: blur sigma
+//   far cascade:    cascade_far, likewise
+//   shared:         shadow.y: depth at 0; shadow.z: 1 / depth range
 const float EVSM_EXPONENT = 40.0;           // must match the renderer (32-bit moments)
 const float EVSM_DEPTH_TOLERANCE = 0.00015; // minimum variance, as a light-space depth spread
 // How Chebyshev's bound becomes visibility: points at least half covered by the occluder (bound
@@ -119,14 +122,16 @@ const float EVSM_DEPTH_TOLERANCE = 0.00015; // minimum variance, as a light-spac
 // the occluder's exact shadow at every quality, and a wider blur (lower quality) only widens the
 // soft fringe outward: the shadow never shrinks. It also cuts light bleeding where shadows overlap.
 const float EVSM_DARK_BOUND = 0.5;
-// The band at the near cascade's edge where it blends into the far one, and the band at the far
+// The band at a cascade's edge where it blends into the next one out, and the band at the far
 // cascade's edge where shadows fade out, as fractions of their windows.
-const float CASCADE_BLEND = 0.15;
+const float CASCADE_BLEND = 0.08;
 const float WINDOW_FADE = 0.04;
 
 // Visibility from one cascade. `edge` is set to how far inside the window the point is (0 at its
 // border, 0.5 at its centre; negative outside, where the result is 1).
-float cascade_visibility(sampler2D map, vec2 light_xy, float depth, float slope, vec2 origin, float size, float sigma, out float edge) {
+// `widen`: how much wider than the map's blur to filter, in blurs: more for surfaces seen edge-on
+// by the light, where each texel step of an occluder's edge is stretched into a long streak.
+float cascade_visibility(sampler2D map, vec2 light_xy, float depth, float slope, float widen, vec2 origin, float size, float sigma, out float edge) {
     vec2 local = (light_xy - origin) / size;
     edge = min(min(local.x, 1.0 - local.x), min(local.y, 1.0 - local.y));
     if (edge < 0.0) {
@@ -138,10 +143,22 @@ float cascade_visibility(sampler2D map, vec2 light_xy, float depth, float slope,
     // with a = 2c; raising this point's value by the same factor makes a sloped surface compare
     // like a flat one, so shadow edges stay put whatever the blur width. Capped, for surfaces seen
     // almost edge-on (which the light barely reaches anyway).
-    float spread = 2.0 * EVSM_EXPONENT * slope * sigma;
+    // Slope-scaled filtering: average the moments over four taps around the point (averaging
+    // moments is exact for variance maps), reaching `widen` blurs. It adds to the blur the
+    // receiver correction allows for: a Gaussian of sigma, then +/- reach/2 on each axis.
+    float reach = widen * sigma;
+    float spread = 2.0 * EVSM_EXPONENT * slope * sqrt(sigma * sigma + 0.25 * reach * reach);
     float lift = min(0.5 * spread * spread, 2.0);
     float warped = exp(EVSM_EXPONENT * (2.0 * depth - 1.0) + lift);
-    vec2 moments = texture(map, light_xy / size).rg;
+    vec2 uv = light_xy / size;
+    vec2 moments;
+    if (reach > 0.0) {
+        vec2 o = vec2(0.5 * reach / size);
+        moments = 0.25 * (texture(map, uv + o).rg + texture(map, uv - o).rg
+                        + texture(map, uv + vec2(o.x, -o.y)).rg + texture(map, uv + vec2(-o.x, o.y)).rg);
+    } else {
+        moments = texture(map, uv).rg;
+    }
     if (warped <= moments.x) {
         return 1.0;
     }
@@ -170,22 +187,30 @@ float dir_shadow_visibility(vec3 frag, vec3 normal, vec3 to_light) {
     // depth by -(n . right) / (n . forward) per unit along right (likewise up). Exact per pixel,
     // unlike screen-space derivatives, which go wrong in 2x2 blocks at a mesh's edges.
     float n_forward = max(abs(dot(normal, forward)), 0.1);
-    float slope = length(vec2(dot(normal, right), dot(normal, up))) / n_forward * pc.shadow.z;
+    float tangent = length(vec2(dot(normal, right), dot(normal, up))) / n_forward; // tan of the light's angle
+    float slope = tangent * pc.shadow.z;
+    // Filter wider on surfaces the light grazes (past 45 degrees off their normal), a little: enough
+    // to smooth the stair-steps of a shadow edge stretched across them, not so much that thin
+    // occluders' shadows fade away.
+    float widen = clamp(tangent - 1.0, 0.0, 1.5);
 
+    // The nearest cascade that holds this point decides, blending into the next one out across a
+    // band at its edge (so no cascade's edge shows).
     float near_edge;
-    float near = cascade_visibility(dir_shadow_near, light_xy, depth, slope, vec2(pc.camera.w, pc.params.y), pc.params.w, pc.shadow.w, near_edge);
+    float near = cascade_visibility(dir_shadow_near, light_xy, depth, slope, widen, vec2(pc.camera.w, pc.params.y), pc.params.w, pc.shadow.w, near_edge);
     if (near_edge >= CASCADE_BLEND) {
         return near;
     }
-    float far_edge;
-    float far = cascade_visibility(dir_shadow_far, light_xy, depth, slope, pc.cascade.xy, pc.cascade.z, pc.cascade.w, far_edge);
-    // Fade out at the far cascade's edge, so the end of the shadow distance does not show.
-    far = mix(1.0, far, smoothstep(0.0, WINDOW_FADE, far_edge));
-    if (near_edge <= 0.0) {
-        return far;
+    float mid_edge;
+    float mid = cascade_visibility(dir_shadow_mid, light_xy, depth, slope, widen, pc.cascade_mid.xy, pc.cascade_mid.z, pc.cascade_mid.w, mid_edge);
+    if (mid_edge < CASCADE_BLEND) {
+        float far_edge;
+        float far = cascade_visibility(dir_shadow_far, light_xy, depth, slope, widen, pc.cascade_far.xy, pc.cascade_far.z, pc.cascade_far.w, far_edge);
+        // Fade out at the far cascade's edge, so the end of the shadow distance does not show.
+        far = mix(1.0, far, smoothstep(0.0, WINDOW_FADE, far_edge));
+        mid = mid_edge <= 0.0 ? far : mix(far, mid, smoothstep(0.0, CASCADE_BLEND, mid_edge));
     }
-    // Across the near cascade's outer band, blend into the far one.
-    return mix(far, near, smoothstep(0.0, CASCADE_BLEND, near_edge));
+    return near_edge <= 0.0 ? mid : mix(mid, near, smoothstep(0.0, CASCADE_BLEND, near_edge));
 }
 
 float geometry_schlick(float ndot, float k) {

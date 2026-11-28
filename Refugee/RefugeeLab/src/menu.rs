@@ -24,12 +24,15 @@ enum Choice {
     Shadows,
     SunShadows,
     Skeletal,
+    RubyScripts,
+    RubyIntegration,
+    RubyPong,
     Quit,
 }
 
 /// The tests, in the order they are listed. To add a test: write its state, add a `Choice`,
 /// and add a line here.
-const TESTS: [(&str, Choice); 11] = [
+const TESTS: [(&str, Choice); 14] = [
     ("GUI test", Choice::Gui),
     ("SmartDraw test", Choice::Drawing),
     ("3D Simple Test", Choice::Simple3d),
@@ -40,6 +43,9 @@ const TESTS: [(&str, Choice); 11] = [
     ("Point Light Shadows", Choice::Shadows),
     ("Directional Light Shadows (VSM)", Choice::SunShadows),
     ("Skeletal Animation", Choice::Skeletal),
+    ("Ruby Scripts", Choice::RubyScripts),
+    ("Ruby Integration", Choice::RubyIntegration),
+    ("Ruby Pong", Choice::RubyPong),
     ("Quit", Choice::Quit),
 ];
 
@@ -104,6 +110,9 @@ impl AppState for StateLabMenu {
             Some(Choice::Shadows) => ctx.push(StateRender3d::new(Mode::Shadows)),
             Some(Choice::SunShadows) => ctx.push(StateRender3d::new(Mode::Sun)),
             Some(Choice::Skeletal) => ctx.push(StateSkeletal::new()),
+            Some(Choice::RubyScripts) => ctx.push(crate::ruby_test::StateRubyTest::new()),
+            Some(Choice::RubyIntegration) => ctx.push(crate::ruby_integration_test::StateRubyIntegration::new()),
+            Some(Choice::RubyPong) => ctx.push(crate::ruby_pong_test::StateRubyPong::new()),
             Some(Choice::Quit) => ctx.quit(),
             None => {}
         }

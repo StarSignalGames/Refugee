@@ -581,13 +581,14 @@ impl AppState for StateRender3d {
             if let Some(font) = theme.font(FontRole::Body) {
                 let status = self.renderer.as_ref().map(|r| r.directional_shadow_status()).unwrap_or(&[]);
                 let (settings, update) = match status {
-                    [near, far, ..] => (
+                    [near, mid, far, ..] => (
                         format!(
-                            "Sun shadow (EVSM, 2 cascades): {} ({} px, {}-tap blur, windows {:.1} / {:.1} units). Q to change quality, T to {} the sun.",
+                            "Sun shadow (EVSM, 3 cascades): {} ({} px, {}-tap blur, windows {:.1} / {:.1} / {:.1} units). Q to change quality, T to {} the sun.",
                             self.quality.shadows.name(),
                             near.resolution,
                             near.blur_taps,
                             near.extent,
+                            mid.extent,
                             far.extent,
                             if self.sun_turning { "pause" } else { "turn" }
                         ),
@@ -597,7 +598,7 @@ impl AppState for StateRender3d {
                                 DirShadowUpdate::Scrolled => format!("scrolled, {} new texels", s.texels_rendered),
                                 DirShadowUpdate::Cached => "cached".to_string(),
                             };
-                            format!("Shadow maps this frame: near {}, far {}", describe(near), describe(far))
+                            format!("Shadow maps this frame: near {}, middle {}, far {}", describe(near), describe(mid), describe(far))
                         },
                     ),
                     _ => ("Sun shadow: no map yet".to_string(), String::new()),

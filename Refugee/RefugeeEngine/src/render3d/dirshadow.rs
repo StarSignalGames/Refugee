@@ -10,8 +10,10 @@
 //! copy). Everything is redrawn when the light turns, the quality or window size changes, or the
 //! caller says the scene moved.
 //!
-//! An update renders light-space depth (depth only, which is fast) into the dirty texels, then a
-//! separable Gaussian blur turns depth into EVSM moments (exp(c d), exp(c d)^2) in two passes.
+//! An update renders light-space depth (depth only, which is fast, four samples per texel) into the
+//! dirty texels and the margin the blur reads around them, then a separable Gaussian blur turns
+//! depth into EVSM moments (exp(c d), exp(c d)^2) in two passes, the first averaging each texel's
+//! samples (so occluder edges fall between texels instead of on the texel grid).
 //! The lit pass reads the moments with linear filtering and applies Chebyshev's inequality, which
 //! gives soft edges for one texture read per pixel. 32-bit moments allow a large exponent, which
 //! keeps light bleeding (where shadows overlap) low; a small cut-off removes what remains.
@@ -26,13 +28,14 @@ use crate::renderer::DEPTH_FORMAT;
 
 use super::Result;
 
-/// Cascades per directional light: a near one, small and sharp, inside a far one that reaches the
-/// whole shadow distance. The lit pass uses the near one where it can and blends into the far one
-/// across a band at its edge.
-pub(crate) const CASCADES: usize = 2;
-/// The near cascade's reach, as a fraction of the shadow distance. Its window is about this
-/// fraction of the far one's size, so its texels are that much smaller.
-pub(crate) const NEAR_SPLIT: f32 = 0.25;
+/// Cascades per directional light, near to far. Each reaches its share of the shadow distance
+/// (see [`CASCADE_SPLITS`]) with the same number of texels, so the near ones are much sharper. The
+/// lit pass uses the nearest cascade that holds a point, blending into the next across a band at
+/// each cascade's edge.
+pub(crate) const CASCADES: usize = 3;
+/// How far each cascade reaches, as a fraction of the shadow distance. Its window grows with its
+/// reach, so its texels do too: about 2.5 times larger from one cascade to the next.
+pub(crate) const CASCADE_SPLITS: [f32; CASCADES] = [0.15, 0.4, 1.0];
 
 /// What the camera sees, for fitting the directional shadow cascades to it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,10 +54,14 @@ pub struct ShadowView {
 impl ShadowView {
     /// Each cascade's window (focus, extent): near first.
     pub(crate) fn cascade_windows(&self) -> [(Vec3, f32); CASCADES] {
-        let window = |distance: f32| shadow_window_for_view(self.position, self.forward, self.fov_y, self.aspect, distance);
-        [window(self.distance * NEAR_SPLIT), window(self.distance)]
+        CASCADE_SPLITS.map(|split| shadow_window_for_view(self.position, self.forward, self.fov_y, self.aspect, self.distance * split))
     }
 }
+
+/// Samples per texel of the light-space depth. The blur averages them, so a texel an occluder's
+/// edge only partly covers holds that part of it: edges land between texels, not on the texel
+/// grid, and do not show it as a staircase. `vsm_resolve.frag` reads this many.
+pub(crate) const DEPTH_SAMPLES: vk::SampleCountFlags = vk::SampleCountFlags::TYPE_4;
 
 /// Format of the blurred moments: two 32-bit floats per texel.
 pub(crate) const MOMENTS_FORMAT: vk::Format = vk::Format::R32G32_SFLOAT;
@@ -250,7 +257,16 @@ struct GpuImage {
 }
 
 impl GpuImage {
-    fn new(gfx: &Graphics, name: &str, format: vk::Format, usage: vk::ImageUsageFlags, aspect: vk::ImageAspectFlags, res: u32) -> Result<Self> {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        gfx: &Graphics,
+        name: &str,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        aspect: vk::ImageAspectFlags,
+        res: u32,
+        samples: vk::SampleCountFlags,
+    ) -> Result<Self> {
         let device = gfx.device();
         let image = unsafe {
             device.create_image(
@@ -260,7 +276,7 @@ impl GpuImage {
                     .extent(vk::Extent3D { width: res, height: res, depth: 1 })
                     .mip_levels(1)
                     .array_layers(1)
-                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .samples(samples)
                     .tiling(vk::ImageTiling::OPTIMAL)
                     .usage(usage)
                     .sharing_mode(vk::SharingMode::EXCLUSIVE)
@@ -321,19 +337,11 @@ fn repeat_sampler(device: &Device, filter: vk::Filter) -> Result<vk::Sampler> {
 /// One cascade of a directional light's shadow: its map and what it currently holds.
 pub(crate) struct DirShadowMap {
     gfx: Graphics,
-    pool: vk::DescriptorPool,
     pub(crate) resolution: u32,
-    /// Light-space depth, rendered strip by strip (depth attachment, then sampled by the blur).
-    depth: GpuImage,
-    /// Moments after the horizontal blur.
-    temp: GpuImage,
-    /// Moments after both blurs: what the lit pass samples.
+    /// Moments after both blurs: what the lit pass samples. Kept between frames (scrolling
+    /// redraws only the newly exposed strips).
     moments: GpuImage,
-    nearest: vk::Sampler,
     linear: vk::Sampler,
-    /// Blur inputs: the depth (horizontal pass) and the half-blurred moments (vertical pass).
-    pub(crate) depth_set: vk::DescriptorSet,
-    pub(crate) temp_set: vk::DescriptorSet,
     /// The window origin (texels) of what the map holds; `None` before the first update.
     pub(crate) origin: Option<(i64, i64)>,
     pub(crate) to_light: Vec3,
@@ -344,35 +352,24 @@ pub(crate) struct DirShadowMap {
 }
 
 impl DirShadowMap {
-    pub(crate) fn new(gfx: &Graphics, resolution: u32, pool: vk::DescriptorPool, blur_layout: vk::DescriptorSetLayout) -> Result<Self> {
+    pub(crate) fn new(gfx: &Graphics, resolution: u32) -> Result<Self> {
         let device = gfx.device();
-        let sampled = vk::ImageUsageFlags::SAMPLED;
-        let depth = GpuImage::new(
+        let color = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
+        let moments = GpuImage::new(
             gfx,
-            "dir shadow depth",
-            DEPTH_FORMAT,
-            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | sampled,
-            vk::ImageAspectFlags::DEPTH,
+            "dir shadow moments",
+            MOMENTS_FORMAT,
+            color,
+            vk::ImageAspectFlags::COLOR,
             resolution,
+            vk::SampleCountFlags::TYPE_1,
         )?;
-        let color = vk::ImageUsageFlags::COLOR_ATTACHMENT | sampled;
-        let temp = GpuImage::new(gfx, "dir shadow blur", MOMENTS_FORMAT, color, vk::ImageAspectFlags::COLOR, resolution)?;
-        let moments = GpuImage::new(gfx, "dir shadow moments", MOMENTS_FORMAT, color, vk::ImageAspectFlags::COLOR, resolution)?;
-        let nearest = repeat_sampler(&device, vk::Filter::NEAREST)?;
         let linear = repeat_sampler(&device, vk::Filter::LINEAR)?;
-        let depth_set = super::write_flat_set(&device, pool, blur_layout, depth.view, nearest)?;
-        let temp_set = super::write_flat_set(&device, pool, blur_layout, temp.view, nearest)?;
         Ok(Self {
             gfx: gfx.clone(),
-            pool,
             resolution,
-            depth,
-            temp,
             moments,
-            nearest,
             linear,
-            depth_set,
-            temp_set,
             origin: None,
             to_light: Vec3::ZERO,
             extent: 0.0,
@@ -380,14 +377,6 @@ impl DirShadowMap {
             z1: 0.0,
             blur_radius: 0,
         })
-    }
-
-    pub(crate) fn depth_image(&self) -> (vk::Image, vk::ImageView) {
-        (self.depth.image, self.depth.view)
-    }
-
-    pub(crate) fn temp_image(&self) -> (vk::Image, vk::ImageView) {
-        (self.temp.image, self.temp.view)
     }
 
     pub(crate) fn moments_image(&self) -> (vk::Image, vk::ImageView) {
@@ -417,24 +406,36 @@ impl DirShadowMap {
 impl Drop for DirShadowMap {
     fn drop(&mut self) {
         let gfx = self.gfx.clone();
-        let device = gfx.device();
-        unsafe {
-            let _ = device.free_descriptor_sets(self.pool, &[self.depth_set, self.temp_set]);
-            device.destroy_sampler(self.nearest, None);
-            device.destroy_sampler(self.linear, None);
-        }
-        self.depth.destroy(&gfx);
-        self.temp.destroy(&gfx);
+        unsafe { gfx.device().destroy_sampler(self.linear, None) };
         self.moments.destroy(&gfx);
     }
 }
 
-/// One directional light's shadow: its cascades (near first) and the lit pass's set 2, which
-/// holds every cascade's moments.
+/// The working images an update goes through, shared by all of a light's cascades (they update
+/// one after another): the multisampled light-space depth, and the half-blurred moments between
+/// the two blur passes. Neither needs to outlive an update.
+pub(crate) struct UpdateScratch {
+    pub(crate) depth_image: vk::Image,
+    pub(crate) depth_view: vk::ImageView,
+    /// The horizontal blur's input: the depth samples.
+    pub(crate) depth_set: vk::DescriptorSet,
+    pub(crate) blur_image: vk::Image,
+    pub(crate) blur_view: vk::ImageView,
+    /// The vertical blur's input.
+    pub(crate) blur_set: vk::DescriptorSet,
+}
+
+/// One directional light's shadow: its cascades (near first), the working images they share, and
+/// the lit pass's set 2, which holds every cascade's moments.
 pub(crate) struct DirLight {
     gfx: Graphics,
     pool: vk::DescriptorPool,
     pub(crate) cascades: Vec<DirShadowMap>,
+    depth: GpuImage,
+    blur: GpuImage,
+    nearest: vk::Sampler,
+    depth_set: vk::DescriptorSet,
+    blur_set: vk::DescriptorSet,
     pub(crate) lit_set: vk::DescriptorSet,
 }
 
@@ -447,14 +448,47 @@ impl DirLight {
         shadow_layout: vk::DescriptorSetLayout,
         default_cube: (vk::ImageView, vk::Sampler),
     ) -> Result<Self> {
-        let cascades = (0..CASCADES).map(|_| DirShadowMap::new(gfx, resolution, pool, blur_layout)).collect::<Result<Vec<_>>>()?;
-        let flats = [cascades[0].moments_for_lighting(), cascades[1].moments_for_lighting()];
-        let lit_set = super::write_shadow_set(&gfx.device(), pool, shadow_layout, default_cube, flats)?;
-        Ok(Self { gfx: gfx.clone(), pool, cascades, lit_set })
+        let device = gfx.device();
+        let cascades = (0..CASCADES).map(|_| DirShadowMap::new(gfx, resolution)).collect::<Result<Vec<_>>>()?;
+        let depth = GpuImage::new(
+            gfx,
+            "dir shadow depth",
+            DEPTH_FORMAT,
+            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            vk::ImageAspectFlags::DEPTH,
+            resolution,
+            DEPTH_SAMPLES,
+        )?;
+        let blur = GpuImage::new(
+            gfx,
+            "dir shadow blur",
+            MOMENTS_FORMAT,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            vk::ImageAspectFlags::COLOR,
+            resolution,
+            vk::SampleCountFlags::TYPE_1,
+        )?;
+        let nearest = repeat_sampler(&device, vk::Filter::NEAREST)?;
+        let depth_set = super::write_flat_set(&device, pool, blur_layout, depth.view, nearest)?;
+        let blur_set = super::write_flat_set(&device, pool, blur_layout, blur.view, nearest)?;
+        let flats = [cascades[0].moments_for_lighting(), cascades[1].moments_for_lighting(), cascades[2].moments_for_lighting()];
+        let lit_set = super::write_shadow_set(&device, pool, shadow_layout, default_cube, flats)?;
+        Ok(Self { gfx: gfx.clone(), pool, cascades, depth, blur, nearest, depth_set, blur_set, lit_set })
     }
 
     pub(crate) fn resolution(&self) -> u32 {
         self.cascades[0].resolution
+    }
+
+    pub(crate) fn scratch(&self) -> UpdateScratch {
+        UpdateScratch {
+            depth_image: self.depth.image,
+            depth_view: self.depth.view,
+            depth_set: self.depth_set,
+            blur_image: self.blur.image,
+            blur_view: self.blur.view,
+            blur_set: self.blur_set,
+        }
     }
 
     /// Whether every cascade holds a map (so the lit pass can use them).
@@ -462,33 +496,32 @@ impl DirLight {
         self.cascades.iter().all(|c| c.origin.is_some())
     }
 
-    /// The lit pass's parameters: the near cascade's window (origin x, y, size, blur sigma), the
-    /// far cascade's, then the depth at 0 and 1 / depth range (shared: both cover the scene's
+    /// The lit pass's parameters: each cascade's window (origin x, y, size, blur sigma), near
+    /// first, then the depth at 0 and 1 / depth range (shared: every cascade covers the scene's
     /// whole depth along the light).
-    pub(crate) fn lit_params(&self) -> [f32; 10] {
-        let (near, far) = (self.cascades[0].window_params(), self.cascades[1].window_params());
+    pub(crate) fn lit_params(&self) -> [f32; 4 * CASCADES + 2] {
+        let mut out = [0.0; 4 * CASCADES + 2];
+        for (i, cascade) in self.cascades.iter().enumerate() {
+            out[i * 4..i * 4 + 4].copy_from_slice(&cascade.window_params());
+        }
         let depth = &self.cascades[0];
-        [
-            near[0],
-            near[1],
-            near[2],
-            near[3],
-            far[0],
-            far[1],
-            far[2],
-            far[3],
-            depth.z0,
-            1.0 / (depth.z1 - depth.z0).max(1e-6),
-        ]
+        out[4 * CASCADES] = depth.z0;
+        out[4 * CASCADES + 1] = 1.0 / (depth.z1 - depth.z0).max(1e-6);
+        out
     }
 }
 
 impl Drop for DirLight {
     fn drop(&mut self) {
-        // The cascades are dropped after this, with the images the set refers to.
+        // The cascades are dropped after this, with the images the lit set refers to.
+        let gfx = self.gfx.clone();
         unsafe {
-            let _ = self.gfx.device().free_descriptor_sets(self.pool, &[self.lit_set]);
+            let device = gfx.device();
+            let _ = device.free_descriptor_sets(self.pool, &[self.lit_set, self.depth_set, self.blur_set]);
+            device.destroy_sampler(self.nearest, None);
         }
+        self.depth.destroy(&gfx);
+        self.blur.destroy(&gfx);
     }
 }
 

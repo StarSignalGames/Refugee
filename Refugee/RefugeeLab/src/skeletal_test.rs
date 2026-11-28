@@ -37,6 +37,7 @@ pub struct StateSkeletal {
     report: Vec<String>,
     n_was_down: bool,
     space_was_down: bool,
+    p_was_down: bool,
     paused: bool,
 }
 
@@ -55,6 +56,7 @@ impl StateSkeletal {
             report: Vec::new(),
             n_was_down: false,
             space_was_down: false,
+            p_was_down: false,
             paused: false,
         }
     }
@@ -88,17 +90,8 @@ impl StateSkeletal {
         ));
         self.report.push("Skinning: GPU compute pass each frame; the skinned mesh then draws and casts shadows like a static one".into());
         self.hero = rfskel::instantiate(&mut scene, hero, Some(root));
-        if let (Some(h), Ok(c)) = (self.hero, std::env::var("CLIP")) {
-            let sk = scene.get_mut(h).unwrap().skeletal_mut().unwrap();
-            sk.play_index(c.parse().unwrap());
-            sk.advance(std::env::var("T").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0));
-            sk.speed = 0.0;
-        }
 
-        let fly = match std::env::var("CAM") {
-            Ok(v) => { let n: Vec<f32> = v.split(',').map(|x| x.parse().unwrap()).collect(); FlyCamera::look_at(Vec3::new(n[0], n[1], n[2]), Vec3::new(n[3], n[4], n[5])) }
-            Err(_) => FlyCamera::look_at(Vec3::new(1.1, 1.6, 1.5), Vec3::new(0.0, 1.15, 0.0)),
-        };
+        let fly = FlyCamera::look_at(Vec3::new(2.6, 1.7, 3.4), Vec3::new(0.0, 0.95, 0.0));
         let camera = scene.add("Camera", None).ok_or("no camera")?;
         if let Some(node) = scene.get_mut(camera) {
             node.transform = Transform { translation: fly.position, rotation: fly.rotation(), scale: Vec3::ONE };
@@ -119,6 +112,18 @@ impl StateSkeletal {
         }
         scene.update(0.0);
         Ok(scene)
+    }
+
+    /// Where the camera is and where it looks, exactly enough to put it back there.
+    fn camera_line(&self) -> String {
+        match self.fly {
+            Some(fly) => {
+                let f = fly.rotation() * Vec3::NEG_Z;
+                let p = fly.position;
+                format!("camera at ({:.3}, {:.3}, {:.3}) looking toward ({:.3}, {:.3}, {:.3})", p.x, p.y, p.z, f.x, f.y, f.z)
+            }
+            None => "no camera".to_string(),
+        }
     }
 
     /// The playing clip: (name, its number, how many there are, seconds in, its length).
@@ -170,7 +175,7 @@ impl AppState for StateSkeletal {
                 if space && !self.space_was_down {
                     self.paused = !self.paused;
                 }
-
+                skeletal.speed = if self.paused { 0.0 } else { 1.0 };
             }
             if let (Some(fly), Some(camera)) = (&mut self.fly, self.camera) {
                 fly.update(input, input.delta_time(), 2.5);
@@ -182,6 +187,17 @@ impl AppState for StateSkeletal {
         }
         self.n_was_down = next;
         self.space_was_down = space;
+        // P prints the exact view (camera, clip, time) to the console, to reproduce it later.
+        let print = input.key_down(KeyCode::KeyP);
+        if print && !self.p_was_down {
+            let camera = self.camera_line();
+            let clip = match self.clip_status() {
+                Some((name, _, _, time, _)) => format!("clip {name} at {time:.3} s"),
+                None => "no clip".to_string(),
+            };
+            println!("[skeletal test] view: {camera}; {clip}; paused {}", self.paused);
+        }
+        self.p_was_down = print;
         if self.back.get() {
             ctx.pop();
         }
@@ -263,13 +279,11 @@ impl AppState for StateSkeletal {
                 y += 26.0;
             }
             sd.draw_text(font, &clip_line, 40.0, 646.0, theme.color(ThemeColor::Text));
-            sd.draw_text(
-                font,
-                "Camera: WASD to move, hold the right mouse button to look",
-                40.0,
-                668.0,
-                theme.color(ThemeColor::TextDim),
+            let camera = format!(
+                "{}. WASD to move, right mouse button to look, P to print this view to the console",
+                self.camera_line()
             );
+            sd.draw_text(font, &camera, 40.0, 668.0, theme.color(ThemeColor::TextDim));
         }
         if let Some(ui) = &mut self.ui {
             ui.render(sd);

@@ -1,0 +1,14 @@
+[package]
+name = "refugee_ruby"
+version = "0.1.0"
+edition = "2024"
+
+# Built separately, with the GNU target, against Ruby's own import library. Not part of the
+# engine's workspace (see RefugeeRubyBridge/README.md).
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+panic = "abort"

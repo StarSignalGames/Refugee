@@ -12,6 +12,7 @@ mod renderer;
 pub mod render3d;
 pub mod scene;
 mod screenshot;
+pub mod scripting;
 mod state;
 mod transform;
 mod ui;
@@ -33,6 +34,7 @@ pub use renderer::PreFrame;
 pub use audio::{GameAudio, Music, PlaybackState, Sound, Voice};
 pub use font::Font;
 pub use screenshot::Screenshot;
+pub use scripting::{HostFunction, RubyBridge, register_host_function, take_log as take_script_log};
 pub use video::GameVideo;
 pub use input::{Input, KeyCode, MouseButton};
 pub use state::{AppState, StateContext, StateStack};
@@ -45,6 +47,7 @@ pub use ui::{
 
 /// Math types used by the transform API (`SmartDraw::set_transform`, ...).
 pub use glam;
+pub use serde_json;
 pub use renderer::{Color, DrawStats, Graphics, Rect, SmartDraw, Tex2D, TexCube};
 pub use render3d::{DirShadowStatus, DirShadowUpdate, Frame3d, ShadowView, shadow_window_for_view, Renderer3d, RenderQuality, ShadowPass, ShadowQuality};
 pub use scene::{
