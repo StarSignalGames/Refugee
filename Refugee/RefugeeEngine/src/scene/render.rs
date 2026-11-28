@@ -16,6 +16,16 @@ use super::components::LightData;
 use super::mesh::Mesh;
 use super::skeletal::SkinInstance;
 
+/// How a node moves. Static nodes do not move, so their shadows are drawn once into a static
+/// shadow map and reused. Dynamic nodes move, so they go into a dynamic map, drawn when it changes.
+/// Nodes are dynamic unless they are marked static.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Movement {
+    Static,
+    #[default]
+    Dynamic,
+}
+
 /// One pass of a frame. Every mesh is drawn once in each pass the scene asks for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Pass {
@@ -26,8 +36,23 @@ pub enum Pass {
     /// One light's PBR contribution: added to what is already drawn, reads depth.
     Light(LightData),
     /// One face of a point light's shadow cube map. Each texel records the distance from the
-    /// light to the nearest surface, divided by the light's range.
-    Shadow { light: usize, face: u32, position: glam::Vec3, range: f32 },
+    /// light to the nearest surface, divided by the light's range. `layer` says which map (the
+    /// static or the dynamic nodes), and `version` changes whenever that layer's nodes change.
+    Shadow {
+        light: usize,
+        face: u32,
+        position: glam::Vec3,
+        range: f32,
+        layer: Movement,
+        /// Changes whenever a mesh of this layer that can reach this face changes.
+        version: u64,
+        /// For the dynamic layer: the same for the static meshes (used when they are drawn into
+        /// the dynamic map because the light moved).
+        static_version: u64,
+        /// Whether the camera can see anything this face lights: a face that cannot be seen is
+        /// not redrawn (once it holds something).
+        visible: bool,
+    },
 }
 
 /// Receives one camera, then passes, then the meshes drawn in each pass.
@@ -45,6 +70,30 @@ pub trait RenderSink {
     /// One skinned mesh to draw in the current pass, posed by its instance's palette. Sinks that
     /// do not handle skinning ignore it.
     fn draw_skinned(&mut self, _instance: &Rc<SkinInstance>, _world: Mat4) {}
+
+    /// The world transform each following mesh had before the last update, for the motion pass
+    /// (see [`SceneGraph::render_motion`](super::SceneGraph::render_motion)). Called before the
+    /// node's components draw. Other sinks ignore it.
+    fn set_prior_world(&mut self, _prior: Mat4) {}
+
+    /// Whether the current pass needs the scene's meshes. A sink that draws nothing from them in
+    /// a pass (the deferred lighting, which reads the G-buffer) says so, and the scene skips the
+    /// walk over its nodes.
+    fn wants_meshes(&self) -> bool {
+        true
+    }
+
+    /// The aspect ratio of the view the shadows are for, if the sink knows it. With it, the scene
+    /// tells the shadow passes which faces the camera cannot see.
+    fn view_aspect(&self) -> Option<f32> {
+        None
+    }
+
+    /// Whether the dynamic shadow pass also draws the static meshes. A moving light's static
+    /// shadows are drawn into its dynamic map instead, so the static map is not drawn that frame.
+    fn includes_static_meshes(&self) -> bool {
+        false
+    }
 }
 
 /// One skinned mesh draw collected by a [`DrawList`].

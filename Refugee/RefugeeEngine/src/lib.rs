@@ -9,6 +9,7 @@ mod console;
 mod font;
 mod input;
 mod renderer;
+pub mod post;
 pub mod render3d;
 pub mod scene;
 mod screenshot;
@@ -31,6 +32,7 @@ use winit::window::{Fullscreen, Window, WindowId};
 
 pub use app::{App, AppConfig, WindowMode};
 pub use renderer::PreFrame;
+pub use post::{Bloom, MotionBlur, PostBase, PostContext, PostImage, PostPush, PostProcess, PostStack, PostSetup, SceneInputs};
 pub use audio::{GameAudio, Music, PlaybackState, Sound, Voice};
 pub use font::Font;
 pub use screenshot::Screenshot;
@@ -49,7 +51,7 @@ pub use ui::{
 pub use glam;
 pub use serde_json;
 pub use renderer::{Color, DrawStats, Graphics, Rect, SmartDraw, Tex2D, TexCube};
-pub use render3d::{DirShadowStatus, DirShadowUpdate, Frame3d, ShadowView, shadow_window_for_view, Renderer3d, RenderQuality, ShadowPass, ShadowQuality};
+pub use render3d::{CullStats, ShadowCullStats, DirShadowStatus, DirShadowUpdate, Environment, Frame3d, ShadowView, shadow_window_for_view, Renderer3d, RenderQuality, ShadowPass, ShadowQuality};
 pub use scene::{
     CameraComponent, Component, DefaultMap, DefaultTextures, DrawList, GraphNode, LightComponent, LightKind,
     Mesh, NodeId, Pass, PbrMaterial, RenderSink, SceneGraph, StaticMeshComponent, Submesh, Transform, Vertex,
@@ -95,6 +97,8 @@ struct Runner<A: App> {
     theme: Option<Rc<dyn AppTheme>>,
     // Field order matters: SmartDraw -> renderer (and its Vulkan surface) -> window.
     sd: Option<SmartDraw>,
+    /// Draws the UI on the finished picture (the overlay), in the screen's format.
+    overlay_sd: Option<SmartDraw>,
     renderer: Option<Renderer>,
     window: Option<Window>,
 }
@@ -107,6 +111,7 @@ impl<A: App> Runner<A> {
         self.theme = None; // the theme's fonts are GPU textures: before the renderer
         self.audio = None; // after the app has dropped its sounds and music
         self.sd = None;
+        self.overlay_sd = None;
         self.renderer = None;
         self.window = None;
         event_loop.exit();
@@ -136,13 +141,15 @@ impl<A: App> ApplicationHandler for Runner<A> {
 
         let setup = Renderer::new(&window, self.config.vsync).and_then(|r| {
             let gfx = r.graphics();
-            let sd = SmartDraw::new(&gfx, r.color_format())?;
-            Ok((r, sd, gfx))
+            let sd = SmartDraw::new(&gfx, r.scene_format())?;
+            let overlay = SmartDraw::new(&gfx, r.color_format())?;
+            Ok((r, sd, overlay, gfx))
         });
         let gfx = match setup {
-            Ok((renderer, sd, gfx)) => {
+            Ok((renderer, sd, overlay, gfx)) => {
                 self.renderer = Some(renderer);
                 self.sd = Some(sd);
+                self.overlay_sd = Some(overlay);
                 gfx
             }
             Err(e) => {
@@ -223,13 +230,21 @@ impl<A: App> ApplicationHandler for Runner<A> {
                 if self.app.wants_screenshot() {
                     r.request_capture();
                 }
-                let (app, sd) = (&mut self.app, &mut self.sd);
+                self.app.post_process(r.post_stack());
+                let (app, sd, overlay) = (&mut self.app, &mut self.sd, &mut self.overlay_sd);
                 let result = r.render(self.config.clear_color, |stage| match stage {
                     renderer::FrameStage::Pre(pre) => app.pre_draw(pre),
                     renderer::FrameStage::Draw(frame) => {
                         if let Some(sd) = sd.as_mut() {
                             sd.bind_frame(frame.cmd, frame.extent, frame.frame_index);
                             app.draw(sd);
+                            sd.finish_frame();
+                        }
+                    }
+                    renderer::FrameStage::Overlay(frame) => {
+                        if let Some(sd) = overlay.as_mut() {
+                            sd.bind_frame(frame.cmd, frame.extent, frame.frame_index);
+                            app.draw_overlay(sd);
                             sd.finish_frame();
                         }
                     }
@@ -283,6 +298,7 @@ pub fn run<A: App>(app: A) {
         audio: None,
         theme: None,
         sd: None,
+        overlay_sd: None,
         renderer: None,
         window: None,
     };

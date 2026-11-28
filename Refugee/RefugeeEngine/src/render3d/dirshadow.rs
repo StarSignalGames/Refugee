@@ -472,7 +472,7 @@ impl DirLight {
         let depth_set = super::write_flat_set(&device, pool, blur_layout, depth.view, nearest)?;
         let blur_set = super::write_flat_set(&device, pool, blur_layout, blur.view, nearest)?;
         let flats = [cascades[0].moments_for_lighting(), cascades[1].moments_for_lighting(), cascades[2].moments_for_lighting()];
-        let lit_set = super::write_shadow_set(&device, pool, shadow_layout, default_cube, flats)?;
+        let lit_set = super::write_shadow_set(&device, pool, shadow_layout, default_cube, flats, default_cube)?;
         Ok(Self { gfx: gfx.clone(), pool, cascades, depth, blur, nearest, depth_set, blur_set, lit_set })
     }
 

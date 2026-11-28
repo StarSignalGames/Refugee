@@ -9,7 +9,7 @@ use std::rc::Rc;
 use refugee_engine::glam::{Mat4, Vec3};
 use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform, rfmesh, rfskel};
 use refugee_engine::{
-    AppState, ControlId, FontRole, GameUI, Input, KeyCode, PreFrame, Rect, Renderer3d, SmartDraw, StateContext, TexCube,
+    AppState, ControlId, Environment, FontRole, GameUI, Input, KeyCode, PreFrame, Rect, Renderer3d, SmartDraw, StateContext,
     ShadowView, ThemeColor,
 };
 
@@ -32,7 +32,7 @@ pub struct StateSkeletal {
     camera: Option<NodeId>,
     fly: Option<FlyCamera>,
     hero: Option<NodeId>,
-    env: Option<Rc<TexCube>>,
+    env: Option<Environment>,
     renderer: Option<Renderer3d>,
     report: Vec<String>,
     n_was_down: bool,
@@ -144,8 +144,8 @@ impl AppState for StateSkeletal {
         let mut ui = new_ui(ctx);
         self.back_id = Some(back_button(&mut ui, &*ctx.theme(), &self.back));
         self.ui = Some(ui);
-        match TexCube::load(ctx.graphics(), ENV_FOLDER) {
-            Ok(cube) => self.env = Some(Rc::new(cube)),
+        match Environment::load(ctx.graphics(), ENV_FOLDER) {
+            Ok(env) => self.env = Some(env),
             Err(error) => self.report.push(format!("Could not load the environment: {error}")),
         }
         match self.build_scene() {

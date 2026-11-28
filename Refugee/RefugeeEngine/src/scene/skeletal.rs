@@ -281,6 +281,10 @@ impl Component for SkeletalMeshComponent {
         "SkeletalMesh"
     }
 
+    fn is_animated(&self) -> bool {
+        true
+    }
+
     fn update(&mut self, dt: f32, _world: &Mat4) {
         self.advance(dt);
     }

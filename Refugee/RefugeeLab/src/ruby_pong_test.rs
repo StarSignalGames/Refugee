@@ -11,7 +11,6 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Instant;
 
 use refugee_engine::serde_json::{Value, json};
 use refugee_engine::{
@@ -30,16 +29,6 @@ enum Draw {
     Rect(Rect, Color),
     Text { text: String, rect: Rect, title: bool, color: Color },
 }
-
-/// Temporary timings: time spent inside Ruby per frame, and drawing calls made from Ruby.
-#[derive(Default)]
-struct Timing {
-    update_ms: f64,
-    render_ms: f64,
-    draws: usize,
-    frames: u32,
-}
-static TIMING: Mutex<Timing> = Mutex::new(Timing { update_ms: 0.0, render_ms: 0.0, draws: 0, frames: 0 });
 
 /// What Ruby asked to draw this frame.
 static DRAWS: Mutex<Vec<Draw>> = Mutex::new(Vec::new());
@@ -104,28 +93,21 @@ impl StateRubyPong {
 
     /// Loads the Ruby files, creates the game and the two players, and registers them.
     fn start_game(&mut self) -> Result<(), String> {
-        let t0 = Instant::now();
         let root = ruby_root();
         prepare_ruby_path(&root).ok_or("Ruby's DLL was not found: ship the runtime, install Ruby, or set RUBY_BIN.")?;
         let bridge = RubyBridge::start(root.join("refugee_ruby.dll"))?;
-        eprintln!("[timing] start Ruby: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
         self.bridge = Some(bridge);
         register_functions();
-        let t1 = Instant::now();
         for file in FILES {
             let path: PathBuf = root.join("pong").join(file);
             let source = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
             bridge.eval(&source).map_err(|e| format!("{file}: {e}"))?;
         }
-        eprintln!("[timing] load 4 Ruby files: {:.1} ms", t1.elapsed().as_secs_f64() * 1000.0);
-        let t2 = Instant::now();
         let game = bridge.eval_value(&format!("RubyPong.new({}.0, {}.0)", DESIGN.0 as i32, DESIGN.1 as i32))?;
         let human = bridge.eval_value("PlayerHuman.new")?;
         let ai = bridge.eval_value("PlayerAI.new")?;
         bridge.call_handle(&game, "register", &[human])?;
         bridge.call_handle(&game, "register", &[ai])?;
-        eprintln!("[timing] create game and players: {:.1} ms", t2.elapsed().as_secs_f64() * 1000.0);
-        eprintln!("[timing] total start: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
         self.game = Some(game);
         Ok(())
     }
@@ -154,22 +136,8 @@ impl AppState for StateRubyPong {
         if let (Some(bridge), Some(game), None) = (self.bridge, &self.game, &self.error) {
             // A long frame (a window drag, say) would let the ball jump through a paddle.
             let dt = input.delta_time().min(0.05);
-            let t = Instant::now();
             if let Err(error) = bridge.call_handle(game, "update", &[json!(dt)]) {
                 self.error = Some(format!("RubyPong.update: {error}"));
-            }
-            let mut timing = TIMING.lock().unwrap_or_else(|e| e.into_inner());
-            timing.update_ms += t.elapsed().as_secs_f64() * 1000.0;
-            timing.frames += 1;
-            if timing.frames % 120 == 0 {
-                eprintln!(
-                    "[timing] per frame over 120: update {:.3} ms, render {:.3} ms, draw calls {:.1}",
-                    timing.update_ms / 120.0,
-                    timing.render_ms / 120.0,
-                    timing.draws as f64 / 120.0
-                );
-                *timing = Timing { frames: 120, ..Timing::default() };
-                timing.frames = 0;
             }
         }
         for line in take_script_log() {
@@ -186,7 +154,6 @@ impl AppState for StateRubyPong {
         let theme = ctx.theme();
         sd.draw_rect(Rect::new(0.0, 0.0, DESIGN.0, DESIGN.1), theme.color(ThemeColor::Background));
         DRAWS.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        let t = Instant::now();
         if let (Some(bridge), Some(game), None) = (self.bridge, &self.game, &self.error) {
             if let Err(error) = bridge.call_handle(game, "render", &[]) {
                 self.error = Some(format!("RubyPong.render: {error}"));
@@ -194,11 +161,6 @@ impl AppState for StateRubyPong {
         }
         // Runs what Ruby queued, in order.
         let queued: Vec<Draw> = std::mem::take(&mut *DRAWS.lock().unwrap_or_else(|e| e.into_inner()));
-        {
-            let mut timing = TIMING.lock().unwrap_or_else(|e| e.into_inner());
-            timing.render_ms += t.elapsed().as_secs_f64() * 1000.0;
-            timing.draws += queued.len();
-        }
         for draw in queued {
             match draw {
                 Draw::Rect(rect, color) => sd.draw_rect(rect, color),

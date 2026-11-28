@@ -1,0 +1,37 @@
+#version 450
+// GPU culling of static mesh instances. One thread per instance: the instance's bounding sphere
+// is tested against the camera's six frustum planes, and a visible instance is appended to its
+// mesh's run of the visible list (its slot is the bucket's first slot plus an atomic count).
+// Instances and buckets are laid out by the CPU (see render3d/gpu_cull.rs).
+
+layout(local_size_x = 64) in;
+
+struct Instance {
+    mat4 model;
+    vec4 sphere;  // xyz: world-space centre, w: radius
+    uvec4 info;   // x: bucket, y: first visible slot of the bucket
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Instances { Instance instances[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Visible { uint visible[]; };
+layout(std430, set = 0, binding = 2) buffer Counts { uint counts[]; };
+
+layout(push_constant) uniform Push {
+    vec4 planes[6]; // xyz: unit normal (inside is positive), w: distance
+    uint instance_count;
+} pc;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.instance_count) {
+        return;
+    }
+    vec4 s = instances[i].sphere;
+    for (int p = 0; p < 6; p++) {
+        if (dot(pc.planes[p].xyz, s.xyz) + pc.planes[p].w < -s.w) {
+            return; // wholly outside one plane: not visible
+        }
+    }
+    uint slot = instances[i].info.y + atomicAdd(counts[instances[i].info.x], 1u);
+    visible[slot] = i;
+}

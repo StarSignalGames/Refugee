@@ -90,6 +90,14 @@ pub trait App {
     /// `sd.begin()`, any number of draw calls, then `sd.flush()`.
     fn draw(&mut self, _sd: &mut SmartDraw) {}
 
+    /// Called every frame before the frame is drawn, with the post-process chain: switch its
+    /// effects on or off here (see [`PostStack::get_mut`]).
+    fn post_process(&mut self, _post: &mut crate::post::PostStack) {}
+
+    /// Called every frame after the scene and its post processes, on top of them: draw the UI
+    /// with `sd` (begin, draw, flush). The post processes do not touch what is drawn here.
+    fn draw_overlay(&mut self, _sd: &mut SmartDraw) {}
+
     /// Called once when the app is closing, before the renderer is destroyed.
     /// Drop every GPU resource you hold (textures, ...) here.
     fn shutdown(&mut self) {}

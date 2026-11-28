@@ -1,13 +1,18 @@
 // Console subsystem: the lab always runs with a console window for its log output.
 #![windows_subsystem = "console"]
 
+mod advanced_shadow_test;
+mod bench_test;
 mod common;
 mod drawing_test;
 mod gui_test;
 mod menu;
+mod motion_blur_test;
 mod render_test;
 mod ruby_test;
 mod ruby_integration_test;
+mod post_test;
+mod profile_test;
 mod ruby_pong_test;
 mod simple3d_test;
 mod skeletal_test;
@@ -63,10 +68,24 @@ impl App for Lab {
         self.states.as_ref().is_some_and(StateStack::is_empty)
     }
 
+    fn post_process(&mut self, post: &mut refugee_engine::PostStack) {
+        if let Some(states) = &mut self.states {
+            states.post_process(post);
+        }
+    }
+
     fn draw(&mut self, sd: &mut SmartDraw) {
         sd.begin();
         if let Some(states) = &mut self.states {
             states.render(sd);
+        }
+        sd.flush();
+    }
+
+    fn draw_overlay(&mut self, sd: &mut SmartDraw) {
+        sd.begin();
+        if let Some(states) = &mut self.states {
+            states.render_overlay(sd);
         }
         sd.flush();
     }

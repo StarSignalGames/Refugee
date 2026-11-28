@@ -19,7 +19,7 @@ use refugee_engine::scene::rfmesh::{self, RfMeshNode};
 use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
 use refugee_engine::{
     ShadowView, AppState, ControlId, DirShadowUpdate, FontRole, GameUI, Input, KeyCode, MouseButton, PreFrame, Rect, RenderQuality, Renderer3d,
-    SmartDraw, StateContext, TexCube, ThemeColor,
+    SmartDraw, StateContext, Environment, ThemeColor,
 };
 
 use crate::common::{DESIGN, back_button, new_ui, place_back};
@@ -42,6 +42,9 @@ pub enum Mode {
     /// The earlytest scene lit by a turning sun with a scrolling variance shadow map; Q cycles
     /// the shadow quality, T pauses the sun.
     Sun,
+    /// The earlytest scene lit by an environment, with the same environment drawn as the sky. E
+    /// changes the environment, and both change together.
+    Skybox,
 }
 
 /// How fast the sun turns around the scene in the directional shadow test (radians per second),
@@ -117,9 +120,10 @@ pub struct StateRender3d {
     camera: Option<NodeId>,
     fly: Option<FlyCamera>,
     speed: f32,
-    envs: Vec<(&'static str, Rc<TexCube>)>,
+    envs: Vec<(&'static str, Environment)>,
     env_index: usize,
     e_was_down: bool,
+    g_was_down: bool,
     quality: RenderQuality,
     q_was_down: bool,
     renderer: Option<Renderer3d>,
@@ -168,6 +172,7 @@ impl StateRender3d {
             envs: Vec::new(),
             env_index: 0,
             e_was_down: false,
+            g_was_down: false,
             quality: RenderQuality::default(),
             q_was_down: false,
             renderer: None,
@@ -188,7 +193,7 @@ impl StateRender3d {
 
     /// Whether this test uses the environment cube maps and the fly camera.
     fn has_env(&self) -> bool {
-        matches!(self.mode, Mode::Environment | Mode::Mirror | Mode::Shadows | Mode::Sun)
+        matches!(self.mode, Mode::Environment | Mode::Mirror | Mode::Shadows | Mode::Sun | Mode::Skybox)
     }
 
     /// Whether Q cycles the shadow quality (the shadow tests).
@@ -249,8 +254,8 @@ impl AppState for StateRender3d {
         if self.has_env() {
             for name in ENV_NAMES {
                 let folder = format!("{}/assets/earlytest/env/{name}", env!("CARGO_MANIFEST_DIR"));
-                match TexCube::load(ctx.graphics(), &folder) {
-                    Ok(cube) => self.envs.push((name, Rc::new(cube))),
+                match Environment::load(ctx.graphics(), &folder) {
+                    Ok(env) => self.envs.push((name, env)),
                     Err(error) => self.report.push(format!("Environment '{name}' could not be loaded: {error}")),
                 }
             }
@@ -379,6 +384,9 @@ impl AppState for StateRender3d {
                     Mode::Shadows => format!(
                         "Mode: PBR, two point lights circling the cube, each with a soft cube shadow, no ambient light, {lights} light pass(es)"
                     ),
+                    Mode::Skybox => format!(
+                        "Mode: PBR lit by the environment, with the same environment drawn as the sky, {lights} light pass(es)"
+                    ),
                     Mode::Sun => format!(
                         "Mode: PBR, a turning sun with a scrolling EVSM shadow (follows the camera), no ambient light, {lights} light pass(es)"
                     ),
@@ -423,6 +431,14 @@ impl AppState for StateRender3d {
                 }
             }
         }
+        // G switches between the forward and the deferred renderer, once per press.
+        let g_down = input.key_down(KeyCode::KeyG);
+        if g_down && !self.g_was_down {
+            if let Some(renderer) = &mut self.renderer {
+                renderer.set_deferred(!renderer.deferred());
+            }
+        }
+        self.g_was_down = g_down;
         if self.has_env() {
             // E cycles the environment, once per press.
             let e_down = input.key_down(KeyCode::KeyE);
@@ -477,6 +493,11 @@ impl AppState for StateRender3d {
             }
             Err(error) => eprintln!("[render test] shadow maps could not be drawn: {error}"),
         }
+        // The deferred renderer's G-buffer, when it is on (the draw pass lights from it).
+        let aspect = frame.size().0 as f32 / frame.size().1.max(1) as f32;
+        if let Err(error) = renderer.render_gbuffer(frame, scene, aspect) {
+            eprintln!("[render test] the G-buffer could not be drawn: {error}");
+        }
         if self.mode == Mode::Sun {
             // The sun's cascades hold everything the camera sees up to the shadow distance, so
             // nothing on screen loses its shadow. Moving or turning the camera scrolls them.
@@ -517,6 +538,11 @@ impl AppState for StateRender3d {
             if !scene.render(&mut frame, aspect) {
                 eprintln!("[render test] the scene has no camera");
             }
+            if self.mode == Mode::Skybox {
+                if let Err(error) = frame.draw_sky() {
+                    eprintln!("[render test] the sky could not be drawn: {error}");
+                }
+            }
             drew = true;
         }
         if drew {
@@ -532,6 +558,7 @@ impl AppState for StateRender3d {
                 Mode::Mirror => "Mirror Environment Test",
                 Mode::Shadows => "Point Light Shadows",
                 Mode::Sun => "Directional Light Shadows (VSM)",
+                Mode::Skybox => "Skybox",
             };
             sd.draw_text(font, title, 40.0, 30.0, theme.color(ThemeColor::Text));
         }
@@ -565,6 +592,10 @@ impl AppState for StateRender3d {
                 let line = format!("Environment: {name} ({} of {})", self.env_index + 1, self.envs.len());
                 sd.draw_text(font, &line, 40.0, 668.0, theme.color(ThemeColor::TextDim));
             }
+        }
+        if let (Some(font), Some(renderer)) = (theme.font(FontRole::Body), self.renderer.as_ref()) {
+            let line = if renderer.deferred() { "Renderer: deferred (G for forward)" } else { "Renderer: forward (G for deferred)" };
+            sd.draw_text(font, line, 40.0, 648.0, theme.color(ThemeColor::TextDim));
         }
         if self.mode == Mode::Shadows {
             if let Some(font) = theme.font(FontRole::Body) {

@@ -7,10 +7,14 @@
 
 use glam::{Mat4, Quat, Vec3};
 
+use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 
 use super::components::{CameraComponent, Component, LightComponent, LightData, LightKind};
-use super::render::{Pass, RenderSink};
+use std::rc::Rc;
+
+use super::mesh::Mesh;
+use super::render::{DrawItem, DrawList, Movement, Pass, RenderSink, SkinnedDrawItem};
 
 /// The view of each cube face (forward, up) for a point light's shadow map, in Vulkan's face
 /// order: +X, -X, +Y, -Y, +Z, -Z. Derived from the cube-map sampling table (each face's image
@@ -81,6 +85,17 @@ pub struct GraphNode {
     pub name: String,
     /// Local transform, relative to the parent.
     pub transform: Transform,
+    /// Whether the node moves (see [`Movement`]). Dynamic unless set otherwise.
+    pub movement: Movement,
+    /// How long a dynamic node has held still, and whether it has been still long enough to be
+    /// treated as static for shadows (it wakes the moment it moves).
+    still_time: f32,
+    sleeping: bool,
+    previous_world: Mat4,
+    /// World transform as of the update before the last one (for the motion pass).
+    prior_world: Mat4,
+    /// Whether `update` has run for this node.
+    updated: bool,
     components: Vec<Box<dyn Component>>,
     parent: Option<NodeId>,
     children: Vec<NodeId>,
@@ -93,11 +108,23 @@ impl GraphNode {
         Self {
             name,
             transform: Transform::default(),
+            movement: Movement::default(),
+            still_time: 0.0,
+            sleeping: false,
+            previous_world: Mat4::IDENTITY,
+            prior_world: Mat4::IDENTITY,
+            updated: false,
             components: Vec::new(),
             parent,
             children: Vec::new(),
             world: Mat4::IDENTITY,
         }
+    }
+
+    /// The layer the node's shadow goes into: its movement, except that a dynamic node that has
+    /// been still for a while counts as static (until it moves again).
+    pub fn layer(&self) -> Movement {
+        if self.movement == Movement::Static || self.sleeping { Movement::Static } else { Movement::Dynamic }
     }
 
     /// World transform as of the last update.
@@ -151,6 +178,118 @@ pub struct SceneGraph {
     roots: Vec<NodeId>,
     active_camera: Option<NodeId>,
     live: usize,
+    /// The nodes with a light component, kept as a flat list. A light's index is its position
+    /// here. A removed light is replaced by the last one, which moves into its place, so the list
+    /// is never rebuilt. `light_slot` gives each light's position.
+    lights: Vec<NodeId>,
+    light_slot: HashMap<NodeId, usize>,
+    /// Hashes of the static and of the dynamic nodes (ids and world transforms), from the last
+    /// update. They change whenever that layer's nodes change.
+    layer_versions: [u64; 2],
+    /// The meshes of each layer as a flat list, for the shadow passes: kept by `update`, rebuilt
+    /// only when that layer's version changes. Every light's cube faces draw from these lists.
+    shadow_casters: [ShadowCasters; 2],
+    /// Counts updates: a layer holding skinned meshes changes every update (they animate).
+    update_counter: u64,
+}
+
+/// One layer's shadow casters: its static meshes, and its skinned ones.
+#[derive(Default)]
+struct ShadowCasters {
+    built: bool,
+    version: u64,
+    items: Vec<DrawItem>,
+    /// For each item: its world-space bounding sphere (xyz centre, w radius), and a hash of its
+    /// mesh and world transform. They tell which casters can reach a shadow face, and whether that
+    /// set has changed.
+    spheres: Vec<[f32; 4]>,
+    hashes: Vec<u64>,
+    skinned: Vec<SkinnedDrawItem>,
+}
+
+/// Seconds a dynamic node must hold still before its shadow counts as static.
+const SLEEP_SECONDS: f32 = 0.5;
+
+/// Each of the three shadow-update savings can be turned off from the environment, to measure it:
+/// `SHADOW_SLEEP=0` (still nodes do not become static), `SHADOW_FACE_KEYS=0` (one version per layer
+/// instead of one per face), `SHADOW_VIEW_CULL=0` (faces the camera cannot see are redrawn).
+fn env_enabled(name: &str) -> bool {
+    std::env::var(name).map_or(true, |v| v != "0")
+}
+
+fn sleeping_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| env_enabled("SHADOW_SLEEP"))
+}
+
+fn face_keys_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| env_enabled("SHADOW_FACE_KEYS"))
+}
+
+fn view_cull_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| env_enabled("SHADOW_VIEW_CULL"))
+}
+
+/// The planes of a view-projection frustum, normals pointing inside (Vulkan depth 0..1).
+fn frustum_planes(view_proj: Mat4) -> [[f32; 4]; 6] {
+    let (r0, r1, r2, r3) = (view_proj.row(0), view_proj.row(1), view_proj.row(2), view_proj.row(3));
+    [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2, r3 - r2].map(|p| {
+        let length = p.truncate().length();
+        if length > 0.0 { (p / length).to_array() } else { p.to_array() }
+    })
+}
+
+fn plane_distance(plane: &[f32; 4], point: Vec3) -> f32 {
+    plane[0] * point.x + plane[1] * point.y + plane[2] * point.z + plane[3]
+}
+
+/// Whether a sphere (xyz centre, w radius) is at least partly inside all the planes.
+fn sphere_in_planes(planes: &[[f32; 4]; 6], sphere: [f32; 4]) -> bool {
+    let centre = Vec3::new(sphere[0], sphere[1], sphere[2]);
+    planes.iter().all(|p| plane_distance(p, centre) >= -sphere[3])
+}
+
+/// A mesh box moved to the world: its bounding sphere. No vertices: never culled.
+fn world_sphere(bounds: Option<(Vec3, Vec3)>, world: Mat4) -> [f32; 4] {
+    let Some((min, max)) = bounds else { return [0.0, 0.0, 0.0, f32::MAX] };
+    let centre = world.transform_point3((min + max) * 0.5);
+    let scale = world.x_axis.truncate().length().max(world.y_axis.truncate().length()).max(world.z_axis.truncate().length());
+    [centre.x, centre.y, centre.z, (max - min).length() * 0.5 * scale]
+}
+
+/// What the camera sees: its frustum planes and the eight corners of its volume.
+struct ViewFrustum {
+    planes: [[f32; 4]; 6],
+    corners: [Vec3; 8],
+}
+
+/// Whether a point light's cube face (its frustum, from `face_view_proj`) can light anything the
+/// camera sees. Conservative: the face is kept unless one volume lies wholly outside a plane of the
+/// other, with a margin so that texels sampled across a cube seam are never stale.
+fn face_overlaps_view(face_planes: &[[f32; 4]; 6], face_view_proj: Mat4, apex: Vec3, range: f32, view: &ViewFrustum) -> bool {
+    let margin = range * 0.15;
+    if face_planes.iter().any(|p| view.corners.iter().all(|c| plane_distance(p, *c) < -margin)) {
+        return false;
+    }
+    let inverse = face_view_proj.inverse();
+    let mut vertices = [apex; 5];
+    for (k, (x, y)) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].into_iter().enumerate() {
+        let p = inverse * glam::Vec4::new(x, y, 1.0, 1.0);
+        vertices[k + 1] = p.truncate() / p.w;
+    }
+    !view.planes.iter().any(|p| vertices.iter().all(|v| plane_distance(p, *v) < -margin))
+}
+
+fn hash_caster(mesh: &Rc<Mesh>, world: &Mat4) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (Rc::as_ptr(mesh) as usize).hash(&mut hasher);
+    for value in world.to_cols_array() {
+        value.to_bits().hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 impl SceneGraph {
@@ -236,6 +375,7 @@ impl SceneGraph {
         }
         // Then free the whole subtree.
         let mut stack = vec![id];
+        let mut freed = Vec::new();
         while let Some(current) = stack.pop() {
             let Some(slot) = self.slots.get_mut(current.index as usize) else { continue };
             if slot.generation != current.generation {
@@ -246,7 +386,11 @@ impl SceneGraph {
                 slot.generation = slot.generation.wrapping_add(1);
                 self.free.push(current.index);
                 self.live -= 1;
+                freed.push(current);
             }
+        }
+        for node in freed {
+            self.untrack_light(node);
         }
         if self.active_camera.is_some_and(|c| !self.contains(c)) {
             self.active_camera = None;
@@ -321,22 +465,144 @@ impl SceneGraph {
         out
     }
 
+    /// Keeps the light list in step with a node: adds it if it has a light now, removes it if not.
+    fn track_light(&mut self, id: NodeId, has_light: bool) {
+        match (has_light, self.light_slot.get(&id).copied()) {
+            (true, None) => {
+                self.light_slot.insert(id, self.lights.len());
+                self.lights.push(id);
+            }
+            (false, Some(_)) => self.untrack_light(id),
+            _ => {}
+        }
+    }
+
+    /// Removes a node from the light list: the last light moves into its place.
+    fn untrack_light(&mut self, id: NodeId) {
+        let Some(slot) = self.light_slot.remove(&id) else { return };
+        self.lights.swap_remove(slot);
+        if let Some(&moved) = self.lights.get(slot) {
+            self.light_slot.insert(moved, slot);
+        }
+    }
+
     /// Updates every node's world transform and calls its components' `update`, parents first.
     pub fn update(&mut self, dt: f32) {
         let roots = self.roots.clone();
         for root in roots {
             self.update_subtree(root, Mat4::IDENTITY, dt);
         }
+        self.update_counter = self.update_counter.wrapping_add(1);
+        self.layer_versions = self.hash_layers();
+        for layer in [Movement::Static, Movement::Dynamic] {
+            let slot = layer as usize;
+            // Skinned meshes animate without moving their nodes: their layer changes every update.
+            if !self.shadow_casters[slot].skinned.is_empty() {
+                self.layer_versions[slot] ^= self.update_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            }
+            if !self.shadow_casters[slot].built || self.shadow_casters[slot].version != self.layer_versions[slot] {
+                self.rebuild_casters(layer);
+            }
+        }
+    }
+
+    /// Collects a layer's meshes into its flat shadow-caster list.
+    fn rebuild_casters(&mut self, layer: Movement) {
+        let mut list = DrawList::default();
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            if node.layer() != layer {
+                continue;
+            }
+            for component in &node.components {
+                component.render(&node.world, &mut list);
+            }
+        }
+        let spheres = list.items.iter().map(|item| world_sphere(item.mesh.bounds(), item.world)).collect();
+        let hashes = list.items.iter().map(|item| hash_caster(&item.mesh, &item.world)).collect();
+        self.shadow_casters[layer as usize] =
+            ShadowCasters { built: true, version: self.layer_versions[layer as usize], items: list.items, spheres, hashes, skinned: list.skinned };
+    }
+
+    /// How many meshes the scene holds (static and skinned), as of the last update.
+    pub fn mesh_count(&self) -> usize {
+        self.shadow_casters.iter().map(|c| c.items.len() + c.skinned.len()).sum()
+    }
+
+    /// Draws a layer's cached shadow casters into `sink`, without walking the nodes.
+    fn draw_casters(&self, layer: Movement, sink: &mut dyn RenderSink) {
+        let casters = &self.shadow_casters[layer as usize];
+        for item in &casters.items {
+            sink.draw_mesh(&item.mesh, item.world);
+        }
+        for item in &casters.skinned {
+            sink.draw_skinned(&item.instance, item.world);
+        }
+    }
+
+    /// Sets how a node moves, and everything below it (see [`Movement`]).
+    pub fn set_movement(&mut self, id: NodeId, movement: Movement) {
+        let mut stack = vec![id];
+        while let Some(current) = stack.pop() {
+            let Some(node) = self.get_mut(current) else { continue };
+            node.movement = movement;
+            stack.extend(node.children.iter().copied());
+        }
+    }
+
+    /// The version of the static (`Movement::Static`) or the dynamic nodes: it changes whenever
+    /// one of them is added, removed or moved. Set by [`update`](Self::update).
+    pub fn layer_version(&self, movement: Movement) -> u64 {
+        self.layer_versions[movement as usize]
+    }
+
+    fn hash_layers(&self) -> [u64; 2] {
+        use std::hash::{Hash, Hasher};
+        let mut hashers = [std::collections::hash_map::DefaultHasher::new(), std::collections::hash_map::DefaultHasher::new()];
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            // Lights and cameras draw nothing into a shadow map: moving them changes no shadow.
+            if node.components.iter().any(|c| c.as_light().is_some() || c.as_camera().is_some()) {
+                continue;
+            }
+            let hasher = &mut hashers[node.layer() as usize];
+            id.hash(hasher);
+            for column in node.world.to_cols_array() {
+                column.to_bits().hash(hasher);
+            }
+        }
+        [hashers[0].finish(), hashers[1].finish()]
     }
 
     fn update_subtree(&mut self, id: NodeId, parent_world: Mat4, dt: f32) {
         let Some(node) = self.get_mut(id) else { return };
         let world = parent_world * node.transform.to_matrix();
+        // The world transform before this update (the motion pass needs last frame's).
+        node.prior_world = if node.updated { node.world } else { world };
+        node.updated = true;
         node.world = world;
+        // A dynamic node that holds still long enough sleeps: its shadow joins the static layer.
+        let animated = node.components.iter().any(|c| c.is_animated());
+        if node.movement == Movement::Dynamic && !animated && sleeping_enabled() {
+            if world == node.previous_world {
+                node.still_time += dt;
+                if node.still_time >= SLEEP_SECONDS {
+                    node.sleeping = true;
+                }
+            } else {
+                node.still_time = 0.0;
+                node.sleeping = false;
+            }
+        } else {
+            node.sleeping = false;
+        }
+        node.previous_world = world;
         for component in node.components.iter_mut() {
             component.update(dt, &world);
         }
+        let has_light = node.components.iter().any(|c| c.as_light().is_some());
         let children = node.children.clone();
+        self.track_light(id, has_light);
         for child in children {
             self.update_subtree(child, world, dt);
         }
@@ -374,12 +640,30 @@ impl SceneGraph {
         true
     }
 
+    /// Reports the motion pass: every mesh with its transform as of the last update, and the one
+    /// before it (see [`RenderSink::set_prior_world`]), from the active camera. `false`, and nothing
+    /// reported, if there is no camera.
+    pub fn render_motion(&self, sink: &mut dyn RenderSink, aspect: f32) -> bool {
+        let Some(camera_id) = self.active_camera() else { return false };
+        let Some(camera_node) = self.get(camera_id) else { return false };
+        let Some(camera) = camera_node.camera() else { return false };
+        sink.set_camera(CameraComponent::view_matrix(&camera_node.world), camera.projection_matrix(aspect));
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            sink.set_prior_world(node.prior_world);
+            for component in &node.components {
+                component.render(&node.world, sink);
+            }
+        }
+        true
+    }
+
     /// Every light in the graph with its node's world transform, in tree order. The position in
     /// this list is the light's index: shadow maps and passes refer to lights by it.
     fn light_list(&self) -> Vec<(LightComponent, Mat4)> {
-        self.nodes_in_order()
-            .into_iter()
-            .filter_map(|id| self.get(id))
+        self.lights
+            .iter()
+            .filter_map(|&id| self.get(id))
             .filter_map(|node| node.components.iter().find_map(|c| c.as_light()).map(|light| (*light, node.world)))
             .collect()
     }
@@ -387,24 +671,79 @@ impl SceneGraph {
     /// Reports the shadow passes: for each point light that casts shadows, one pass per cube face
     /// that draws every mesh from the light's point of view. Call after [`update`](Self::update).
     pub fn render_shadows(&self, sink: &mut dyn RenderSink) {
+        // What the camera sees, to leave out the faces of lights that cannot light it.
+        let view = if view_cull_enabled() { sink.view_aspect().and_then(|aspect| self.camera_frustum(aspect)) } else { None };
         for (index, (light, world)) in self.light_list().iter().enumerate() {
             if !light.casts_shadows || light.kind != LightKind::Point {
                 continue;
             }
             let position = world.w_axis.truncate();
             let range = light.range;
+            // A light whose range does not reach the camera's view lights nothing on screen.
+            let light_seen = view.as_ref().is_none_or(|v| sphere_in_planes(&v.planes, [position.x, position.y, position.z, range]));
             for face in 0..SHADOW_FACES.len() {
-                let (view, projection) = shadow_face_camera(position, range, face);
-                sink.set_camera(view, projection);
-                sink.begin_pass(Pass::Shadow { light: index, face: face as u32, position, range });
-                for id in self.nodes_in_order() {
-                    let Some(node) = self.get(id) else { continue };
-                    for component in &node.components {
-                        component.render(&node.world, sink);
+                let (face_view, projection) = shadow_face_camera(position, range, face);
+                sink.set_camera(face_view, projection);
+                let face_view_proj = projection * face_view;
+                let planes = frustum_planes(face_view_proj);
+                let visible = view.as_ref().is_none_or(|v| light_seen && face_overlaps_view(&planes, face_view_proj, position, range, v));
+                // Each layer (the static nodes, then the dynamic ones) into its own map.
+                for layer in [Movement::Static, Movement::Dynamic] {
+                    let (version, static_version) = self.face_versions(layer, position, range, &planes);
+                    sink.begin_pass(Pass::Shadow { light: index, face: face as u32, position, range, layer, version, static_version, visible });
+                    if !sink.wants_meshes() {
+                        continue;
+                    }
+                    // The layer's casters come from the lists `update` keeps: no walk over the nodes.
+                    self.draw_casters(layer, sink);
+                    if layer == Movement::Dynamic && sink.includes_static_meshes() {
+                        self.draw_casters(Movement::Static, sink);
                     }
                 }
             }
         }
+    }
+
+    /// The versions a face's keys use: of this layer's meshes that can reach the face (so a mesh
+    /// moving where the face cannot see it changes nothing), and for the dynamic layer also of the
+    /// static meshes that can (used when the static meshes are drawn into the dynamic map).
+    fn face_versions(&self, layer: Movement, position: Vec3, range: f32, planes: &[[f32; 4]; 6]) -> (u64, u64) {
+        if !face_keys_enabled() {
+            return (self.layer_version(layer), self.layer_version(Movement::Static));
+        }
+        let reaching = |layer: Movement| -> u64 {
+            let casters = &self.shadow_casters[layer as usize];
+            let mut version = 0u64;
+            for (sphere, hash) in casters.spheres.iter().zip(&casters.hashes) {
+                let centre = Vec3::new(sphere[0], sphere[1], sphere[2]);
+                if (centre - position).length() <= range + sphere[3] && sphere_in_planes(planes, *sphere) {
+                    version = version.wrapping_add(*hash);
+                }
+            }
+            // Skinned meshes animate without moving: they are always counted, and change every update.
+            if !casters.skinned.is_empty() {
+                version ^= self.update_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            }
+            version
+        };
+        let own = reaching(layer);
+        let static_version = if layer == Movement::Dynamic { reaching(Movement::Static) } else { 0 };
+        (own, static_version)
+    }
+
+    /// The camera's frustum for a view of this aspect ratio, if the scene has an active camera.
+    fn camera_frustum(&self, aspect: f32) -> Option<ViewFrustum> {
+        let node = self.get(self.active_camera()?)?;
+        let camera = node.camera()?;
+        let view_proj = camera.projection_matrix(aspect) * CameraComponent::view_matrix(&node.world);
+        let inverse = view_proj.inverse();
+        let mut corners = [Vec3::ZERO; 8];
+        for (k, corner) in corners.iter_mut().enumerate() {
+            let (x, y, z) = (if k & 1 == 0 { -1.0 } else { 1.0 }, if k & 2 == 0 { -1.0 } else { 1.0 }, if k & 4 == 0 { 0.0 } else { 1.0 });
+            let p = inverse * glam::Vec4::new(x, y, z, 1.0);
+            *corner = p.truncate() / p.w;
+        }
+        Some(ViewFrustum { planes: frustum_planes(view_proj), corners })
     }
 
     /// The directional lights that cast shadows: (light index, unit direction towards the light).
@@ -458,6 +797,10 @@ impl SceneGraph {
     /// Begins `pass` and lets every component draw into it.
     fn draw_pass(&self, sink: &mut dyn RenderSink, pass: Pass) {
         sink.begin_pass(pass);
+        if !sink.wants_meshes() {
+            // The sink draws nothing from the meshes in this pass: skip the walk over the nodes.
+            return;
+        }
         for id in self.nodes_in_order() {
             let Some(node) = self.get(id) else { continue };
             for component in &node.components {
@@ -726,5 +1069,41 @@ mod tests {
         assert_eq!(g.active_camera(), Some(second));
         g.remove(second);
         assert_eq!(g.active_camera(), Some(first));
+    }
+}
+
+#[cfg(test)]
+mod light_table_tests {
+    use super::*;
+
+    #[test]
+    fn removing_a_light_moves_the_last_one_into_its_slot() {
+        let mut scene = SceneGraph::new();
+        let mut ids = Vec::new();
+        for i in 0..4 {
+            let id = scene.add(format!("L{i}"), None).expect("node");
+            scene.get_mut(id).expect("node").add_component(LightComponent::point(Vec3::ONE, 1.0, 1.0));
+            ids.push(id);
+        }
+        scene.update(0.0);
+        assert_eq!(scene.lights, ids);
+
+        // Remove the second light: the last one takes its place, and the list shrinks by one.
+        scene.remove(ids[1]);
+        scene.update(0.0);
+        assert_eq!(scene.lights, vec![ids[0], ids[3], ids[2]]);
+        assert_eq!(scene.light_slot.get(&ids[3]), Some(&1));
+        assert_eq!(scene.light_list().len(), 3);
+    }
+
+    #[test]
+    fn a_light_component_added_later_joins_the_list() {
+        let mut scene = SceneGraph::new();
+        let id = scene.add("late", None).expect("node");
+        scene.update(0.0);
+        assert!(scene.lights.is_empty());
+        scene.get_mut(id).expect("node").add_component(LightComponent::point(Vec3::ONE, 1.0, 1.0));
+        scene.update(0.0);
+        assert_eq!(scene.lights, vec![id]);
     }
 }

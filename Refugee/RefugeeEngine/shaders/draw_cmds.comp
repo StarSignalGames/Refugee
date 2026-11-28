@@ -1,0 +1,39 @@
+#version 450
+// Builds the indirect draw commands for the instanced G-buffer pass, after cull.comp has counted
+// the visible instances of each mesh. One thread per command (a mesh's submesh): the instance
+// count is the mesh's visible count, and the first instance is its first visible slot, so the
+// vertex stage finds the instances at gl_InstanceIndex.
+
+layout(local_size_x = 64) in;
+
+struct Source {
+    uint bucket;
+    uint base;
+    uint index_count;
+    uint first_index;
+};
+
+struct Command { // VkDrawIndexedIndirectCommand
+    uint index_count;
+    uint instance_count;
+    uint first_index;
+    int vertex_offset;
+    uint first_instance;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer Sources { Source sources[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Counts { uint counts[]; };
+layout(std430, set = 0, binding = 2) writeonly buffer Commands { Command commands[]; };
+
+layout(push_constant) uniform Push {
+    uint command_count;
+} pc;
+
+void main() {
+    uint c = gl_GlobalInvocationID.x;
+    if (c >= pc.command_count) {
+        return;
+    }
+    Source s = sources[c];
+    commands[c] = Command(s.index_count, counts[s.bucket], s.first_index, 0, s.base);
+}

@@ -102,6 +102,10 @@ pub struct RenderQuality {
 
 /// One point light's shadow cube map: distances stored per face, with a view for each face (to
 /// render into) and one view of the whole cube (to sample).
+/// What a cube face was drawn from: the light's position, its range, and the version of the nodes
+/// drawn into it. A face is drawn again only when this changes.
+pub(crate) type ShadowKey = ([f32; 3], f32, u64);
+
 pub(crate) struct ShadowCube {
     gfx: Graphics,
     pool: vk::DescriptorPool,
@@ -112,6 +116,10 @@ pub(crate) struct ShadowCube {
     allocation: Option<Allocation>,
     pub(crate) set: vk::DescriptorSet,
     pub(crate) resolution: u32,
+    /// The key each face was last drawn with (None: never drawn).
+    pub(crate) keys: [Option<ShadowKey>; 6],
+    /// Whether the cube has been drawn into (its image is then in the readable layout).
+    pub(crate) initialized: bool,
 }
 
 impl ShadowCube {
@@ -123,6 +131,7 @@ impl ShadowCube {
         pool: vk::DescriptorPool,
         layout: vk::DescriptorSetLayout,
         default_flat: (vk::ImageView, vk::Sampler),
+        static_view: (vk::ImageView, vk::Sampler),
     ) -> Result<Self> {
         let device = gfx.device();
         let image = unsafe {
@@ -197,7 +206,7 @@ impl ShadowCube {
                 None,
             )?
         };
-        let set = super::write_shadow_set(&device, pool, layout, (cube_view, sampler), [default_flat; super::dirshadow::CASCADES])?;
+        let set = super::write_shadow_set(&device, pool, layout, (cube_view, sampler), [default_flat; super::dirshadow::CASCADES], static_view)?;
         Ok(Self {
             gfx: gfx.clone(),
             pool,
@@ -208,6 +217,8 @@ impl ShadowCube {
             allocation: Some(allocation),
             set,
             resolution,
+            keys: [None; 6],
+            initialized: false,
         })
     }
 
@@ -299,5 +310,27 @@ impl Drop for ShadowDepth {
         if let Some(allocation) = self.allocation.take() {
             self.gfx.free(allocation);
         }
+    }
+}
+
+impl ShadowCube {
+    /// The cube's view and sampler, as the lit passes read it.
+    pub(crate) fn sampled(&self) -> (vk::ImageView, vk::Sampler) {
+        (self.cube_view, self.sampler)
+    }
+
+    /// Points binding 4 of this cube's set (the static cube, read beside the dynamic one) at
+    /// `static_view`. Called before the lit passes read the set; the frame's set is idle then.
+    pub(crate) fn set_static_view(&self, device: &Device, static_view: (vk::ImageView, vk::Sampler)) {
+        let info = [vk::DescriptorImageInfo::default()
+            .sampler(static_view.1)
+            .image_view(static_view.0)
+            .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+        let write = vk::WriteDescriptorSet::default()
+            .dst_set(self.set)
+            .dst_binding(4)
+            .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+            .image_info(&info);
+        unsafe { device.update_descriptor_sets(&[write], &[]) };
     }
 }

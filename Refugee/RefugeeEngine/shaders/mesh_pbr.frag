@@ -21,6 +21,9 @@ layout(set = 1, binding = 0) uniform samplerCube env_map;
 
 // The light's shadow map (point lights): distance to the nearest surface, divided by the range.
 layout(set = 2, binding = 0) uniform samplerCube shadow_map;
+// The static cube: the distances of the static nodes, drawn once and kept (see the renderer). A point
+// is in shadow if either cube says so: the lookup takes the nearer distance.
+layout(set = 2, binding = 4) uniform samplerCube static_shadow_map;
 // The light's shadow maps (directional lights): three cascades, near to far, each holding blurred
 // EVSM moments (exp(c d), exp(c d)^2) of the light-space depth d over a square window that scrolls
 // with the camera. Addressed toroidally (repeat): texel = light-space position / texel size, wrapped.
@@ -101,7 +104,11 @@ float shadow_visibility(vec3 frag, vec3 normal, vec3 light_pos, float range, flo
         vec3 p = receiver + (t * cos(a) + b * sin(a)) * r;
         vec3 d = p - light_pos;
         float depth = length(d) / max(range, 1e-4);
+        // The static map is read only when this light's static nodes are in it (cascade_mid.x).
         float stored = texture(shadow_map, d).r;
+        if (pc.cascade_mid.x > 0.5) {
+            stored = min(stored, texture(static_shadow_map, d).r);
+        }
         visible += (depth - bias <= stored) ? 1.0 : 0.0;
     }
     return visible / max(samples, 1.0);
@@ -278,9 +285,11 @@ void main() {
         float dist = sqrt(dist2);
         l = d / dist;
         // Inverse-square falloff, faded smoothly to zero at the light's range.
+        // Falloff set by the range alone: full strength at the light, smoothly zero at the range.
+        // The intensity (in light_color.a) sets the brightness.
         float ratio = dist / max(pc.params.y, 1e-3);
-        float window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
-        attenuation = window * window / dist2;
+        float window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+        attenuation = window * window;
         if (pc.shadow.x > 0.5) {
             // The geometric normal (not the normal map): the offsets must follow the real surface.
             attenuation *= shadow_visibility(v_world, normalize(v_normal), pc.light.xyz, pc.params.y, pc.shadow.y, pc.shadow.z, pc.shadow.w);

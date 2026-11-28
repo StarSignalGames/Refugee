@@ -15,6 +15,7 @@ use gpu_allocator::vulkan::Allocation;
 use winit::window::Window;
 
 use crate::Screenshot;
+use crate::post::{Bloom, HDR_FORMAT, MotionBlur, PostStack};
 use context::VulkanContext;
 use swapchain::{COLOR_RANGE, Swapchain};
 
@@ -64,6 +65,8 @@ pub struct PreFrame {
     pub(crate) frame_index: usize,
     pub(crate) gfx: Graphics,
     pub(crate) color_format: vk::Format,
+    /// This frame's motion targets (the motion pass draws into them).
+    pub(crate) motion: crate::post::MotionTargets,
 }
 
 impl PreFrame {
@@ -81,7 +84,10 @@ impl PreFrame {
 /// The two stages of a frame, passed to the callback given to [`Renderer::render`].
 pub(crate) enum FrameStage<'a> {
     Pre(&'a PreFrame),
+    /// The scene, drawn into the HDR target (before the post processes).
     Draw(FrameInfo),
+    /// The UI, drawn on the finished picture on the screen.
+    Overlay(FrameInfo),
 }
 
 #[derive(Clone, Copy)]
@@ -110,6 +116,8 @@ pub struct Renderer {
     /// The finished screenshot, until `take_capture` collects it.
     captured: Option<Screenshot>,
     depth: Vec<DepthBuffer>,
+    /// The post processes: the scene's HDR target, the effects, and the pass onto the screen.
+    post: PostStack,
     // Declared last so it is dropped after everything above has been destroyed.
     ctx: VulkanContext,
 }
@@ -135,6 +143,12 @@ impl Renderer {
             vk::SwapchainKHR::null(),
         )?;
         let render_finished = create_semaphores(&ctx.device, swapchain.images.len())?;
+        let swapchain_format = swapchain.format;
+        let gfx = (*ctx.gpu).clone();
+        let mut post = PostStack::new(&gfx, swapchain_format)?;
+        // Bloom is there from the start, off: the scenes look the same until an app switches it on.
+        post.add(&gfx, |setup| MotionBlur::new(setup, false))?;
+        post.add(&gfx, |setup| Bloom::new(setup, false))?;
 
         let device = &ctx.device;
         let command_pool = unsafe {
@@ -185,9 +199,12 @@ impl Renderer {
             capture: None,
             captured: None,
             depth: Vec::new(),
+            post,
             ctx,
         };
         renderer.depth = create_depth_buffers(&renderer.graphics(), renderer.swapchain.extent)?;
+        let gfx = renderer.graphics();
+        renderer.post.resize(&gfx, renderer.swapchain.extent)?;
         Ok(renderer)
     }
 
@@ -262,6 +279,16 @@ impl Renderer {
     /// Pixel format of the swapchain images (pipelines drawing to the screen must match).
     pub fn color_format(&self) -> vk::Format {
         self.swapchain.format
+    }
+
+    /// Pixel format of the scene (what the 3D and 2D pipelines of the scene pass must match).
+    pub fn scene_format(&self) -> vk::Format {
+        HDR_FORMAT
+    }
+
+    /// The post-process chain: add, change or switch its effects.
+    pub fn post_stack(&mut self) -> &mut PostStack {
+        &mut self.post
     }
 
     /// Handle for creating GPU resources such as [`Tex2D`].
@@ -343,7 +370,8 @@ impl Renderer {
                 extent: self.swapchain.extent,
                 frame_index: self.frame_index,
                 gfx: self.graphics(),
-                color_format: self.swapchain.format,
+                color_format: HDR_FORMAT,
+                motion: self.post.motion_targets(self.frame_index),
             };
             hook(FrameStage::Pre(&pre));
 
@@ -361,9 +389,11 @@ impl Renderer {
 
             let depth = &self.depth[self.frame_index];
             depth_barrier(device, cmd, depth.image);
+            // The scene is drawn into the HDR target, not straight onto the screen.
+            let scene_view = self.post.begin_scene(device, cmd, self.frame_index);
 
             let color_attachments = [vk::RenderingAttachmentInfo::default()
-                .image_view(view)
+                .image_view(scene_view)
                 .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
                 .load_op(vk::AttachmentLoadOp::CLEAR)
                 .store_op(vk::AttachmentStoreOp::STORE)
@@ -388,6 +418,37 @@ impl Renderer {
                 .depth_attachment(&depth_attachment);
             device.cmd_begin_rendering(cmd, &rendering_info);
             hook(FrameStage::Draw(FrameInfo {
+                cmd,
+                extent: self.swapchain.extent,
+                frame_index: self.frame_index,
+            }));
+            device.cmd_end_rendering(cmd);
+
+            // The post processes take the scene to the screen; then the overlay (the UI) is drawn on top.
+            let gfx = (*self.ctx.gpu).clone();
+            self.post.run(&gfx, cmd, self.frame_index, view)?;
+            image_barrier(
+                device,
+                cmd,
+                image,
+                (vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+                (vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT, vk::AccessFlags2::COLOR_ATTACHMENT_WRITE),
+                (
+                    vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                    vk::AccessFlags2::COLOR_ATTACHMENT_WRITE | vk::AccessFlags2::COLOR_ATTACHMENT_READ,
+                ),
+            );
+            let overlay_attachments = [vk::RenderingAttachmentInfo::default()
+                .image_view(view)
+                .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                .load_op(vk::AttachmentLoadOp::LOAD)
+                .store_op(vk::AttachmentStoreOp::STORE)];
+            let overlay_info = vk::RenderingInfo::default()
+                .render_area(vk::Rect2D { offset: vk::Offset2D::default(), extent: self.swapchain.extent })
+                .layer_count(1)
+                .color_attachments(&overlay_attachments);
+            device.cmd_begin_rendering(cmd, &overlay_info);
+            hook(FrameStage::Overlay(FrameInfo {
                 cmd,
                 extent: self.swapchain.extent,
                 frame_index: self.frame_index,
@@ -508,6 +569,8 @@ impl Renderer {
         let old_depth = std::mem::take(&mut self.depth);
         destroy_depth_buffers(&self.graphics(), old_depth);
         self.depth = create_depth_buffers(&self.graphics(), self.swapchain.extent)?;
+        let gfx = self.graphics();
+        self.post.resize(&gfx, self.swapchain.extent)?;
         self.needs_resize = false;
         Ok(())
     }
@@ -528,6 +591,8 @@ impl Drop for Renderer {
         self.free_capture_buffer();
         let depth = std::mem::take(&mut self.depth);
         destroy_depth_buffers(&self.graphics(), depth);
+        let gfx = self.graphics();
+        self.post.destroy(&gfx);
         let device = &self.ctx.device;
         self.swapchain.destroy(device, &self.swapchain_loader);
         // `ctx` drops after this, destroying the device, surface and instance.

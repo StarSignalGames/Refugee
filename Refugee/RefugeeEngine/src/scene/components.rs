@@ -40,6 +40,12 @@ pub trait Component {
     fn as_skeletal_mut(&mut self) -> Option<&mut super::skeletal::SkeletalMeshComponent> {
         None
     }
+
+    /// Whether this component changes what it draws without moving its node (an animated mesh).
+    /// Such a node never counts as still.
+    fn is_animated(&self) -> bool {
+        false
+    }
 }
 
 /// The kind of light.

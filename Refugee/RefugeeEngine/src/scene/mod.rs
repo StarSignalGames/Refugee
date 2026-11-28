@@ -23,6 +23,6 @@ pub use components::{
 };
 pub use graph::{GraphNode, NodeId, SceneGraph, Transform};
 pub use mesh::{Mesh, Submesh, Vertex};
-pub use render::{DrawItem, DrawList, Pass, RenderSink, SkinnedDrawItem};
+pub use render::{DrawItem, DrawList, Movement, Pass, RenderSink, SkinnedDrawItem};
 pub use skeletal::{AnimationClip, Bone, BonePose, SkeletalMeshComponent, SkinInstance, SkinnedMesh, Skeleton};
 pub use textures::{DefaultMap, DefaultTextures, MapSource, PbrMaps, PbrMaterial, find_maps};

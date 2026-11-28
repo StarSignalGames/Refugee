@@ -34,6 +34,13 @@ pub trait AppState {
     /// Every frame while active, between `SmartDraw::begin` and `flush`.
     fn on_render(&mut self, _ctx: &mut StateContext, _sd: &mut SmartDraw) {}
 
+    /// Every frame while active, on top of the scene and its post processes (see
+    /// [`App::draw_overlay`](crate::App::draw_overlay)): the UI goes here.
+    fn on_overlay(&mut self, _ctx: &mut StateContext, _sd: &mut SmartDraw) {}
+
+    /// Every frame while active, before the frame: switch the post processes on or off.
+    fn on_post(&mut self, _post: &mut crate::post::PostStack) {}
+
     /// Before the frame's render pass, with the command buffer open: render to other targets
     /// (such as shadow maps). Runs before `on_render` in the same frame.
     fn on_pre_render(&mut self, _ctx: &mut StateContext, _frame: &crate::PreFrame) {}
@@ -215,6 +222,22 @@ impl StateStack {
             top.on_render(&mut ctx, sd);
         }
         self.apply_requests();
+    }
+
+    /// Draws the active state's overlay (see [`AppState::on_overlay`]).
+    pub fn render_overlay(&mut self, sd: &mut SmartDraw) {
+        let mut ctx = StateContext { gfx: self.gfx.as_ref(), audio: &self.audio, theme: &self.theme, requests: &mut self.requests };
+        if let Some(top) = self.states.last_mut() {
+            top.on_overlay(&mut ctx, sd);
+        }
+        self.apply_requests();
+    }
+
+    /// Lets the active state set up the post processes (see [`AppState::on_post`]).
+    pub fn post_process(&mut self, post: &mut crate::post::PostStack) {
+        if let Some(top) = self.states.last_mut() {
+            top.on_post(post);
+        }
     }
 
     /// Ends every state, top first (each gets `on_leave`, none is re-entered) and drops

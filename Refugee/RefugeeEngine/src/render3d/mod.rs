@@ -15,8 +15,14 @@
 //! lighting from the environment) and one [`Pass::Light`] per light, added together.
 
 mod dirshadow;
+mod deferred;
+mod environment;
+mod gpu_cull;
 mod shadow;
 mod skin;
+
+pub use environment::Environment;
+pub use gpu_cull::CullStats;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -29,7 +35,7 @@ use gpu_allocator::vulkan::Allocation;
 
 use crate::renderer::{DEPTH_FORMAT, FRAMES_IN_FLIGHT, PreFrame};
 use crate::scene::{
-    DefaultMap, DefaultTextures, DrawList, LightKind, MapSource, Mesh, Pass, PbrMaterial, RenderSink, SceneGraph, SkinInstance,
+    DefaultMap, Movement, DefaultTextures, DrawList, LightData, LightKind, MapSource, Mesh, Pass, PbrMaterial, RenderSink, SceneGraph, SkinInstance,
     Vertex,
 };
 use skin::Skinner;
@@ -38,7 +44,8 @@ use crate::{Graphics, SmartDraw, Tex2D, TexCube};
 pub use dirshadow::{DirShadowStatus, DirShadowUpdate, ShadowView, shadow_window_for_view};
 use dirshadow::{CASCADES, DEPTH_SAMPLES, DirLight, DirShadowMap, EVSM_EXPONENT, MOMENTS_FORMAT, TexelRect, UpdateScratch};
 pub use shadow::{RenderQuality, ShadowQuality};
-use shadow::{SHADOW_FORMAT, ShadowCube, ShadowDepth};
+mod motion;
+use shadow::{SHADOW_FORMAT, ShadowCube, ShadowDepth, ShadowKey};
 
 const VERT_SPV: &[u8] = include_bytes!("../../shaders/mesh.vert.spv");
 const UNLIT_FRAG_SPV: &[u8] = include_bytes!("../../shaders/mesh_unlit.frag.spv");
@@ -47,6 +54,10 @@ const SHADOW_FRAG_SPV: &[u8] = include_bytes!("../../shaders/shadow.frag.spv");
 const FULLSCREEN_VERT_SPV: &[u8] = include_bytes!("../../shaders/fullscreen.vert.spv");
 const VSM_BLUR_FRAG_SPV: &[u8] = include_bytes!("../../shaders/vsm_blur.frag.spv");
 const VSM_RESOLVE_FRAG_SPV: &[u8] = include_bytes!("../../shaders/vsm_resolve.frag.spv");
+const SKY_VERT_SPV: &[u8] = include_bytes!("../../shaders/sky.vert.spv");
+const SKY_FRAG_SPV: &[u8] = include_bytes!("../../shaders/sky.frag.spv");
+const GBUFFER_FRAG_SPV: &[u8] = include_bytes!("../../shaders/gbuffer.frag.spv");
+const DEFERRED_FRAG_SPV: &[u8] = include_bytes!("../../shaders/deferred.frag.spv");
 
 /// Push constants of the variance-map blur (see `vsm_blur.frag`).
 #[repr(C)]
@@ -125,6 +136,8 @@ struct GpuMesh {
     _source: Rc<Mesh>,
     vertices: GpuBuffer,
     indices: GpuBuffer,
+    /// The mesh's box in its own space (None when it has no vertices), computed once.
+    bounds: Option<(Vec3, Vec3)>,
     /// (first index, index count, material) per submesh.
     submeshes: Vec<(u32, u32, PbrMaterial)>,
 }
@@ -139,11 +152,32 @@ struct ShadowFrame {
     /// Lights whose map was written this frame. Only these are sampled: any other map holds an
     /// older frame's distances.
     written: Vec<usize>,
+    /// Per light: whether its static cube map is read this frame (false when the light moved and
+    /// its static nodes went into the dynamic map instead).
+    static_used: Vec<bool>,
+}
+
+/// What the point-shadow passes did last frame: how many mesh draws they considered (a face that
+/// kept its shadow is not drawn at all, so it counts none), and how many were skipped because the
+/// mesh is outside the cube face's frustum.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShadowCullStats {
+    pub tested: u32,
+    pub culled: u32,
+    /// Cube faces (per layer) redrawn this frame, kept as they were (they still hold the right
+    /// distances), and left alone because the camera cannot see what they light.
+    pub faces_drawn: u32,
+    pub faces_kept: u32,
+    pub faces_hidden: u32,
 }
 
 /// Owns the pipelines, the uploaded meshes, the textures, the environments and the shadow maps.
 pub struct Renderer3d {
     gfx: Graphics,
+    /// The motion pass's pipelines (see `motion`).
+    motion: motion::MotionPipelines,
+    /// The camera's view-projection last frame's motion pass drew from.
+    prev_view_proj: Option<Mat4>,
     defaults: DefaultTextures,
     set_layout: vk::DescriptorSetLayout,
     env_layout: vk::DescriptorSetLayout,
@@ -154,6 +188,24 @@ pub struct Renderer3d {
     ambient: vk::Pipeline,
     light: vk::Pipeline,
     shadow_pipeline: vk::Pipeline,
+    /// The sky: the environment cube map, drawn over the background (see `sky.frag`).
+    sky_pipeline: vk::Pipeline,
+    sky_layout: vk::PipelineLayout,
+    /// The deferred renderer is in use (see `deferred.rs`); off, the forward path draws.
+    deferred: bool,
+    /// The lighting passes' layout: the G-buffer (set 0), the environment (set 1), the shadows (set 2).
+    deferred_layout: vk::PipelineLayout,
+    gbuffer_layout: vk::DescriptorSetLayout,
+    gbuffer_sampler: vk::Sampler,
+    gbuffer_pipeline: vk::Pipeline,
+    deferred_ambient: vk::Pipeline,
+    deferred_light: vk::Pipeline,
+    /// One G-buffer per frame in flight, made on first use and remade when the size changes.
+    gbuffers: Vec<Option<deferred::GBuffer>>,
+    /// GPU culling of static meshes for the G-buffer pass (see `gpu_cull.rs`).
+    culling: gpu_cull::GpuCulling,
+    /// The forward renderer's culled draws for this frame, when it is using GPU culling.
+    forward_plan: Option<gpu_cull::ForwardPlan>,
     textures: HashMap<(PathBuf, bool), Tex2D>,
     materials: HashMap<PbrMaterial, vk::DescriptorSet>,
     meshes: HashMap<usize, GpuMesh>,
@@ -181,6 +233,13 @@ pub struct Renderer3d {
     depth_pipeline: vk::Pipeline,
     /// Each shadow-casting directional light's map, by light index. Kept between frames.
     dir_maps: HashMap<usize, DirLight>,
+    /// The static shadow cube of each point light (kept across frames; see `ShadowPass`).
+    static_maps: Vec<Option<ShadowCube>>,
+    /// What the point-shadow passes did last frame (see [`ShadowCullStats`]).
+    shadow_stats: ShadowCullStats,
+    /// Where each point light was last frame, and whether it moved this frame.
+    light_positions: Vec<Option<[f32; 3]>>,
+    light_moved: Vec<bool>,
     /// Maps replaced or no longer needed, with the updates left before they are freed: frames
     /// still in flight may sample them.
     dir_retired: Vec<(usize, DirLight)>,
@@ -226,7 +285,7 @@ impl Renderer3d {
         let env_layout = unsafe {
             device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&one_binding), None)?
         };
-        let shadow_bindings = [sampler_binding(0), sampler_binding(1), sampler_binding(2), sampler_binding(3)];
+        let shadow_bindings = [sampler_binding(0), sampler_binding(1), sampler_binding(2), sampler_binding(3), sampler_binding(4)];
         let shadow_layout = unsafe {
             device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&shadow_bindings), None)?
         };
@@ -262,12 +321,15 @@ impl Renderer3d {
         // set and two blur-input sets (its depth samples, its half-blurred moments); room for
         // twice that, since replaced lights wait a few frames before they are freed.
         let cascades = CASCADES as u32;
-        let shadow_sets = MAX_SHADOW_MAPS * FRAMES_IN_FLIGHT as u32 + 2 * MAX_SHADOW_MAPS + 1;
+        let shadow_sets = MAX_SHADOW_MAPS * FRAMES_IN_FLIGHT as u32 + 3 * MAX_SHADOW_MAPS + 1;
         let blur_sets = 2 * MAX_SHADOW_MAPS * 2;
-        let max_sets = MAX_MATERIALS + MAX_ENVIRONMENTS + 1 + shadow_sets + blur_sets;
-        let sizes = [vk::DescriptorPoolSize::default()
-            .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-            .descriptor_count(MAX_MATERIALS * MATERIAL_INPUTS + MAX_ENVIRONMENTS + 1 + shadow_sets * (1 + cascades) + blur_sets)];
+        let max_sets = MAX_MATERIALS + MAX_ENVIRONMENTS + 1 + shadow_sets + blur_sets + 4 * FRAMES_IN_FLIGHT as u32;
+        let sizes = [
+            vk::DescriptorPoolSize::default()
+                .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+                .descriptor_count(MAX_MATERIALS * MATERIAL_INPUTS + MAX_ENVIRONMENTS + 1 + shadow_sets * (2 + cascades) + blur_sets + 4 * FRAMES_IN_FLIGHT as u32),
+            vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(8 * FRAMES_IN_FLIGHT as u32),
+        ];
         let pool = unsafe {
             device.create_descriptor_pool(
                 &vk::DescriptorPoolCreateInfo::default()
@@ -295,6 +357,7 @@ impl Renderer3d {
             shadow_layout,
             (default_shadow.view(), default_shadow.sampler()),
             [(default_flat.view(), default_flat.sampler()); CASCADES],
+            (default_shadow.view(), default_shadow.sampler()),
         )?;
 
         let vert = create_shader(&device, VERT_SPV)?;
@@ -312,7 +375,55 @@ impl Renderer3d {
         let depth_pipeline = make_depth_pipeline(&device, pipeline_layout, vert);
         let blur_pipeline = make_blur_pipeline(&device, blur_pipeline_layout, fullscreen_vert, blur_frag);
         let resolve_pipeline = make_blur_pipeline(&device, blur_pipeline_layout, fullscreen_vert, resolve_frag);
+        // The sky reads the environment set only (set 0 of its own layout), and gets its inverse
+        // view-projection in a 4x4 push constant.
+        let sky_vert = create_shader(&device, SKY_VERT_SPV)?;
+        let sky_frag = create_shader(&device, SKY_FRAG_SPV)?;
+        let sky_set_layouts = [env_layout];
+        let sky_push = [vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::FRAGMENT).offset(0).size(64)];
+        let sky_layout = unsafe {
+            device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&sky_set_layouts).push_constant_ranges(&sky_push),
+                None,
+            )?
+        };
+        let sky_pipeline = make_sky_pipeline(&device, sky_layout, format, sky_vert, sky_frag);
+        // The deferred renderer: the G-buffer's layout (four targets), the lighting passes' layout,
+        // and the three pipelines (the G-buffer pass, and the lighting's ambient and per-light passes).
+        let gbuffer_bindings: Vec<_> = (0..4).map(|binding| sampler_binding(binding)).collect();
+        let gbuffer_layout = unsafe {
+            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&gbuffer_bindings), None)?
+        };
+        let deferred_set_layouts = [gbuffer_layout, env_layout, shadow_layout];
+        let deferred_layout = unsafe {
+            device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&deferred_set_layouts).push_constant_ranges(&push_ranges),
+                None,
+            )?
+        };
+        let gbuffer_sampler = unsafe {
+            device.create_sampler(
+                &vk::SamplerCreateInfo::default()
+                    .mag_filter(vk::Filter::NEAREST)
+                    .min_filter(vk::Filter::NEAREST)
+                    .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
+                    .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE),
+                None,
+            )?
+        };
+        let culling = gpu_cull::GpuCulling::new(&gfx, pool, set_layout, env_layout, shadow_layout, format)?;
+        let gbuffer_frag = create_shader(&device, GBUFFER_FRAG_SPV)?;
+        let deferred_frag = create_shader(&device, DEFERRED_FRAG_SPV)?;
+        let gbuffer_pipeline = deferred::make_gbuffer_pipeline(&device, pipeline_layout, vert, gbuffer_frag);
+        let deferred_ambient = deferred::make_deferred_pipeline(&device, deferred_layout, format, sky_vert, deferred_frag, false);
+        let deferred_light = deferred::make_deferred_pipeline(&device, deferred_layout, format, sky_vert, deferred_frag, true);
         unsafe {
+            device.destroy_shader_module(gbuffer_frag, None);
+            device.destroy_shader_module(deferred_frag, None);
+            device.destroy_shader_module(sky_vert, None);
+            device.destroy_shader_module(sky_frag, None);
             device.destroy_shader_module(vert, None);
             device.destroy_shader_module(unlit_frag, None);
             device.destroy_shader_module(pbr_frag, None);
@@ -323,10 +434,15 @@ impl Renderer3d {
         }
         let (unlit, ambient, light, shadow_pipeline) = (unlit?, ambient?, light?, shadow_pipeline?);
         let (depth_pipeline, blur_pipeline, resolve_pipeline) = (depth_pipeline?, blur_pipeline?, resolve_pipeline?);
+        let sky_pipeline = sky_pipeline?;
+        let (gbuffer_pipeline, deferred_ambient, deferred_light) = (gbuffer_pipeline?, deferred_ambient?, deferred_light?);
         let skinner = Skinner::new(&gfx)?;
 
+        let motion = motion::MotionPipelines::new(&device)?;
         Ok(Self {
             gfx,
+            motion,
+            prev_view_proj: None,
             defaults,
             set_layout,
             env_layout,
@@ -337,6 +453,18 @@ impl Renderer3d {
             ambient,
             light,
             shadow_pipeline,
+            sky_pipeline,
+            sky_layout,
+            deferred: false,
+            deferred_layout,
+            gbuffer_layout,
+            gbuffer_sampler,
+            gbuffer_pipeline,
+            deferred_ambient,
+            deferred_light,
+            gbuffers: (0..FRAMES_IN_FLIGHT).map(|_| None).collect(),
+            culling,
+            forward_plan: None,
             textures: HashMap::new(),
             materials: HashMap::new(),
             meshes: HashMap::new(),
@@ -354,10 +482,19 @@ impl Renderer3d {
             resolve_pipeline,
             depth_pipeline,
             dir_maps: HashMap::new(),
+            static_maps: Vec::new(),
+            shadow_stats: ShadowCullStats::default(),
+            light_positions: Vec::new(),
+            light_moved: Vec::new(),
             dir_retired: Vec::new(),
             dir_status: Vec::new(),
             skinner,
         })
+    }
+
+    /// What the point-shadow passes did last frame: mesh draws considered, and skipped by culling.
+    pub fn shadow_cull_stats(&self) -> ShadowCullStats {
+        self.shadow_stats
     }
 
     /// Sets the global render quality. Shadow maps are rebuilt at the new size on the next frame.
@@ -709,6 +846,7 @@ impl Renderer3d {
             state.depth = Some(ShadowDepth::new(&gfx, resolution)?);
         }
         state.written.clear();
+        state.static_used.clear();
         Ok(ShadowPass {
             renderer: self,
             cmd: frame.cmd,
@@ -716,7 +854,18 @@ impl Renderer3d {
             resolution,
             open: false,
             touched: Vec::new(),
+            face_dirty: false,
+            valid: Vec::new(),
+            fold_now: false,
+            include_static: false,
+            tested: 0,
+            culled: 0,
+            faces_drawn: 0,
+            faces_kept: 0,
+            faces_hidden: 0,
+            aspect: frame.extent.width as f32 / frame.extent.height.max(1) as f32,
             view_proj: Mat4::IDENTITY,
+            planes: [[0.0; 4]; 6],
             light: Vec3::ZERO,
             range: 1.0,
         })
@@ -757,7 +906,9 @@ impl Renderer3d {
             shadow: default_shadow_set,
             shadowed: false,
             dir_params: None,
+            static_shadow: false,
             ambient: 1.0,
+            sky: false,
         }
     }
 
@@ -805,10 +956,17 @@ impl Renderer3d {
             let vertices = upload(&self.gfx, "mesh vertices", vertex_bytes, vk::BufferUsageFlags::VERTEX_BUFFER)?;
             let indices = upload(&self.gfx, "mesh indices", index_bytes, vk::BufferUsageFlags::INDEX_BUFFER)?;
             let submeshes = mesh.submeshes.iter().map(|s| (s.first_index, s.index_count, s.material())).collect();
-            self.meshes.insert(key, GpuMesh { _source: mesh.clone(), vertices, indices, submeshes });
+            let bounds = mesh.bounds();
+            self.meshes.insert(key, GpuMesh { _source: mesh.clone(), vertices, indices, submeshes, bounds });
         }
         let gpu = &self.meshes[&key];
         Ok((gpu.vertices.buffer, gpu.indices.buffer, gpu.submeshes.clone()))
+    }
+
+    /// The mesh's box in its own space, uploading the mesh first if needed.
+    fn mesh_bounds(&mut self, mesh: &Rc<Mesh>) -> Result<Option<(Vec3, Vec3)>> {
+        self.mesh(mesh)?;
+        Ok(self.meshes[&(Rc::as_ptr(mesh) as usize)].bounds)
     }
 
     /// The descriptor set holding a material's five textures, creating it on first use.
@@ -909,12 +1067,24 @@ impl Drop for Renderer3d {
             device.destroy_pipeline(self.ambient, None);
             device.destroy_pipeline(self.light, None);
         }
+        self.motion.destroy(&device);
         // Shadow maps free their descriptor sets when dropped, so they go before the pool.
         self.shadow_frames.clear();
+        self.static_maps.clear();
         self.dir_maps.clear();
         self.dir_retired.clear();
+        self.destroy_gbuffers();
         unsafe {
             device.destroy_pipeline(self.shadow_pipeline, None);
+            device.destroy_pipeline(self.sky_pipeline, None);
+            device.destroy_pipeline_layout(self.sky_layout, None);
+            device.destroy_pipeline(self.gbuffer_pipeline, None);
+            device.destroy_pipeline(self.deferred_ambient, None);
+            self.culling.destroy(&gfx, self.pool);
+            device.destroy_pipeline(self.deferred_light, None);
+            device.destroy_pipeline_layout(self.deferred_layout, None);
+            device.destroy_descriptor_set_layout(self.gbuffer_layout, None);
+            device.destroy_sampler(self.gbuffer_sampler, None);
             device.destroy_pipeline(self.depth_pipeline, None);
             device.destroy_pipeline(self.blur_pipeline, None);
             device.destroy_pipeline(self.resolve_pipeline, None);
@@ -941,15 +1111,48 @@ pub struct ShadowPass<'a> {
     resolution: u32,
     /// Whether a face's render pass is open.
     open: bool,
-    /// Lights whose cube map is written this frame.
-    touched: Vec<usize>,
+    /// The cube maps drawn this frame, by light and layer (they are made readable at the end).
+    touched: Vec<(usize, Movement)>,
+    /// Whether the face begun last is drawn (false: it still holds what it was drawn with).
+    face_dirty: bool,
+    /// The lights whose dynamic cube is current this frame: only these are sampled.
+    valid: Vec<usize>,
+    /// The static face begun last is folded into the dynamic map (its light moved), and the
+    /// dynamic pass begun last also draws the static meshes.
+    fold_now: bool,
+    include_static: bool,
+    /// This frame's counts: mesh draws considered, and skipped for being outside a face's frustum.
+    tested: u32,
+    culled: u32,
+    faces_drawn: u32,
+    faces_kept: u32,
+    faces_hidden: u32,
+    /// The aspect ratio of the frame, so the scene can find what the camera sees.
+    aspect: f32,
     view_proj: Mat4,
+    /// The current face's frustum planes (from `view_proj`), for culling meshes that cannot be
+    /// seen from it.
+    planes: [[f32; 4]; 6],
     light: Vec3,
     range: f32,
 }
 
 impl ShadowPass<'_> {
-    fn begin_face(&mut self, light: usize, face: u32, position: Vec3, range: f32) -> Result<()> {
+    /// Starts one face of a light's cube: the static one (kept across frames) or this frame's
+    /// dynamic one. Returns whether the face is drawn: a face whose key (the light's position and
+    /// range, and its layer's version) has not changed still holds its distances, and is left as it is.
+    #[allow(clippy::too_many_arguments)]
+    fn begin_face(
+        &mut self,
+        light: usize,
+        face: u32,
+        position: Vec3,
+        range: f32,
+        layer: Movement,
+        version: u64,
+        static_version: u64,
+        visible: bool,
+    ) -> Result<bool> {
         if light >= MAX_SHADOW_MAPS as usize {
             return Err(format!("more than {MAX_SHADOW_MAPS} shadow-casting lights").into());
         }
@@ -958,33 +1161,103 @@ impl ShadowPass<'_> {
         let cmd = self.cmd;
         let resolution = self.resolution;
 
-        // Make sure this light has a map of the right size, then take what the pass needs.
+        // A dynamic map that holds the static meshes too (its light moved) also changes when they do.
+        let version = if layer == Movement::Dynamic && self.fold_now { version ^ static_version.wrapping_mul(31) ^ 0x5F0D } else { version };
+        let key: ShadowKey = (position.to_array(), range, version);
+        if self.renderer.light_positions.len() <= light {
+            self.renderer.light_positions.resize(light + 1, None);
+            self.renderer.light_moved.resize(light + 1, false);
+        }
+        if layer == Movement::Static && face == 0 {
+            let moved = self.renderer.light_positions[light] != Some(position.to_array());
+            self.renderer.light_positions[light] = Some(position.to_array());
+            self.renderer.light_moved[light] = moved;
+        }
         let (pool, layout) = (self.renderer.pool, self.renderer.shadow_layout);
         let flat = (self.renderer.default_flat.view(), self.renderer.default_flat.sampler());
+        let default_static = (self.renderer.default_shadow.view(), self.renderer.default_shadow.sampler());
+
+        // The static cube: made once per light, and remade when the size changes.
+        if self.renderer.static_maps.len() <= light {
+            self.renderer.static_maps.resize_with(light + 1, || None);
+        }
+        if self.renderer.static_maps[light].as_ref().is_none_or(|m| m.resolution != resolution) {
+            // Its own set is not sampled (the lit passes read the dynamic cube's set), so the default stands in.
+            self.renderer.static_maps[light] = Some(ShadowCube::new(&gfx, resolution, pool, layout, flat, default_static)?);
+        }
+        let static_view = self.renderer.static_maps[light].as_ref().expect("made above").sampled();
+
+        // The dynamic cube of this frame reads the static cube, unless the light moved (then the
+        // static nodes are in the dynamic cube itself, and the static cube is not read).
+        let dynamic_static = if self.fold_now { default_static } else { static_view };
+        // The dynamic cube of this frame, pointed at the current static cube.
         let state = &mut self.renderer.shadow_frames[self.frame];
         if state.maps.len() <= light {
             state.maps.resize_with(light + 1, || None);
         }
-        if state.maps[light].as_ref().is_none_or(|m| m.resolution != resolution) {
-            state.maps[light] = Some(ShadowCube::new(&gfx, resolution, pool, layout, flat)?);
+        if layer == Movement::Dynamic {
+            if state.static_used.len() <= light {
+                state.static_used.resize(light + 1, false);
+            }
+            state.static_used[light] = !self.fold_now;
+            if state.maps[light].as_ref().is_none_or(|m| m.resolution != resolution) {
+                state.maps[light] = Some(ShadowCube::new(&gfx, resolution, pool, layout, flat, dynamic_static)?);
+            }
+            state.maps[light].as_ref().expect("made above").set_static_view(device, dynamic_static);
+            if !self.valid.contains(&light) {
+                self.valid.push(light);
+            }
         }
-        let cube = state.maps[light].as_ref().expect("created above");
         let depth = state.depth.as_ref().expect("created in begin_shadows");
+        let cube: &mut ShadowCube = match layer {
+            Movement::Static => self.renderer.static_maps[light].as_mut().expect("made above"),
+            Movement::Dynamic => state.maps[light].as_mut().expect("made above"),
+        };
+
+        // A moving light's static nodes are drawn into its dynamic map this frame (the static map
+        // is left as it was); the dynamic map then gets the static nodes, and the static map is
+        // not read (see the dynamic cube's set below).
+        if layer == Movement::Static {
+            self.fold_now = self.renderer.light_moved[light];
+        }
+        // A face the camera cannot see is left as it is, once its cube holds something (the first
+        // frame draws every face, so no face is ever read before it was drawn).
+        if !visible && cube.initialized {
+            self.faces_hidden += 1;
+            return Ok(false);
+        }
+        // A face drawn with this key already holds these distances: leave it.
+        if cube.keys[face as usize] == Some(key) {
+            self.faces_kept += 1;
+            return Ok(false);
+        }
+        if layer == Movement::Static && self.fold_now {
+            self.faces_kept += 1;
+            return Ok(false);
+        }
+        self.faces_drawn += 1;
+        cube.keys[face as usize] = Some(key);
 
         unsafe {
-            if !self.touched.contains(&light) {
-                // The whole cube is written from here on this frame.
+            if !self.touched.contains(&(light, layer)) {
+                // Some faces are written this frame; the others keep what they hold, so the old
+                // contents must survive the layout change (UNDEFINED would discard them).
+                let (old_layout, src_stage) = if cube.initialized {
+                    (vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, vk::PipelineStageFlags2::FRAGMENT_SHADER)
+                } else {
+                    (vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::NONE)
+                };
                 shadow_barrier(
                     device,
                     cmd,
                     cube.image(),
                     vk::ImageAspectFlags::COLOR,
                     6,
-                    (vk::ImageLayout::UNDEFINED, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
-                    (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
+                    (old_layout, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+                    (src_stage, vk::AccessFlags2::NONE),
                     (vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT, vk::AccessFlags2::COLOR_ATTACHMENT_WRITE),
                 );
-                self.touched.push(light);
+                self.touched.push((light, layer));
             }
             // Every face shares this depth buffer: wait for the previous face's depth tests and
             // writes before this face clears it (write after write).
@@ -1036,7 +1309,7 @@ impl ShadowPass<'_> {
         self.open = true;
         self.light = position;
         self.range = range;
-        Ok(())
+        Ok(true)
     }
 
     fn end_face(&mut self) {
@@ -1047,13 +1320,17 @@ impl ShadowPass<'_> {
         }
     }
 
-    /// Ends the last face and makes every written cube map readable by the frame's lit passes.
+    /// Ends the last face and makes every cube map drawn this frame readable by the lit passes.
     pub fn finish(mut self) {
         self.end_face();
         let gfx = self.renderer.gfx.clone();
         let device = gfx.device();
-        for &light in &self.touched {
-            if let Some(Some(cube)) = self.renderer.shadow_frames[self.frame].maps.get(light) {
+        for &(light, layer) in &self.touched {
+            let cube: Option<&mut ShadowCube> = match layer {
+                Movement::Static => self.renderer.static_maps.get_mut(light).and_then(|c| c.as_mut()),
+                Movement::Dynamic => self.renderer.shadow_frames[self.frame].maps.get_mut(light).and_then(|c| c.as_mut()),
+            };
+            if let Some(cube) = cube {
                 unsafe {
                     shadow_barrier(
                         device,
@@ -1066,10 +1343,19 @@ impl ShadowPass<'_> {
                         (vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ),
                     );
                 }
+                cube.initialized = true;
             }
         }
-        let touched = std::mem::take(&mut self.touched);
-        self.renderer.shadow_frames[self.frame].written = touched;
+        self.touched.clear();
+        self.renderer.shadow_stats = ShadowCullStats {
+            tested: self.tested,
+            culled: self.culled,
+            faces_drawn: self.faces_drawn,
+            faces_kept: self.faces_kept,
+            faces_hidden: self.faces_hidden,
+        };
+        let valid = std::mem::take(&mut self.valid);
+        self.renderer.shadow_frames[self.frame].written = valid;
     }
 
     fn draw(&mut self, mesh: &Rc<Mesh>, world: Mat4, skin: Option<&SkinInstance>) -> Result<()> {
@@ -1110,19 +1396,49 @@ impl ShadowPass<'_> {
 impl RenderSink for ShadowPass<'_> {
     fn set_camera(&mut self, view: Mat4, projection: Mat4) {
         self.view_proj = projection * view;
+        self.planes = gpu_cull::frustum_planes(self.view_proj);
     }
 
     fn begin_pass(&mut self, pass: Pass) {
         self.end_face();
-        if let Pass::Shadow { light, face, position, range } = pass {
-            if let Err(e) = self.begin_face(light, face, position, range) {
-                eprintln!("[render3d] shadow face could not start: {e}");
+        self.face_dirty = false;
+        self.include_static = false;
+        if let Pass::Shadow { light, face, position, range, layer, version, static_version, visible } = pass {
+            match self.begin_face(light, face, position, range, layer, version, static_version, visible) {
+                Ok(dirty) => self.face_dirty = dirty,
+                Err(e) => eprintln!("[render3d] shadow face could not start: {e}"),
+            }
+            if layer == Movement::Dynamic {
+                self.include_static = self.fold_now;
             }
         }
     }
 
+    fn wants_meshes(&self) -> bool {
+        self.face_dirty
+    }
+
+    fn includes_static_meshes(&self) -> bool {
+        self.include_static
+    }
+
+    fn view_aspect(&self) -> Option<f32> {
+        Some(self.aspect)
+    }
+
     fn draw_mesh(&mut self, mesh: &Rc<Mesh>, world: Mat4) {
         if self.open {
+            // A mesh wholly outside this face's frustum cannot cast into it: skip it.
+            self.tested += 1;
+            if shadow_culling_enabled() {
+            if let Ok(bounds) = self.renderer.mesh_bounds(mesh) {
+                let sphere = gpu_cull::instance_sphere(bounds, world);
+                if !gpu_cull::sphere_visible(&self.planes, sphere) {
+                    self.culled += 1;
+                    return;
+                }
+            }
+            }
             if let Err(e) = self.draw(mesh, world, None) {
                 eprintln!("[render3d] could not draw '{}' into a shadow map: {e}", mesh.name);
             }
@@ -1158,22 +1474,137 @@ pub struct Frame3d<'a> {
     /// For a directional light with maps: its cascades' windows and depth range (see
     /// `DirLight::lit_params`).
     dir_params: Option<[f32; 4 * CASCADES + 2]>,
+    /// For a point light: whether its static cube map is read (it goes in the push constants).
+    static_shadow: bool,
     /// Scale of the ambient (environment) lighting: 1 by default, 0 for direct light only.
     ambient: f32,
+    /// Whether an environment was set with `use_environment`, so the sky can be drawn.
+    sky: bool,
 }
 
 impl Frame3d<'_> {
+    /// Draws the frame's culled static meshes for one forward pass (see `gpu_cull.rs`): the same
+    /// instanced draws in the unlit, ambient or light pass, with that pass's pipeline.
+    fn draw_forward_plan(&mut self, pass: Pass) -> Result<()> {
+        let (pipeline, mode, light) = match pass {
+            Pass::Unlit => (self.renderer.culling.forward_unlit, 2.0, None),
+            Pass::Ambient => (self.renderer.culling.forward_ambient, 0.0, None),
+            Pass::Light(data) => (self.renderer.culling.forward_light, 1.0, Some(data)),
+            Pass::Shadow { .. } => return Ok(()),
+        };
+        // The same push constants as a direct draw (see `draw`): the instance supplies the model.
+        let mut push = self.deferred_push(mode, light);
+        push.model = [0.0; 16];
+        push.view_proj = self.view_proj.to_cols_array();
+        let plan = self.renderer.forward_plan.take();
+        let result = match &plan {
+            Some(forward) => self.renderer.draw_plan(self.cmd, &forward.plan, pipeline, &push, self.env, self.shadow),
+            None => Ok(()),
+        };
+        self.renderer.forward_plan = plan;
+        result
+    }
+
+    /// Lights the frame from the G-buffer, over the whole screen: the ambient term, or one light.
+    /// The light's shadow set and parameters are already in place (see `begin_pass`).
+    fn draw_deferred(&mut self, pass: Pass) -> Result<()> {
+        let (pipeline, push) = match pass {
+            Pass::Unlit => (self.renderer.deferred_ambient, self.deferred_push(2.0, None)),
+            Pass::Ambient => (self.renderer.deferred_ambient, self.deferred_push(0.0, None)),
+            Pass::Light(data) => (self.renderer.deferred_light, self.deferred_push(1.0, Some(data))),
+            Pass::Shadow { .. } => return Ok(()),
+        };
+        let gbuffer = self.renderer.gbuffer_set(self.frame).ok_or("this frame has no G-buffer (call render_gbuffer in on_pre_render)")?;
+        let gfx = self.renderer.gfx.clone();
+        let device = gfx.device();
+        let cmd = self.cmd;
+        let sets = [gbuffer, self.env, self.shadow];
+        unsafe {
+            device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.deferred_layout, 0, &sets, &[]);
+            device.cmd_push_constants(cmd, self.renderer.deferred_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, push_bytes(&push));
+            // One full-viewport triangle, with no vertex buffer.
+            device.cmd_draw(cmd, 3, 1, 0, 0);
+        }
+        Ok(())
+    }
+
+    /// The push constants of a lighting pass. `model` is the inverse of the camera's
+    /// view-projection (the lighting rebuilds world positions with it). `mode`: 0 ambient, 1 one
+    /// light, 2 no lights.
+    fn deferred_push(&self, mode: f32, light: Option<LightData>) -> PushData {
+        let quality = self.renderer.quality.shadows;
+        let mut push = PushData {
+            model: self.view_proj.inverse().to_cols_array(),
+            view_proj: [0.0; 16],
+            camera: [self.camera.x, self.camera.y, self.camera.z, 0.0],
+            light: [0.0; 4],
+            light_color: [0.0; 4],
+            params: [mode, 0.0, self.env_lod, self.ambient],
+            shadow: [0.0; 4],
+            cascade_mid: [0.0; 4],
+            cascade_far: [0.0; 4],
+        };
+        if let Some(data) = light {
+            let p = data.position_or_direction;
+            let kind = if data.kind == LightKind::Point { 1.0 } else { 0.0 };
+            push.light = [p.x, p.y, p.z, kind];
+            push.light_color = [data.color.x, data.color.y, data.color.z, data.intensity];
+            push.params = [1.0, data.range.min(1.0e6), self.env_lod, 0.0];
+            push.shadow = [if self.shadowed { 1.0 } else { 0.0 }, quality.pcf_samples() as f32, quality.pcf_radius(), 2.0 / quality.resolution() as f32];
+            if let Some(p) = self.dir_params {
+                push.camera[3] = p[0];
+                push.params[1] = p[1];
+                push.params[3] = p[2];
+                push.shadow = [1.0, p[12], p[13], p[3]];
+                push.cascade_mid = [p[4], p[5], p[6], p[7]];
+                push.cascade_far = [p[8], p[9], p[10], p[11]];
+            } else if data.kind == LightKind::Point {
+                // cascade_mid.x: 1 when the static cube map is read for this point light (see the shaders).
+                push.cascade_mid[0] = if self.static_shadow { 1.0 } else { 0.0 };
+            }
+        }
+        push
+    }
+
     /// Scales the ambient lighting (the environment's diffuse light and reflections) for this
     /// frame: 1 by default, 0 leaves only the lights' direct contribution.
     pub fn set_ambient(&mut self, strength: f32) {
         self.ambient = strength.max(0.0);
     }
 
-    /// Lights this frame with an environment cube map: image-based lighting in the ambient pass,
-    /// reflections on metallic and rough surfaces. Frames default to a flat grey environment.
-    pub fn use_environment(&mut self, cube: &Rc<TexCube>) -> Result<()> {
+    /// Lights this frame with an environment: image-based lighting in the ambient pass, reflections
+    /// on metallic and rough surfaces. It also sets the sky that [`draw_sky`](Self::draw_sky)
+    /// draws, from the same cube map. Frames default to a flat grey environment and no sky.
+    pub fn use_environment(&mut self, environment: &Environment) -> Result<()> {
+        let cube = environment.cube();
         self.env = self.renderer.env_set(cube)?;
         self.env_lod = cube.mip_levels().saturating_sub(1) as f32;
+        self.sky = true;
+        Ok(())
+    }
+
+    /// Draws the sky: the environment set by [`use_environment`](Self::use_environment), seen in
+    /// each pixel's direction at full resolution. Call it after the scene (`SceneGraph::render`),
+    /// which sets the camera: the sky only fills the pixels that no mesh covers. Draws nothing when
+    /// no environment is set.
+    pub fn draw_sky(&mut self) -> Result<()> {
+        if !self.sky {
+            return Ok(());
+        }
+        let gfx = self.renderer.gfx.clone();
+        let device = gfx.device();
+        let cmd = self.cmd;
+        let inverse = self.view_proj.inverse().to_cols_array();
+        // SAFETY: `inverse` is 16 f32 values, and the push constant is 64 bytes (see `sky.frag`).
+        let bytes = unsafe { std::slice::from_raw_parts(inverse.as_ptr().cast::<u8>(), std::mem::size_of_val(&inverse)) };
+        unsafe {
+            device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.sky_pipeline);
+            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.sky_layout, 0, &[self.env], &[]);
+            device.cmd_push_constants(cmd, self.renderer.sky_layout, vk::ShaderStageFlags::FRAGMENT, 0, bytes);
+            // One full-viewport triangle, with no vertex buffer.
+            device.cmd_draw(cmd, 3, 1, 0, 0);
+        }
         Ok(())
     }
 
@@ -1183,6 +1614,14 @@ impl Frame3d<'_> {
         let device = gfx.device();
         let cmd = self.cmd;
 
+        if self.renderer.deferred {
+            // The meshes are in the G-buffer already (see deferred.rs): the lighting draws the rest.
+            return Ok(());
+        }
+        if skin.is_none() && self.renderer.forward_plan.is_some() {
+            // The static meshes are drawn by the culled plan (see `draw_forward_plan`).
+            return Ok(());
+        }
         let (pipeline, light) = match self.pass {
             Pass::Unlit => (self.renderer.unlit, None),
             Pass::Ambient => (self.renderer.ambient, None),
@@ -1223,6 +1662,9 @@ impl Frame3d<'_> {
                 push.shadow = [1.0, p[12], p[13], p[3]];
                 push.cascade_mid = [p[4], p[5], p[6], p[7]];
                 push.cascade_far = [p[8], p[9], p[10], p[11]];
+            } else if data.kind == LightKind::Point {
+                // cascade_mid.x: 1 when the static cube map is read for this point light (see the shaders).
+                push.cascade_mid[0] = if self.static_shadow { 1.0 } else { 0.0 };
             }
         }
 
@@ -1286,6 +1728,21 @@ impl RenderSink for Frame3d<'_> {
         self.shadow = set.unwrap_or(self.renderer.default_shadow_set);
         self.shadowed = set.is_some();
         self.dir_params = dir_params;
+        self.static_shadow = match pass {
+            Pass::Light(data) if data.kind == LightKind::Point => {
+                data.shadow_index.and_then(|i| state.static_used.get(i).copied()).unwrap_or(false)
+            }
+            _ => false,
+        };
+        if self.renderer.deferred {
+            if let Err(e) = self.draw_deferred(pass) {
+                eprintln!("[render3d] could not light the frame (deferred): {e}");
+            }
+        } else if self.renderer.forward_plan.is_some() {
+            if let Err(e) = self.draw_forward_plan(pass) {
+                eprintln!("[render3d] could not draw the culled meshes: {e}");
+            }
+        }
     }
 
     fn draw_mesh(&mut self, mesh: &Rc<Mesh>, world: Mat4) {
@@ -1299,6 +1756,19 @@ impl RenderSink for Frame3d<'_> {
             eprintln!("[render3d] could not draw '{}': {e}", instance.skinned.name);
         }
     }
+
+    fn wants_meshes(&self) -> bool {
+        // Deferred: the meshes are in the G-buffer, and the lighting passes draw none. Forward with
+        // GPU culling: the static meshes come from the plan; only skinned meshes need the walk.
+        !self.renderer.deferred && self.renderer.forward_plan.as_ref().is_none_or(|p| p.has_skinned)
+    }
+}
+
+/// Whether point shadows skip the meshes outside each cube face's frustum. On by default;
+/// `SHADOW_CULL=0` turns it off (for measuring the difference).
+fn shadow_culling_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("SHADOW_CULL").map_or(true, |v| v != "0"))
 }
 
 /// A descriptor set holding one cube map: its view and sampler, in binding 0.
@@ -1348,6 +1818,7 @@ pub(super) fn write_shadow_set(
     layout: vk::DescriptorSetLayout,
     cube: (vk::ImageView, vk::Sampler),
     flats: [(vk::ImageView, vk::Sampler); CASCADES],
+    static_cube: (vk::ImageView, vk::Sampler),
 ) -> Result<vk::DescriptorSet> {
     let layouts = [layout];
     let sets = unsafe {
@@ -1360,7 +1831,7 @@ pub(super) fn write_shadow_set(
             .image_view(view)
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]
     };
-    let infos: Vec<_> = std::iter::once(image(cube)).chain(flats.into_iter().map(image)).collect();
+    let infos: Vec<_> = std::iter::once(image(cube)).chain(flats.into_iter().map(image)).chain(std::iter::once(image(static_cube))).collect();
     let writes: Vec<_> = infos
         .iter()
         .enumerate()
@@ -1463,6 +1934,12 @@ fn make_depth_pipeline(device: &Device, layout: vk::PipelineLayout, vert: vk::Sh
     build_pipeline(device, layout, vert, None, true, None, Some((vk::CompareOp::LESS, true)), false, DEPTH_SAMPLES)
 }
 
+/// The sky: one full-viewport triangle at the far plane, into the frame's colour. It passes only
+/// where nothing closer was drawn (depth equal to the cleared far value), and writes no depth.
+fn make_sky_pipeline(device: &Device, layout: vk::PipelineLayout, color_format: vk::Format, vert: vk::ShaderModule, frag: vk::ShaderModule) -> Result<vk::Pipeline> {
+    build_pipeline(device, layout, vert, Some(frag), false, Some(color_format), Some((vk::CompareOp::LESS_OR_EQUAL, false)), false, vk::SampleCountFlags::TYPE_1)
+}
+
 /// The variance map's blur: one full-viewport triangle (no vertex buffer) into the moments
 /// format, no depth.
 fn make_blur_pipeline(device: &Device, layout: vk::PipelineLayout, vert: vk::ShaderModule, frag: vk::ShaderModule) -> Result<vk::Pipeline> {
@@ -1481,6 +1958,23 @@ fn build_pipeline(
     frag: Option<vk::ShaderModule>,
     mesh_input: bool,
     color: Option<vk::Format>,
+    depth: Option<(vk::CompareOp, bool)>,
+    additive: bool,
+    samples: vk::SampleCountFlags,
+) -> Result<vk::Pipeline> {
+    let colors: Vec<vk::Format> = color.into_iter().collect();
+    build_pipeline_targets(device, layout, vert, frag, mesh_input, &colors, depth, additive, samples)
+}
+
+/// [`build_pipeline`] for any number of colour targets (the G-buffer has three).
+#[allow(clippy::too_many_arguments)]
+fn build_pipeline_targets(
+    device: &Device,
+    layout: vk::PipelineLayout,
+    vert: vk::ShaderModule,
+    frag: Option<vk::ShaderModule>,
+    mesh_input: bool,
+    colors: &[vk::Format],
     depth: Option<(vk::CompareOp, bool)>,
     additive: bool,
     samples: vk::SampleCountFlags,
@@ -1537,14 +2031,13 @@ fn build_pipeline(
             .blend_enable(false)
             .color_write_mask(vk::ColorComponentFlags::RGBA)
     };
-    let blend_attachments = [blend_attachment];
-    let blend_count = if color.is_some() { 1 } else { 0 };
-    let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_attachments[..blend_count]);
+    let blend_attachments: Vec<vk::PipelineColorBlendAttachmentState> = colors.iter().map(|_| blend_attachment).collect();
+    let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_attachments);
 
     let dynamic_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamic_states);
 
-    let color_formats: Vec<vk::Format> = color.into_iter().collect();
+    let color_formats: Vec<vk::Format> = colors.to_vec();
     let mut rendering = vk::PipelineRenderingCreateInfo::default()
         .color_attachment_formats(&color_formats)
         .depth_attachment_format(if depth.is_some() { DEPTH_FORMAT } else { vk::Format::UNDEFINED });
