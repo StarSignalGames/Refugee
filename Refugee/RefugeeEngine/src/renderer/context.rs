@@ -106,15 +106,40 @@ impl VulkanContext {
         let mut features13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
             .synchronization2(true);
+        // Ray tracing (when the GPU has it): the acceleration structures, ray queries, and buffer device
+        // addresses they are built on.
+        let ray_tracing = ray_tracing_supported(&instance, physical_device);
+        // Ray tracing: buffer device addresses, and a texture array the ray tracer indexes per hit.
+        let mut features12 = vk::PhysicalDeviceVulkan12Features::default()
+            .buffer_device_address(ray_tracing)
+            .descriptor_binding_partially_bound(ray_tracing)
+            .shader_sampled_image_array_non_uniform_indexing(ray_tracing);
+        let mut accel_features = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default().acceleration_structure(ray_tracing);
+        let mut ray_query_features = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(ray_tracing);
+        let mut ray_tracing_extensions = vec![khr::acceleration_structure::NAME.as_ptr(), khr::ray_query::NAME.as_ptr(), khr::deferred_host_operations::NAME.as_ptr()];
+        if !ray_tracing {
+            ray_tracing_extensions.clear();
+        }
+        println!("[vulkan] ray tracing: {}", if ray_tracing { "available" } else { "not available" });
         let priorities = [1.0];
         let queue_infos = [vk::DeviceQueueCreateInfo::default()
             .queue_family_index(queue_family)
             .queue_priorities(&priorities)];
-        let device_extensions = [khr::swapchain::NAME.as_ptr(), khr::push_descriptor::NAME.as_ptr()];
-        let device_info = vk::DeviceCreateInfo::default()
+        let mut device_extensions = vec![khr::swapchain::NAME.as_ptr(), khr::push_descriptor::NAME.as_ptr()];
+        device_extensions.extend(ray_tracing_extensions);
+        // The ray tracing shaders use 64-bit integers (buffer addresses).
+        let features10 = vk::PhysicalDeviceFeatures::default()
+            .shader_int64(ray_tracing)
+            .shader_sampled_image_array_dynamic_indexing(ray_tracing);
+        let mut device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_infos)
             .enabled_extension_names(&device_extensions)
-            .push_next(&mut features13);
+            .enabled_features(&features10)
+            .push_next(&mut features13)
+            .push_next(&mut features12);
+        if ray_tracing {
+            device_info = device_info.push_next(&mut accel_features).push_next(&mut ray_query_features);
+        }
         let device = unsafe { instance.create_device(physical_device, &device_info, None)? };
         let queue = unsafe { device.get_device_queue(queue_family, 0) };
 
@@ -123,11 +148,12 @@ impl VulkanContext {
             device: device.clone(),
             physical_device,
             debug_settings: Default::default(),
-            buffer_device_address: false,
+            buffer_device_address: ray_tracing,
             allocation_sizes: Default::default(),
         })?;
         let push_descriptor = khr::push_descriptor::Device::new(&instance, &device);
-        let gpu = Graphics::new(device.clone(), queue, queue_family, allocator, push_descriptor)?;
+        let accel = ray_tracing.then(|| khr::acceleration_structure::Device::new(&instance, &device));
+        let gpu = Graphics::new(device.clone(), queue, queue_family, allocator, push_descriptor, accel)?;
 
         Ok(Self {
             entry,
@@ -166,6 +192,21 @@ impl Drop for VulkanContext {
 
 /// Picks a Vulkan 1.3 GPU with swapchain support and a graphics queue that can present.
 /// Prefers discrete GPUs over integrated ones.
+/// Whether the GPU can ray trace with ray queries: the extensions, and the features they need.
+fn ray_tracing_supported(instance: &Instance, pd: vk::PhysicalDevice) -> bool {
+    let Ok(extensions) = (unsafe { instance.enumerate_device_extension_properties(pd) }) else { return false };
+    let has = |name: &CStr| extensions.iter().any(|e| unsafe { CStr::from_ptr(e.extension_name.as_ptr()) } == name);
+    if !has(khr::acceleration_structure::NAME) || !has(khr::ray_query::NAME) || !has(khr::deferred_host_operations::NAME) {
+        return false;
+    }
+    let mut accel = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
+    let mut ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+    let mut vk12 = vk::PhysicalDeviceVulkan12Features::default();
+    let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut accel).push_next(&mut ray_query).push_next(&mut vk12);
+    unsafe { instance.get_physical_device_features2(pd, &mut features) };
+    accel.acceleration_structure == vk::TRUE && ray_query.ray_query == vk::TRUE && vk12.buffer_device_address == vk::TRUE
+}
+
 fn pick_physical_device(
     instance: &Instance,
     surface_loader: &khr::surface::Instance,

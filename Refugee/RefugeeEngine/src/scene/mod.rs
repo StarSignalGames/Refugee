@@ -10,9 +10,11 @@
 //!   animations, both exported by the Blender exporter. A scene can hold any mix of the two.
 
 pub mod components;
+pub mod emitters;
 pub mod graph;
 pub mod mesh;
 pub mod render;
+pub mod gltf_import;
 pub mod rfmesh;
 pub mod rfskel;
 pub mod skeletal;
@@ -21,7 +23,7 @@ pub mod textures;
 pub use components::{
     CameraComponent, Component, LightComponent, LightData, LightKind, StaticMeshComponent,
 };
-pub use graph::{GraphNode, NodeId, SceneGraph, Transform};
+pub use graph::{GraphNode, NodeId, RenderType, SceneGraph, Transform};
 pub use mesh::{Mesh, Submesh, Vertex};
 pub use render::{DrawItem, DrawList, Movement, Pass, RenderSink, SkinnedDrawItem};
 pub use skeletal::{AnimationClip, Bone, BonePose, SkeletalMeshComponent, SkinInstance, SkinnedMesh, Skeleton};

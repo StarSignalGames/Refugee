@@ -33,6 +33,8 @@ pub struct PbrMaps {
     pub roughness: Option<PathBuf>,
     pub metallic: Option<PathBuf>,
     pub ambient_occlusion: Option<PathBuf>,
+    /// The emission map (colour, multiplied by the material's emissive factor).
+    pub emissive: Option<PathBuf>,
 }
 
 impl PbrMaps {
@@ -145,15 +147,18 @@ pub enum DefaultMap {
     Metallic,
     /// No occlusion.
     Occlusion,
+    /// White: the emissive factor alone sets the emission (the map multiplies it).
+    Emissive,
 }
 
 impl DefaultMap {
-    pub const ALL: [DefaultMap; 5] = [
+    pub const ALL: [DefaultMap; 6] = [
         DefaultMap::BaseColor,
         DefaultMap::Normal,
         DefaultMap::Roughness,
         DefaultMap::Metallic,
         DefaultMap::Occlusion,
+        DefaultMap::Emissive,
     ];
 
     /// Name of the input, for reports.
@@ -164,6 +169,7 @@ impl DefaultMap {
             DefaultMap::Roughness => "roughness",
             DefaultMap::Metallic => "metallic",
             DefaultMap::Occlusion => "occlusion",
+            DefaultMap::Emissive => "emissive",
         }
     }
 
@@ -175,6 +181,7 @@ impl DefaultMap {
             DefaultMap::Roughness => [64, 64, 64, 255],
             DefaultMap::Metallic => [64, 64, 64, 255],
             DefaultMap::Occlusion => [255, 255, 255, 255],
+            DefaultMap::Emissive => [255, 255, 255, 255],
         }
     }
 }
@@ -186,6 +193,7 @@ pub struct DefaultTextures {
     roughness: crate::Tex2D,
     metallic: crate::Tex2D,
     occlusion: crate::Tex2D,
+    emissive: crate::Tex2D,
 }
 
 impl DefaultTextures {
@@ -199,6 +207,7 @@ impl DefaultTextures {
             roughness: linear(DefaultMap::Roughness)?,
             metallic: linear(DefaultMap::Metallic)?,
             occlusion: linear(DefaultMap::Occlusion)?,
+            emissive: srgb(DefaultMap::Emissive)?,
         })
     }
 
@@ -209,6 +218,7 @@ impl DefaultTextures {
             DefaultMap::Roughness => &self.roughness,
             DefaultMap::Metallic => &self.metallic,
             DefaultMap::Occlusion => &self.occlusion,
+            DefaultMap::Emissive => &self.emissive,
         }
     }
 }
@@ -234,6 +244,80 @@ pub struct PbrMaterial {
     pub roughness: MapSource,
     pub metallic: MapSource,
     pub ambient_occlusion: MapSource,
+    /// The emission (colour) input.
+    pub emissive: MapSource,
+    /// The alpha mask's cutoff in thousandths, when the surface is a cut-out (see
+    /// [`Submesh::alpha_mask`](super::Submesh::alpha_mask)).
+    pub alpha_mask: Option<u16>,
+    /// The scalar factors that scale the maps (or stand in for them).
+    pub factors: MaterialFactors,
+}
+
+impl PbrMaterial {
+    /// Whether the material emits light (an emissive factor, or an emission map). Such a surface is a
+    /// lamp or a light source: its own shadows are left out (see the point-light shadow pass).
+    pub fn emits(&self) -> bool {
+        (self.factors.emissive.iter().any(|&c| c > 0.0) && self.factors.emissive_strength > 0.0) || !self.emissive.is_default()
+    }
+}
+
+/// Scalar factors of a material. Each one multiplies its map; with no map it is the value itself.
+/// Stored as bit patterns so a material can be a hash key.
+#[derive(Debug, Clone, Copy)]
+pub struct MaterialFactors {
+    /// Base colour (linear RGB) and opacity (alpha).
+    pub base_color: [f32; 4],
+    /// Emitted light (linear RGB), before the strength.
+    pub emissive: [f32; 3],
+    /// Scales the emitted light (glTF's KHR_materials_emissive_strength; 1 by default).
+    pub emissive_strength: f32,
+    pub metallic: f32,
+    pub roughness: f32,
+    /// The share of light that passes through the surface (glass: 1; opaque: 0).
+    pub transmission: f32,
+}
+
+impl MaterialFactors {
+    /// The factors for a material whose maps are `maps`: a found roughness or metallic map is
+    /// scaled by 1, and a missing one is the engine's default value (0.25).
+    pub fn for_maps(maps: Option<&PbrMaps>) -> Self {
+        let has = |m: fn(&PbrMaps) -> &Option<PathBuf>| maps.is_some_and(|maps| m(maps).is_some());
+        Self {
+            base_color: [1.0; 4],
+            emissive: [0.0; 3],
+            emissive_strength: 1.0,
+            metallic: if has(|m| &m.metallic) { 1.0 } else { 0.25 },
+            roughness: if has(|m| &m.roughness) { 1.0 } else { 0.25 },
+            transmission: 0.0,
+        }
+    }
+
+    fn bits(&self) -> [u32; 13] {
+        let mut out = [0u32; 13];
+        let values = [
+            self.base_color[0], self.base_color[1], self.base_color[2], self.base_color[3],
+            self.emissive[0], self.emissive[1], self.emissive[2], self.emissive_strength,
+            self.metallic, self.roughness, self.transmission,
+        ];
+        for (i, v) in values.iter().enumerate() {
+            out[i] = v.to_bits();
+        }
+        out
+    }
+}
+
+impl PartialEq for MaterialFactors {
+    fn eq(&self, other: &Self) -> bool {
+        self.bits()[..11] == other.bits()[..11]
+    }
+}
+
+impl Eq for MaterialFactors {}
+
+impl std::hash::Hash for MaterialFactors {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.bits()[..11].hash(state);
+    }
 }
 
 impl PbrMaterial {
@@ -245,6 +329,9 @@ impl PbrMaterial {
             roughness: MapSource::Default(DefaultMap::Roughness),
             metallic: MapSource::Default(DefaultMap::Metallic),
             ambient_occlusion: MapSource::Default(DefaultMap::Occlusion),
+            emissive: MapSource::Default(DefaultMap::Emissive),
+            alpha_mask: None,
+            factors: MaterialFactors::for_maps(None),
         }
     }
 
@@ -270,6 +357,10 @@ impl PbrMaterial {
         if let Some(src) = present(&maps.ambient_occlusion) {
             m.ambient_occlusion = src;
         }
+        if let Some(src) = present(&maps.emissive) {
+            m.emissive = src;
+        }
+        m.factors = MaterialFactors::for_maps(Some(maps));
         m
     }
 
@@ -389,7 +480,8 @@ mod tests {
         assert_eq!(DefaultMap::Roughness.texel(), [64, 64, 64, 255]);
         assert_eq!(DefaultMap::Metallic.texel(), [64, 64, 64, 255]);
         assert_eq!(DefaultMap::Occlusion.texel(), [255, 255, 255, 255]);
-        assert_eq!(DefaultMap::ALL.len(), 5);
+        assert_eq!(DefaultMap::Emissive.texel(), [255, 255, 255, 255]);
+        assert_eq!(DefaultMap::ALL.len(), 6);
     }
 
     #[test]

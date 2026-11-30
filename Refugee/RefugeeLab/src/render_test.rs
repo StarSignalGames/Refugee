@@ -614,10 +614,10 @@ impl AppState for StateRender3d {
                 let (settings, update) = match status {
                     [near, mid, far, ..] => (
                         format!(
-                            "Sun shadow (EVSM, 3 cascades): {} ({} px, {}-tap blur, windows {:.1} / {:.1} / {:.1} units). Q to change quality, T to {} the sun.",
+                            "Sun shadow (raw depth, 3 cascades): {} ({} px, {}-tap PCF, windows {:.1} / {:.1} / {:.1} units). Q to change quality, T to {} the sun.",
                             self.quality.shadows.name(),
                             near.resolution,
-                            near.blur_taps,
+                            near.filter_taps,
                             near.extent,
                             mid.extent,
                             far.extent,

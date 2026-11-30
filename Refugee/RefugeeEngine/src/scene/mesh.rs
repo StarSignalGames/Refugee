@@ -1,6 +1,6 @@
 //! CPU-side mesh data: the geometry a static mesh draws.
 
-use super::textures::{PbrMaps, PbrMaterial};
+use super::textures::{MaterialFactors, PbrMaps, PbrMaterial};
 
 /// One vertex: position, normal and texture coordinates, in the mesh's own space.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -22,13 +22,24 @@ pub struct Submesh {
     /// The other PBR maps found beside the colour texture. Set when the file is loaded from
     /// disk; `None` when there is no colour texture, or the file was parsed from memory.
     pub maps: Option<PbrMaps>,
+    /// An alpha mask (a cut-out): pixels whose colour texture's alpha is below the cutoff are not
+    /// drawn. The cutoff in thousandths (500 is 0.5). `None` for an opaque surface.
+    pub alpha_mask: Option<u16>,
+    /// The material's scalar factors, when the file gives them (glTF does). `None` takes the
+    /// defaults that go with the maps (see [`MaterialFactors::for_maps`]).
+    pub factors: Option<MaterialFactors>,
 }
 
 impl Submesh {
     /// The material to draw this submesh with: its found maps, with defaults for anything
-    /// missing or unassigned.
+    /// missing or unassigned, its alpha mask and its factors.
     pub fn material(&self) -> PbrMaterial {
-        PbrMaterial::from_maps(self.maps.as_ref())
+        let mut material = PbrMaterial::from_maps(self.maps.as_ref());
+        material.alpha_mask = self.alpha_mask;
+        if let Some(factors) = self.factors {
+            material.factors = factors;
+        }
+        material
     }
 }
 

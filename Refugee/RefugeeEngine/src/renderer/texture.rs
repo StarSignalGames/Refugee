@@ -3,13 +3,13 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ash::vk;
+use ash::{Device, vk};
 use gpu_allocator::MemoryLocation;
 use gpu_allocator::vulkan::Allocation;
 
 use super::graphics::Graphics;
 use super::swapchain::COLOR_RANGE;
-use super::{Result, image_barrier};
+use super::Result;
 
 /// A new id, unique among everything SmartDraw can draw (never reused). Used to group draws
 /// that share a texture.
@@ -47,13 +47,25 @@ impl Tex2D {
         Self::load_with_format(gfx, path, vk::Format::R8G8B8A8_UNORM)
     }
 
+    /// Loads an image file for a 3D material: like [`load`](Self::load) (`srgb`) or
+    /// [`load_linear`](Self::load_linear), but wrapping (so tiled UVs repeat) and with a full chain of
+    /// mip levels (so it does not shimmer at a distance).
+    pub fn load_material(gfx: &Graphics, path: impl AsRef<Path>, srgb: bool) -> Result<Self> {
+        let format = if srgb { Self::FORMAT } else { vk::Format::R8G8B8A8_UNORM };
+        Self::load_options(gfx, path, format, true)
+    }
+
     fn load_with_format(gfx: &Graphics, path: impl AsRef<Path>, format: vk::Format) -> Result<Self> {
+        Self::load_options(gfx, path, format, false)
+    }
+
+    fn load_options(gfx: &Graphics, path: impl AsRef<Path>, format: vk::Format, tiled: bool) -> Result<Self> {
         let path = path.as_ref();
         let img = image::open(path)
             .map_err(|e| format!("failed to load texture '{}': {e}", path.display()))?
             .into_rgba8();
         let (width, height) = img.dimensions();
-        let tex = Self::from_rgba8_format(gfx, width, height, img.as_raw(), format)?;
+        let tex = Self::from_rgba8_options(gfx, width, height, img.as_raw(), format, tiled)?;
         println!("[engine] Tex2D loaded '{}' ({width}x{height})", path.display());
         Ok(tex)
     }
@@ -69,6 +81,11 @@ impl Tex2D {
     }
 
     fn from_rgba8_format(gfx: &Graphics, width: u32, height: u32, pixels: &[u8], format: vk::Format) -> Result<Self> {
+        Self::from_rgba8_options(gfx, width, height, pixels, format, false)
+    }
+
+    /// `tiled`: wrapping addressing and a full mip chain (see [`load_material`](Self::load_material)).
+    fn from_rgba8_options(gfx: &Graphics, width: u32, height: u32, pixels: &[u8], format: vk::Format, tiled: bool) -> Result<Self> {
         if width == 0 || height == 0 {
             return Err("texture size must be non-zero".into());
         }
@@ -102,17 +119,23 @@ impl Tex2D {
 
         // 2. The GPU image.
         let extent = vk::Extent3D { width, height, depth: 1 };
+        let mip_levels = if tiled { 32 - width.max(height).leading_zeros() } else { 1 };
+        let usage = if tiled {
+            vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::SAMPLED
+        } else {
+            vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED
+        };
         let image = unsafe {
             device.create_image(
                 &vk::ImageCreateInfo::default()
                     .image_type(vk::ImageType::TYPE_2D)
                     .format(format)
                     .extent(extent)
-                    .mip_levels(1)
+                    .mip_levels(mip_levels)
                     .array_layers(1)
                     .samples(vk::SampleCountFlags::TYPE_1)
                     .tiling(vk::ImageTiling::OPTIMAL)
-                    .usage(vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED)
+                    .usage(usage)
                     .sharing_mode(vk::SharingMode::EXCLUSIVE)
                     .initial_layout(vk::ImageLayout::UNDEFINED),
                 None,
@@ -124,10 +147,12 @@ impl Tex2D {
 
         // 3. Copy staging -> image and leave it ready for sampling in shaders.
         let upload = gfx.immediate_submit(|device, cmd| unsafe {
-            image_barrier(
+            mip_barrier(
                 device,
                 cmd,
                 image,
+                0,
+                mip_levels,
                 (vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL),
                 (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
                 (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE),
@@ -147,12 +172,57 @@ impl Tex2D {
                 vk::ImageLayout::TRANSFER_DST_OPTIMAL,
                 &[region],
             );
-            image_barrier(
+            // Each smaller level is the one before it, filtered down.
+            let (mut level_width, mut level_height) = (width as i32, height as i32);
+            for level in 1..mip_levels {
+                mip_barrier(
+                    device,
+                    cmd,
+                    image,
+                    level - 1,
+                    1,
+                    (vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::TRANSFER_SRC_OPTIMAL),
+                    (vk::PipelineStageFlags2::COPY | vk::PipelineStageFlags2::BLIT, vk::AccessFlags2::TRANSFER_WRITE),
+                    (vk::PipelineStageFlags2::BLIT, vk::AccessFlags2::TRANSFER_READ),
+                );
+                let (next_width, next_height) = ((level_width / 2).max(1), (level_height / 2).max(1));
+                let blit = vk::ImageBlit::default()
+                    .src_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: level - 1, base_array_layer: 0, layer_count: 1 })
+                    .src_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: level_width, y: level_height, z: 1 }])
+                    .dst_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: level, base_array_layer: 0, layer_count: 1 })
+                    .dst_offsets([vk::Offset3D { x: 0, y: 0, z: 0 }, vk::Offset3D { x: next_width, y: next_height, z: 1 }]);
+                device.cmd_blit_image(
+                    cmd,
+                    image,
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    image,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    &[blit],
+                    vk::Filter::LINEAR,
+                );
+                (level_width, level_height) = (next_width, next_height);
+            }
+            // The levels that were blitted from are source layouts; the last is still a destination.
+            if mip_levels > 1 {
+                mip_barrier(
+                    device,
+                    cmd,
+                    image,
+                    0,
+                    mip_levels - 1,
+                    (vk::ImageLayout::TRANSFER_SRC_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                    (vk::PipelineStageFlags2::BLIT, vk::AccessFlags2::TRANSFER_READ),
+                    (vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ),
+                );
+            }
+            mip_barrier(
                 device,
                 cmd,
                 image,
+                mip_levels - 1,
+                1,
                 (vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
-                (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE),
+                (vk::PipelineStageFlags2::COPY | vk::PipelineStageFlags2::BLIT, vk::AccessFlags2::TRANSFER_WRITE),
                 (vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ),
             );
         });
@@ -169,19 +239,20 @@ impl Tex2D {
                     .image(image)
                     .view_type(vk::ImageViewType::TYPE_2D)
                     .format(format)
-                    .subresource_range(COLOR_RANGE),
+                    .subresource_range(vk::ImageSubresourceRange { level_count: mip_levels, ..COLOR_RANGE }),
                 None,
             )?
         };
+        let address = if tiled { vk::SamplerAddressMode::REPEAT } else { vk::SamplerAddressMode::CLAMP_TO_EDGE };
         let sampler = unsafe {
             device.create_sampler(
                 &vk::SamplerCreateInfo::default()
                     .mag_filter(vk::Filter::LINEAR)
                     .min_filter(vk::Filter::LINEAR)
                     .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
-                    .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                    .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_u(address)
+                    .address_mode_v(address)
+                    .address_mode_w(address)
                     .max_lod(vk::LOD_CLAMP_NONE),
                 None,
             )?
@@ -242,4 +313,28 @@ impl Drop for Tex2D {
             self.gfx.free(allocation);
         }
     }
+}
+
+/// A layout change for `levels` mip levels of `image` from `base_level`, in one barrier.
+#[allow(clippy::too_many_arguments)]
+unsafe fn mip_barrier(
+    device: &Device,
+    cmd: vk::CommandBuffer,
+    image: vk::Image,
+    base_level: u32,
+    levels: u32,
+    layouts: (vk::ImageLayout, vk::ImageLayout),
+    src: (vk::PipelineStageFlags2, vk::AccessFlags2),
+    dst: (vk::PipelineStageFlags2, vk::AccessFlags2),
+) {
+    let barriers = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(src.0)
+        .src_access_mask(src.1)
+        .dst_stage_mask(dst.0)
+        .dst_access_mask(dst.1)
+        .old_layout(layouts.0)
+        .new_layout(layouts.1)
+        .image(image)
+        .subresource_range(vk::ImageSubresourceRange { base_mip_level: base_level, level_count: levels, ..COLOR_RANGE })];
+    unsafe { device.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().image_memory_barriers(&barriers)) };
 }

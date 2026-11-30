@@ -196,11 +196,11 @@ impl TexCube {
         self.mip_levels
     }
 
-    pub(crate) fn view(&self) -> vk::ImageView {
+    pub fn view(&self) -> vk::ImageView {
         self.view
     }
 
-    pub(crate) fn sampler(&self) -> vk::Sampler {
+    pub fn sampler(&self) -> vk::Sampler {
         self.sampler
     }
 }

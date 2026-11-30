@@ -38,6 +38,8 @@ struct SkinVertex {
 struct InstanceGpu {
     _skinned: Rc<SkinnedMesh>,
     outputs: Vec<GpuBuffer>,
+    /// Each output's device address (for the ray tracer's bottom level structures).
+    addresses: Vec<u64>,
     palettes: Vec<GpuBuffer>,
     sets: Vec<vk::DescriptorSet>,
     vertex_count: u32,
@@ -150,6 +152,7 @@ impl Skinner {
         let palette_size = (bone_count * std::mem::size_of::<Mat4>()) as u64;
         let device = self.gfx.device();
         let mut outputs = Vec::new();
+        let mut addresses = Vec::new();
         let mut palettes = Vec::new();
         let mut sets = Vec::new();
         for _ in 0..FRAMES_IN_FLIGHT {
@@ -157,9 +160,13 @@ impl Skinner {
                 &self.gfx,
                 "skinned vertices",
                 output_size,
-                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::VERTEX_BUFFER,
+                vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::VERTEX_BUFFER
+                    | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS
+                    | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
                 MemoryLocation::GpuOnly,
             )?;
+            addresses.push(unsafe { device.get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(output.buffer)) });
             let palette = create_buffer(&self.gfx, "skin palette", palette_size, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryLocation::CpuToGpu)?;
             let layouts = [self.set_layout];
             let set = unsafe { device.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool).set_layouts(&layouts))? }[0];
@@ -186,7 +193,7 @@ impl Skinner {
         }
         self.instances.insert(
             instance.id,
-            InstanceGpu { _skinned: instance.skinned.clone(), outputs, palettes, sets, vertex_count, bone_count },
+            InstanceGpu { _skinned: instance.skinned.clone(), outputs, addresses, palettes, sets, vertex_count, bone_count },
         );
         Ok(())
     }
@@ -230,6 +237,11 @@ impl Skinner {
     /// The posed vertices of `instance` for frame `frame`, if it has been skinned.
     pub(crate) fn vertices(&self, instance: &SkinInstance, frame: usize) -> Option<vk::Buffer> {
         self.instances.get(&instance.id).map(|gpu| gpu.outputs[frame].buffer)
+    }
+
+    /// The device address of the posed vertices of `instance` for frame `frame`, if it has been skinned.
+    pub(crate) fn posed_address(&self, instance: &SkinInstance, frame: usize) -> Option<u64> {
+        self.instances.get(&instance.id).map(|gpu| gpu.addresses[frame])
     }
 }
 

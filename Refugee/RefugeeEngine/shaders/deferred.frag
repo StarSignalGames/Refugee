@@ -1,4 +1,5 @@
 #version 450
+#include "probes_common.glsl"
 // The deferred renderer's lighting: one full-screen pass for the ambient term, and one per light.
 // It reads the G-buffer (see gbuffer.frag) and rebuilds each pixel's world position from the depth
 // buffer, so no per-mesh work is repeated per light. The maths is the same as mesh_pbr.frag's
@@ -13,8 +14,11 @@ layout(set = 0, binding = 0) uniform sampler2D g_albedo;
 layout(set = 0, binding = 1) uniform sampler2D g_normal;
 layout(set = 0, binding = 2) uniform sampler2D g_material;
 layout(set = 0, binding = 3) uniform sampler2D g_depth;
+layout(set = 0, binding = 4) uniform sampler2D g_emissive; // emitted light (the emission map times its factor)
 
 layout(set = 1, binding = 0) uniform samplerCube env_map;
+// The world probes (see probes_common.glsl): the light bounced between surfaces.
+layout(set = 1, binding = 1) uniform sampler2D world_probes;
 
 layout(set = 2, binding = 0) uniform samplerCube shadow_map;
 // The static cube: the distances of the static nodes, drawn once and kept (see the renderer). A point
@@ -71,10 +75,54 @@ vec2 env_brdf_approx(float roughness, float ndotv) {
 // every sample against the centre pixel's distance instead would make a surface seen at a grazing
 // angle shadow itself (its neighbours are nearer the light or further from it).
 //
-// `radius`: filter radius as an angle seen from the light, turned into a disk radius at this
-// distance. `texel`: one shadow texel's size at distance 1 (2 / face resolution); the receiver is
-// pushed off its surface by about one texel footprint (more at grazing angles) so it does not
-// compare against its own, rasterised, depth.
+// `radius`: the softness of the shadow's edge, as an angle seen from the light, turned into a disk
+// radius at this distance. The disk is never narrower than FILTER_TEXELS shadow texels, so a coarse
+// map is filtered across its own texels (no steps) but no wider than that: quality changes how
+// smooth the edge is, not how much detail it loses. `texel`: one shadow texel's size at distance 1
+// (2 / face resolution); the receiver is pushed off its surface by about one texel footprint (more
+// at grazing angles) so it does not compare against its own, rasterised, depth.
+//
+// The sample pattern is turned by a different angle at each pixel (interleaved gradient noise), so
+// with few samples the leftover error is fine grain rather than bands.
+// How many shadow texels wide (in radius) the soft shadow filter is at least.
+const float FILTER_TEXELS = 1.5;
+
+// One tap of the point light's filter: the fraction of the four texels around the tap that are lit.
+float point_tap(int i, float n, float disk, float turn, vec3 receiver, vec3 t, vec3 b, vec3 light_pos, float range, float bias) {
+    float r = sqrt((float(i) + 0.5) / n) * disk;
+    float a = float(i) * 2.39996323 + turn;
+    vec3 p = receiver + (t * cos(a) + b * sin(a)) * r;
+    vec3 d = p - light_pos;
+    float depth = length(d) / max(range, 1e-4);
+    vec4 stored = textureGather(shadow_map, d, 0);
+    if (pc.cascade_mid.x > 0.5) {
+        stored = min(stored, textureGather(static_shadow_map, d, 0));
+    }
+    return dot(step(vec4(depth - bias), stored), vec4(0.25));
+}
+
+// Blocker search (percentage-closer soft shadows): the mean distance of the occluders that the
+// light's area reaches from the point, or -1 when none does. Sphere lights (cascade_mid.y: radius)
+// widen their penumbra by the gap between the surface and the occluder.
+float point_blocker(vec3 receiver, vec3 t, vec3 b, vec3 light_pos, float range, float depth, float bias, float search, float turn) {
+    float sum = 0.0;
+    float hits = 0.0;
+    for (int i = 0; i < 16; i++) {
+        float r = sqrt((float(i) + 0.5) / 16.0) * search;
+        float a = float(i) * 2.39996323 + turn;
+        vec3 d = (receiver + (t * cos(a) + b * sin(a)) * r) - light_pos;
+        float stored = texture(shadow_map, d).r;
+        if (pc.cascade_mid.x > 0.5) {
+            stored = min(stored, texture(static_shadow_map, d).r);
+        }
+        if (stored < depth - bias) {
+            sum += stored;
+            hits += 1.0;
+        }
+    }
+    return hits > 0.0 ? (sum / hits) * range : -1.0;
+}
+
 float shadow_visibility(vec3 frag, vec3 normal, vec3 light_pos, float range, float samples, float radius, float texel) {
     vec3 to_frag = frag - light_pos;
     float dist = length(to_frag);
@@ -89,88 +137,104 @@ float shadow_visibility(vec3 frag, vec3 normal, vec3 light_pos, float range, flo
 
     vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
     vec3 b = cross(n, t);
-    float disk = radius * dist;
-    float visible = 0.0;
+    float disk = max(radius * dist, FILTER_TEXELS * footprint);
+    // A sphere light: the penumbra is the light's size seen through the gap to the occluder.
+    float light_radius = pc.cascade_mid.y;
+    if (light_radius > 0.0) {
+        float blocker = point_blocker(receiver, t, b, light_pos, range, dist / max(range, 1e-4), bias, light_radius, 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
+        if (blocker < 0.0) {
+            return 1.0;
+        }
+        disk = max(disk, (dist - blocker) * light_radius / max(blocker, 1e-3));
+    }
+    float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     int count = int(samples);
+    // Early out: four taps spread over the disk first. When they all agree (every texel lit, or every
+    // texel shadowed) the point lies well inside a region, and the full filter would agree too. Only a
+    // penumbra, where they disagree, runs the rest.
+    if (count >= 8) {
+        float lowest = 1.0;
+        float highest = 0.0;
+        for (int k = 0; k < 4; k++) {
+            float v = point_tap((k * count) / 4, samples, disk, turn, receiver, t, b, light_pos, range, bias);
+            lowest = min(lowest, v);
+            highest = max(highest, v);
+        }
+        if (lowest >= 0.999) return 1.0;
+        if (highest <= 0.001) return 0.0;
+    }
+    float visible = 0.0;
     for (int i = 0; i < 64; i++) {
         if (i >= count) break;
-        float r = sqrt((float(i) + 0.5) / samples) * disk;
-        float a = float(i) * 2.39996323;
-        vec3 p = receiver + (t * cos(a) + b * sin(a)) * r;
-        vec3 d = p - light_pos;
-        float depth = length(d) / max(range, 1e-4);
-        // The static map is read only when this light's static nodes are in it (cascade_mid.x).
-        float stored = texture(shadow_map, d).r;
-        if (pc.cascade_mid.x > 0.5) {
-            stored = min(stored, texture(static_shadow_map, d).r);
-        }
-        visible += (depth - bias <= stored) ? 1.0 : 0.0;
+        visible += point_tap(i, samples, disk, turn, receiver, t, b, light_pos, range, bias);
     }
     return visible / max(samples, 1.0);
 }
 
-// Directional-light shadows: three cascades of scrolling EVSM maps, near to far. The nearer, the
-// smaller the window and the sharper the texels; the far one reaches the whole shadow distance.
+// Directional-light shadows: three cascades of raw light-space depth, near to far (see dirshadow.rs).
+// A cascade is a window of the light's absolute texel grid: the texel at absolute (x, y) lives at
+// storage texel (x, y) wrapped to the map's size. A point's texel is floor(light_xy / texel). The
+// nearest cascade that holds the point decides, blending into the next out across a band at its edge.
 // Push constants (light pass, directional):
 //   near cascade:   camera.w, params.y: window origin (light-space x, y); params.w: window size;
-//                   shadow.w: blur sigma (world units)
-//   middle cascade: cascade_mid.xy: window origin; .z: window size; .w: blur sigma
+//                   shadow.w: texel size (world units)
+//   middle cascade: cascade_mid.xy: window origin; .z: window size; .w: texel size
 //   far cascade:    cascade_far, likewise
-//   shared:         shadow.y: depth at 0; shadow.z: 1 / depth range
-const float EVSM_EXPONENT = 40.0;           // must match the renderer (32-bit moments)
-const float EVSM_DEPTH_TOLERANCE = 0.00015; // minimum variance, as a light-space depth spread
-// How Chebyshev's bound becomes visibility: points at least half covered by the occluder (bound
-// 0.5 or less) are fully dark, and the soft edge lies entirely outside them. So the dark core is
-// the occluder's exact shadow at every quality, and a wider blur (lower quality) only widens the
-// soft fringe outward: the shadow never shrinks. It also cuts light bleeding where shadows overlap.
-const float EVSM_DARK_BOUND = 0.5;
+//   shared:         shadow.x: PCF taps; shadow.y: depth at 0; shadow.z: 1 / depth range
+// The lookup filters at read time (percentage-closer): taps in a disk around the point, each compared
+// with the depth stored at its own texel. The disk stays inside the window, because the window's edge
+// is taken `DIR_MARGIN` texels in (dirshadow.rs MARGIN_TEXELS), so a tap never reads another window
+// position's texel.
+const float DIR_MARGIN = 4.0;  // texels kept clear of each window's edge
+const float DIR_RADIUS = 2.0;  // PCF disk radius, in texels
 // The band at a cascade's edge where it blends into the next one out, and the band at the far
 // cascade's edge where shadows fade out, as fractions of their windows.
 const float CASCADE_BLEND = 0.08;
 const float WINDOW_FADE = 0.04;
 
-// Visibility from one cascade. `edge` is set to how far inside the window the point is (0 at its
-// border, 0.5 at its centre; negative outside, where the result is 1).
-// `widen`: how much wider than the map's blur to filter, in blurs: more for surfaces seen edge-on
-// by the light, where each texel step of an occluder's edge is stretched into a long streak.
-float cascade_visibility(sampler2D map, vec2 light_xy, float depth, float slope, float widen, vec2 origin, float size, float sigma, out float edge) {
-    vec2 local = (light_xy - origin) / size;
-    edge = min(min(local.x, 1.0 - local.x), min(local.y, 1.0 - local.y));
+// Visibility from one cascade. `edge` is how far inside the usable window the point is, as a fraction
+// of the window (0 at the margin, negative outside it, where the result is 1).
+// One tap of the directional filter: the fraction of the four texels around the tap that are lit.
+float dir_tap(sampler2D map, vec2 cell, float res, int i, float count, float turn, float depth, float bias) {
+    float r = sqrt((float(i) + 0.5) / count) * DIR_RADIUS;
+    float a = float(i) * 2.39996323 + turn;
+    vec2 uv = (cell + vec2(cos(a), sin(a)) * r) / res;
+    vec4 stored = textureGather(map, uv, 0);
+    return dot(step(vec4(depth - bias), stored), vec4(0.25));
+}
+
+float cascade_visibility(sampler2D map, vec2 light_xy, float depth, float slope, vec2 origin, float size, float texel, out float edge) {
+    edge = min(min((light_xy.x - origin.x) / size, (origin.x + size - light_xy.x) / size),
+               min((light_xy.y - origin.y) / size, (origin.y + size - light_xy.y) / size)) - DIR_MARGIN * texel / size;
     if (edge < 0.0) {
         return 1.0;
     }
-    // Receiver-plane correction: the map is blurred, so for a surface sloping away from the light
-    // it holds the average of exp(c d) over the blur, larger than this point's own value. A
-    // Gaussian blur of exp(a x) along a ramp of slope g raises its mean by exp(0.5 (a g sigma)^2),
-    // with a = 2c; raising this point's value by the same factor makes a sloped surface compare
-    // like a flat one, so shadow edges stay put whatever the blur width. Capped, for surfaces seen
-    // almost edge-on (which the light barely reaches anyway).
-    // Slope-scaled filtering: average the moments over four taps around the point (averaging
-    // moments is exact for variance maps), reaching `widen` blurs. It adds to the blur the
-    // receiver correction allows for: a Gaussian of sigma, then +/- reach/2 on each axis.
-    float reach = widen * sigma;
-    float spread = 2.0 * EVSM_EXPONENT * slope * sqrt(sigma * sigma + 0.25 * reach * reach);
-    float lift = min(0.5 * spread * spread, 2.0);
-    float warped = exp(EVSM_EXPONENT * (2.0 * depth - 1.0) + lift);
-    vec2 uv = light_xy / size;
-    vec2 moments;
-    if (reach > 0.0) {
-        vec2 o = vec2(0.5 * reach / size);
-        moments = 0.25 * (texture(map, uv + o).rg + texture(map, uv - o).rg
-                        + texture(map, uv + vec2(o.x, -o.y)).rg + texture(map, uv + vec2(-o.x, o.y)).rg);
-    } else {
-        moments = texture(map, uv).rg;
+    int res = int(size / texel + 0.5);
+    vec2 cell = light_xy / texel;
+    // A texel's depth step, plus the surface's slope over the filter's footprint.
+    float bias = texel * (pc.shadow.z + 2.0 * slope);
+    // The disk is turned by a different angle at each pixel (interleaved gradient noise), so the
+    // leftover error with few taps is fine grain rather than bands.
+    float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    int count = max(int(pc.shadow.x + 0.5), 1);
+    // Early out, as for the point lights: four spread taps first; a unanimous result is the answer.
+    if (count >= 8) {
+        float lowest = 1.0;
+        float highest = 0.0;
+        for (int k = 0; k < 4; k++) {
+            float v = dir_tap(map, cell, float(res), (k * count) / 4, float(count), turn, depth, bias);
+            lowest = min(lowest, v);
+            highest = max(highest, v);
+        }
+        if (lowest >= 0.999) return 1.0;
+        if (highest <= 0.001) return 0.0;
     }
-    if (warped <= moments.x) {
-        return 1.0;
+    float visible = 0.0;
+    for (int i = 0; i < 64; i++) {
+        if (i >= count) break;
+        visible += dir_tap(map, cell, float(res), i, float(count), turn, depth, bias);
     }
-    // Chebyshev's upper bound on the lit fraction.
-    float rate = 2.0 * EVSM_EXPONENT * warped; // d(warped) / d(depth)
-    float min_variance = rate * EVSM_DEPTH_TOLERANCE;
-    float variance = max(moments.y - moments.x * moments.x, min_variance * min_variance);
-    float diff = warped - moments.x;
-    float p_max = variance / (variance + diff * diff);
-    return clamp((p_max - EVSM_DARK_BOUND) / (1.0 - EVSM_DARK_BOUND), 0.0, 1.0);
+    return visible / float(count);
 }
 
 float dir_shadow_visibility(vec3 frag, vec3 normal, vec3 to_light) {
@@ -180,34 +244,26 @@ float dir_shadow_visibility(vec3 frag, vec3 normal, vec3 to_light) {
     vec3 right = normalize(cross(forward, hint));
     vec3 up = cross(right, forward);
 
-    // No normal offset: it would move the lookup by a texel-sized amount, and so move the shadow
-    // differently at each quality. The blurred moments keep flat receivers lit, and the minimum
-    // variance absorbs what is left.
     vec2 light_xy = vec2(dot(frag, right), dot(frag, up));
     float depth = clamp((dot(frag, forward) - pc.shadow.y) * pc.shadow.z, 0.0, 1.0);
     // The surface's depth slope across the light, from its normal: a plane with normal n changes
-    // depth by -(n . right) / (n . forward) per unit along right (likewise up). Exact per pixel,
-    // unlike screen-space derivatives, which go wrong in 2x2 blocks at a mesh's edges.
+    // depth by -(n . right) / (n . forward) per unit along right (likewise up). Exact per pixel.
     float n_forward = max(abs(dot(normal, forward)), 0.1);
     float tangent = length(vec2(dot(normal, right), dot(normal, up))) / n_forward; // tan of the light's angle
     float slope = tangent * pc.shadow.z;
-    // Filter wider on surfaces the light grazes (past 45 degrees off their normal), a little: enough
-    // to smooth the stair-steps of a shadow edge stretched across them, not so much that thin
-    // occluders' shadows fade away.
-    float widen = clamp(tangent - 1.0, 0.0, 1.5);
 
     // The nearest cascade that holds this point decides, blending into the next one out across a
     // band at its edge (so no cascade's edge shows).
     float near_edge;
-    float near = cascade_visibility(dir_shadow_near, light_xy, depth, slope, widen, vec2(pc.camera.w, pc.params.y), pc.params.w, pc.shadow.w, near_edge);
+    float near = cascade_visibility(dir_shadow_near, light_xy, depth, slope, vec2(pc.camera.w, pc.params.y), pc.params.w, pc.shadow.w, near_edge);
     if (near_edge >= CASCADE_BLEND) {
         return near;
     }
     float mid_edge;
-    float mid = cascade_visibility(dir_shadow_mid, light_xy, depth, slope, widen, pc.cascade_mid.xy, pc.cascade_mid.z, pc.cascade_mid.w, mid_edge);
+    float mid = cascade_visibility(dir_shadow_mid, light_xy, depth, slope, pc.cascade_mid.xy, pc.cascade_mid.z, pc.cascade_mid.w, mid_edge);
     if (mid_edge < CASCADE_BLEND) {
         float far_edge;
-        float far = cascade_visibility(dir_shadow_far, light_xy, depth, slope, widen, pc.cascade_far.xy, pc.cascade_far.z, pc.cascade_far.w, far_edge);
+        float far = cascade_visibility(dir_shadow_far, light_xy, depth, slope, pc.cascade_far.xy, pc.cascade_far.z, pc.cascade_far.w, far_edge);
         // Fade out at the far cascade's edge, so the end of the shadow distance does not show.
         far = mix(1.0, far, smoothstep(0.0, WINDOW_FADE, far_edge));
         mid = mid_edge <= 0.0 ? far : mix(far, mid, smoothstep(0.0, CASCADE_BLEND, mid_edge));
@@ -255,6 +311,7 @@ void main() {
         vec3 f = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - ndotv, 5.0);
         vec3 kd = (vec3(1.0) - f) * (1.0 - metallic);
         vec3 irradiance = textureLod(env_map, n, max_lod).rgb;
+        irradiance += probe_irradiance(world_probes, world, n);
         vec3 diffuse_ibl = kd * albedo * irradiance;
 
         vec3 r = reflect(-v, n);
@@ -262,7 +319,9 @@ void main() {
         vec2 ab = env_brdf_approx(roughness, ndotv);
         vec3 specular_ibl = prefiltered * (f0 * ab.x + ab.y);
 
-        out_color = vec4(tonemap((diffuse_ibl + specular_ibl) * occlusion * pc.params.w), 1.0);
+        // Emitted light is not lit by the scene: it adds as it is.
+        vec3 emitted = texture(g_emissive, uv).rgb;
+        out_color = vec4(tonemap((diffuse_ibl + specular_ibl) * occlusion * pc.params.w + emitted), 1.0);
         gl_FragDepth = depth;
         return;
     }

@@ -9,6 +9,7 @@ mod console;
 mod font;
 mod input;
 mod renderer;
+pub mod debug;
 pub mod post;
 pub mod render3d;
 pub mod scene;
@@ -32,19 +33,20 @@ use winit::window::{Fullscreen, Window, WindowId};
 
 pub use app::{App, AppConfig, WindowMode};
 pub use renderer::PreFrame;
-pub use post::{Bloom, MotionBlur, PostBase, PostContext, PostImage, PostPush, PostProcess, PostStack, PostSetup, SceneInputs};
+pub use post::{Bloom, DepthOfField, GlobalIllumination, MotionBlur, PostBase, PostContext, PostImage, PostPush, PostProcess, PostStack, PostSetup, RayTracing, RayTracingQuality, RtCamera, SceneInputs};
 pub use audio::{GameAudio, Music, PlaybackState, Sound, Voice};
 pub use font::Font;
 pub use screenshot::Screenshot;
 pub use scripting::{HostFunction, RubyBridge, register_host_function, take_log as take_script_log};
 pub use video::GameVideo;
 pub use input::{Input, KeyCode, MouseButton};
+pub use debug::{DebugTools, RendererChoice};
 pub use state::{AppState, StateContext, StateStack};
 pub use transform::Camera;
 pub use ui::{
-    AppTheme, DefaultTheme, FontRole, IButton, IHBox, IVBox, IWindow, ThemeColor, ThemeMetrics, WidgetState,
+    AppTheme, DefaultTheme, FontRole, IButton, IHBox, ISlider, IVBox, IWindow, ThemeColor, ThemeMetrics, WidgetState,
     draw_outline,
-    ControlBase, ControlId, GameUI, IControl, IImage, IPanel, ImageFit, MouseEvent, TDRotation,
+    ControlBase, ControlId, GameUI, IControl, IImage, IPanel, IMenuBar, IVerticalMenu, ImageFit, MENU_BAR_HEIGHT, MENU_CATEGORY_WIDTH, MenuBarState, MouseEvent, TDRotation,
 };
 
 /// Math types used by the transform API (`SmartDraw::set_transform`, ...).

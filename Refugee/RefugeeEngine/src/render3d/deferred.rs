@@ -9,6 +9,7 @@
 //! 2. The draw pass: the scene's own passes (ambient, then one per light) become full-screen
 //!    passes ([`Frame3d`] does this when the renderer is deferred), then the sky.
 
+use super::alpha_mask_push;
 use super::*;
 use crate::scene::CameraComponent;
 
@@ -22,13 +23,14 @@ pub(super) struct Target {
     allocation: Option<Allocation>,
 }
 
-/// One frame's G-buffer: the three material targets and the depth they were drawn with, and the
-/// descriptor set that reads them.
+/// One frame's G-buffer: the four material targets (albedo, normal, material, emission) and the
+/// depth they were drawn with, and the descriptor set that reads them.
 pub(super) struct GBuffer {
     extent: vk::Extent2D,
     albedo: Target,
     normal: Target,
     material: Target,
+    emissive: Target,
     depth: Target,
     pub(super) set: vk::DescriptorSet,
 }
@@ -152,8 +154,8 @@ impl Renderer3d {
             self.gbuffers[index] = Some(gbuffer);
         }
         let gbuffer = self.gbuffers[index].as_ref().expect("created above");
-        let colors = [gbuffer.albedo.image, gbuffer.normal.image, gbuffer.material.image];
-        let (albedo_view, normal_view, material_view) = (gbuffer.albedo.view, gbuffer.normal.view, gbuffer.material.view);
+        let colors = [gbuffer.albedo.image, gbuffer.normal.image, gbuffer.material.image, gbuffer.emissive.image];
+        let (albedo_view, normal_view, material_view, emissive_view) = (gbuffer.albedo.view, gbuffer.normal.view, gbuffer.material.view, gbuffer.emissive.view);
         let (depth_image, depth_view) = (gbuffer.depth.image, gbuffer.depth.view);
         let cmd = frame.cmd;
 
@@ -198,7 +200,7 @@ impl Renderer3d {
             );
 
             let clear_black = vk::ClearValue { color: vk::ClearColorValue { float32: [0.0; 4] } };
-            let color_attachments = [albedo_view, normal_view, material_view].map(|view| {
+            let color_attachments = [albedo_view, normal_view, material_view, emissive_view].map(|view| {
                 vk::RenderingAttachmentInfo::default()
                     .image_view(view)
                     .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
@@ -276,6 +278,7 @@ impl Renderer3d {
             shadow: [0.0; 4],
             cascade_mid: [0.0; 4],
             cascade_far: [0.0; 4],
+            material: [0.0; 4],
         };
         unsafe {
             device.cmd_bind_vertex_buffers(cmd, 0, &[vertices], &[0]);
@@ -284,6 +287,8 @@ impl Renderer3d {
         for (first, count, material) in submeshes {
             let set = self.material_set(&material)?;
             let sets = [set, self.default_env_set, self.default_shadow_set];
+            let mut push = push;
+            push.material = alpha_mask_push(material.alpha_mask);
             unsafe {
                 device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.gbuffer_pipeline);
                 device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.pipeline_layout, 0, &sets, &[]);
@@ -299,12 +304,13 @@ impl Renderer3d {
         let albedo = create_target(gfx, extent, GBUFFER_FORMAT, false)?;
         let normal = create_target(gfx, extent, GBUFFER_FORMAT, false)?;
         let material = create_target(gfx, extent, GBUFFER_FORMAT, false)?;
+        let emissive = create_target(gfx, extent, GBUFFER_FORMAT, false)?;
         let depth = create_target(gfx, extent, DEPTH_FORMAT, true)?;
         let layouts = [self.gbuffer_layout];
         let set = unsafe {
             self.gfx.device().allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool).set_layouts(&layouts))?[0]
         };
-        let views = [albedo.view, normal.view, material.view, depth.view];
+        let views = [albedo.view, normal.view, material.view, depth.view, emissive.view];
         let infos: Vec<[vk::DescriptorImageInfo; 1]> = views
             .iter()
             .map(|&view| {
@@ -326,7 +332,7 @@ impl Renderer3d {
             })
             .collect();
         unsafe { self.gfx.device().update_descriptor_sets(&writes, &[]) };
-        Ok(GBuffer { extent, albedo, normal, material, depth, set })
+        Ok(GBuffer { extent, albedo, normal, material, emissive, depth, set })
     }
 
     /// Frees a frame's G-buffer, if it has one.
@@ -335,7 +341,7 @@ impl Renderer3d {
         if let Some(mut gbuffer) = slot.take() {
             let gfx = self.gfx.clone();
             unsafe { gfx.device().free_descriptor_sets(self.pool, &[gbuffer.set]).ok() };
-            for target in [&mut gbuffer.albedo, &mut gbuffer.normal, &mut gbuffer.material, &mut gbuffer.depth] {
+            for target in [&mut gbuffer.albedo, &mut gbuffer.normal, &mut gbuffer.material, &mut gbuffer.emissive, &mut gbuffer.depth] {
                 destroy_target(&gfx, target);
             }
         }
@@ -351,7 +357,7 @@ impl Renderer3d {
 
 /// The G-buffer pass: the surfaces' materials into the three targets, depth tested and written.
 pub(super) fn make_gbuffer_pipeline(device: &Device, layout: vk::PipelineLayout, vert: vk::ShaderModule, frag: vk::ShaderModule) -> Result<vk::Pipeline> {
-    let colors = [GBUFFER_FORMAT; 3];
+    let colors = [GBUFFER_FORMAT; 4];
     build_pipeline_targets(device, layout, vert, Some(frag), true, &colors, Some((vk::CompareOp::LESS, true)), false, vk::SampleCountFlags::TYPE_1)
 }
 

@@ -1,0 +1,71 @@
+#version 460
+// One pass of an edge-aware à-trous (wavelet) filter over the accumulated picture (the spatial stage of the
+// denoiser, see raytrace.rs; after Schied et al., SVGF, 2017). A 5x5 B3-spline kernel spaced by `step`
+// (1, then 2) averages the neighbours. Each neighbour's weight stops at surfaces of another depth (their
+// world positions must lie near this pixel's surface) and at a luminance change scaled by the local noise
+// (the temporal variance): noisy pixels are smoothed more than clean ones, and edges stay sharp.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D src;        // the accumulated colour
+layout(set = 0, binding = 1, rgba16f) uniform readonly image2D moments;    // z: the temporal variance
+layout(set = 0, binding = 2, rgba32f) uniform readonly image2D aux;        // the world positions (w: 1 hit)
+layout(set = 0, binding = 3, rgba16f) uniform readonly image2D depth_src;  // the traced picture (a: view depth)
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D dst;
+
+layout(push_constant) uniform Push {
+    uvec4 dims;  // x, y: the size
+    vec4 params; // x: the step (1, 2); y: the colour edge scale; z: the position edge scale; w: unused
+} pc;
+
+// The 1-D B3-spline weights for offsets 0, 1, 2 (1, 4, 6, 4, 1 over 16).
+const float KERNEL[3] = float[3](3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
+
+float luminance(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = ivec2(pc.dims.xy);
+    if (p.x >= size.x || p.y >= size.y) {
+        return;
+    }
+    vec4 c0 = imageLoad(src, p);
+    vec4 a0 = imageLoad(aux, p);
+    float depth = imageLoad(depth_src, p).a;
+    if (a0.w < 0.5) {
+        imageStore(dst, p, vec4(c0.rgb, depth));
+        return;
+    }
+
+    float step = pc.params.x;
+    float L0 = luminance(c0.rgb);
+    float variance = imageLoad(moments, p).z;
+    // The edge stops: colour scaled by the noise, positions scaled by the depth of the pixel.
+    float colour_sigma = pc.params.y * sqrt(variance) + 1e-3;
+    float position_sigma = pc.params.z * max(depth, 1.0) * step + 1e-4;
+
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int j = -2; j <= 2; j++) {
+        for (int i = -2; i <= 2; i++) {
+            ivec2 q = p + ivec2(i, j) * ivec2(step);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) {
+                continue;
+            }
+            vec4 aq = imageLoad(aux, q);
+            if (aq.w < 0.5) {
+                continue;
+            }
+            vec3 cq = imageLoad(src, q).rgb;
+            float kernel = KERNEL[abs(i)] * KERNEL[abs(j)];
+            float w_position = exp(-distance(aq.xyz, a0.xyz) / position_sigma);
+            float w_colour = exp(-abs(luminance(cq) - L0) / colour_sigma);
+            float w = kernel * w_position * w_colour;
+            sum += w * cq;
+            total += w;
+        }
+    }
+    vec3 result = total > 1e-8 ? sum / total : c0.rgb;
+    imageStore(dst, p, vec4(result, depth));
+}

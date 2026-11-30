@@ -17,6 +17,7 @@
 mod dirshadow;
 mod deferred;
 mod environment;
+pub mod probes;
 mod gpu_cull;
 mod shadow;
 mod skin;
@@ -42,8 +43,9 @@ use skin::Skinner;
 use crate::{Graphics, SmartDraw, Tex2D, TexCube};
 
 pub use dirshadow::{DirShadowStatus, DirShadowUpdate, ShadowView, shadow_window_for_view};
-use dirshadow::{CASCADES, DEPTH_SAMPLES, DirLight, DirShadowMap, EVSM_EXPONENT, MOMENTS_FORMAT, TexelRect, UpdateScratch};
+use dirshadow::{CASCADES, DirLight, DirShadowMap, TexelRect};
 pub use shadow::{RenderQuality, ShadowQuality};
+pub(crate) mod clusters;
 mod motion;
 use shadow::{SHADOW_FORMAT, ShadowCube, ShadowDepth, ShadowKey};
 
@@ -51,38 +53,101 @@ const VERT_SPV: &[u8] = include_bytes!("../../shaders/mesh.vert.spv");
 const UNLIT_FRAG_SPV: &[u8] = include_bytes!("../../shaders/mesh_unlit.frag.spv");
 const PBR_FRAG_SPV: &[u8] = include_bytes!("../../shaders/mesh_pbr.frag.spv");
 const SHADOW_FRAG_SPV: &[u8] = include_bytes!("../../shaders/shadow.frag.spv");
-const FULLSCREEN_VERT_SPV: &[u8] = include_bytes!("../../shaders/fullscreen.vert.spv");
-const VSM_BLUR_FRAG_SPV: &[u8] = include_bytes!("../../shaders/vsm_blur.frag.spv");
-const VSM_RESOLVE_FRAG_SPV: &[u8] = include_bytes!("../../shaders/vsm_resolve.frag.spv");
+const DEPTH_MASK_FRAG_SPV: &[u8] = include_bytes!("../../shaders/depth_mask.frag.spv");
+const GLASS_FRAG_SPV: &[u8] = include_bytes!("../../shaders/glass.frag.spv");
 const SKY_VERT_SPV: &[u8] = include_bytes!("../../shaders/sky.vert.spv");
 const SKY_FRAG_SPV: &[u8] = include_bytes!("../../shaders/sky.frag.spv");
 const GBUFFER_FRAG_SPV: &[u8] = include_bytes!("../../shaders/gbuffer.frag.spv");
 const DEFERRED_FRAG_SPV: &[u8] = include_bytes!("../../shaders/deferred.frag.spv");
 
-/// Push constants of the variance-map blur (see `vsm_blur.frag`).
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct BlurPush {
-    direction: [f32; 2],
-    radius: f32,
-    mode: f32,
-    exponent: f32,
-    resolution: f32,
+/// One mesh draw for a directional shadow pass: its buffers, transform, and a world-space bounding
+/// sphere that decides which strips it can reach (see `sphere_reaches_piece`).
+struct ShadowDraw {
+    vertices: vk::Buffer,
+    indices: vk::Buffer,
+    ranges: Vec<ShadowRange>,
+    world: Mat4,
+    sphere: [f32; 4],
 }
 
-/// Blur radius (texels) of the nearest directional shadow cascade, whatever the quality.
-const NEAR_BLUR_RADIUS: u32 = 1;
+/// One glass submesh recorded for the glass pass: its vertices and indices, its range, its
+/// material's descriptor set and its world transform.
+struct GlassDraw {
+    vertices: vk::Buffer,
+    indices: vk::Buffer,
+    first: u32,
+    count: u32,
+    set: vk::DescriptorSet,
+    world: Mat4,
+}
+
+/// One submesh of a directional shadow draw: its indices, and its material's descriptor set (the
+/// colour texture is read for an alpha mask) with the mask's push constant.
+#[derive(Clone, Copy)]
+struct ShadowRange {
+    first: u32,
+    count: u32,
+    set: vk::DescriptorSet,
+    mask: [f32; 4],
+}
 
 /// Largest number of distinct materials the renderer keeps descriptor sets for.
 const MAX_MATERIALS: u32 = 256;
 /// Largest number of distinct environment cube maps kept in use at once.
 const MAX_ENVIRONMENTS: u32 = 16;
 /// Largest number of shadow-casting lights in one scene.
-const MAX_SHADOW_MAPS: u32 = 8;
+/// The most lights that can cast shadows, counting every light in the scene (a light past this has no map).
+const MAX_SHADOW_MAPS: u32 = 32;
+/// Cube maps kept spare for reuse (see `Renderer3d::cube_pool`).
+const CUBE_POOL_LIMIT: usize = 2;
+
+/// A pooled cube of `resolution`, reset and ready to draw into, if the pool has one.
+fn spare_cube(pool: &mut Vec<ShadowCube>, resolution: u32) -> Option<ShadowCube> {
+    let index = pool.iter().position(|cube| cube.resolution == resolution)?;
+    let mut cube = pool.swap_remove(index);
+    cube.reset();
+    Some(cube)
+}
 /// Textures per material: base colour, normal, roughness, metallic, occlusion.
-const MATERIAL_INPUTS: u32 = 5;
+/// Textures in a material's descriptor set: base colour, normal, roughness, metallic, occlusion
+/// and emission (bindings 0 to 5). Binding 6 holds the material's factors (see `MaterialUniform`).
+const MATERIAL_INPUTS: u32 = 6;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// Whether the shadow debug view is on (SHADOW_VIS=1): the lit passes then show each point light's
+/// visibility, so a lamp that is shadowed shows black.
+pub(super) fn shadow_vis_debug() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("SHADOW_VIS").is_ok_and(|v| v != "0"))
+}
+
+/// A material's factors, as the shaders read them (binding MATERIAL_INPUTS of its set).
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct MaterialUniform {
+    /// rgb: base colour; a: opacity. Multiplies the colour map.
+    base_color: [f32; 4],
+    /// rgb: emitted light, already multiplied by the emissive strength. Multiplies the emission map.
+    emissive: [f32; 4],
+    /// x: metallic factor; y: roughness factor; z: 1 when the metallic map is used, 2 when the
+    /// roughness map is (a map scales its factor; with no map the factor is the value); w:
+    /// transmission (glass).
+    surface: [f32; 4],
+}
+
+impl MaterialUniform {
+    fn of(material: &PbrMaterial) -> Self {
+        let f = &material.factors;
+        let strength = f.emissive_strength;
+        let maps = (!material.metallic.is_default()) as u32 as f32 + 2.0 * (!material.roughness.is_default()) as u32 as f32;
+        Self {
+            base_color: f.base_color,
+            emissive: [f.emissive[0] * strength, f.emissive[1] * strength, f.emissive[2] * strength, 0.0],
+            surface: [f.metallic, f.roughness, maps, f.transmission],
+        }
+    }
+}
 
 /// Push constants shared by every draw. The vertex stage reads the first 128 bytes; the fragment
 /// stage reads the rest. The layout matches the shaders.
@@ -108,6 +173,16 @@ struct PushData {
     /// Directional lights: the middle and far cascades' window origin x, y, size and blur sigma.
     cascade_mid: [f32; 4],
     cascade_far: [f32; 4],
+    /// x: the alpha mask's cutoff; y: 1 when the surface is an alpha mask (see [`alpha_mask_push`]).
+    material: [f32; 4],
+}
+
+/// The push constant's `material` for a material's alpha mask.
+fn alpha_mask_push(alpha: Option<u16>) -> [f32; 4] {
+    match alpha {
+        Some(cutoff) => [cutoff as f32 / 1000.0, 1.0, 0.0, 0.0],
+        None => [0.0; 4],
+    }
 }
 
 const PUSH_BYTES: usize = std::mem::size_of::<PushData>();
@@ -190,6 +265,8 @@ pub struct Renderer3d {
     shadow_pipeline: vk::Pipeline,
     /// The sky: the environment cube map, drawn over the background (see `sky.frag`).
     sky_pipeline: vk::Pipeline,
+    /// The glass pass (see `Frame3d::draw_glass`).
+    glass_pipeline: vk::Pipeline,
     sky_layout: vk::PipelineLayout,
     /// The deferred renderer is in use (see `deferred.rs`); off, the forward path draws.
     deferred: bool,
@@ -208,6 +285,8 @@ pub struct Renderer3d {
     forward_plan: Option<gpu_cull::ForwardPlan>,
     textures: HashMap<(PathBuf, bool), Tex2D>,
     materials: HashMap<PbrMaterial, vk::DescriptorSet>,
+    /// The factors buffer of each material set (kept alive with the set).
+    material_buffers: Vec<GpuBuffer>,
     meshes: HashMap<usize, GpuMesh>,
     /// The environment used when a frame does not choose one: a flat grey.
     default_env: Rc<TexCube>,
@@ -215,6 +294,8 @@ pub struct Renderer3d {
     /// Descriptor sets for environments in use, keyed by the cube's address (the entry keeps the
     /// cube alive, so the address stays unique).
     env_sets: HashMap<usize, (Rc<TexCube>, vk::DescriptorSet)>,
+    /// The baked world probes the ambient light reads (a zero-spacing texture when there are none).
+    world_probes: probes::ProbeTexture,
     /// The shadow used by lights that have none: fully lit. Kept alive for its descriptor set.
     #[allow(dead_code)]
     default_shadow: Rc<TexCube>,
@@ -223,13 +304,7 @@ pub struct Renderer3d {
     default_flat: Tex2D,
     quality: RenderQuality,
     shadow_frames: Vec<ShadowFrame>,
-    /// Directional shadows: one blur input texture per set, a depth-only pipeline for the
-    /// light-space depth, and the blur pipeline that turns it into variance moments.
-    blur_layout: vk::DescriptorSetLayout,
-    blur_pipeline_layout: vk::PipelineLayout,
-    blur_pipeline: vk::Pipeline,
-    /// The blur's first (horizontal) pass, which also averages the depth samples.
-    resolve_pipeline: vk::Pipeline,
+    /// Directional shadows: the depth-only pipeline that draws light-space depth into the maps.
     depth_pipeline: vk::Pipeline,
     /// Each shadow-casting directional light's map, by light index. Kept between frames.
     dir_maps: HashMap<usize, DirLight>,
@@ -243,10 +318,19 @@ pub struct Renderer3d {
     /// Maps replaced or no longer needed, with the updates left before they are freed: frames
     /// still in flight may sample them.
     dir_retired: Vec<(usize, DirLight)>,
+    /// Point cube maps and depth scratch replaced by a size change: freed a few frames later, when
+    /// no frame in flight can still read them.
+    retired_cubes: Vec<(usize, ShadowCube)>,
+    /// Cube maps no longer used, kept for a light that needs the same size again (at most
+    /// `CUBE_POOL_LIMIT`: a large cube holds a lot of memory).
+    cube_pool: Vec<ShadowCube>,
+    retired_depths: Vec<(usize, ShadowDepth)>,
     /// What the last update did with the first directional light's cascades (near first).
     dir_status: Vec<DirShadowStatus>,
     /// GPU skinning of skeletal meshes.
     skinner: Skinner,
+    /// The frame the skinning pass last posed (the ray tracer reads its posed vertices for it).
+    skin_frame: usize,
 }
 
 impl Renderer3d {
@@ -257,7 +341,7 @@ impl Renderer3d {
         let defaults = DefaultTextures::new(&gfx)?;
         let device = gfx.device();
 
-        let material_bindings: Vec<_> = (0..MATERIAL_INPUTS)
+        let mut material_bindings: Vec<_> = (0..MATERIAL_INPUTS)
             .map(|binding| {
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(binding)
@@ -266,6 +350,13 @@ impl Renderer3d {
                     .stage_flags(vk::ShaderStageFlags::FRAGMENT)
             })
             .collect();
+        material_bindings.push(
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(MATERIAL_INPUTS)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+        );
         let set_layout = unsafe {
             device.create_descriptor_set_layout(
                 &vk::DescriptorSetLayoutCreateInfo::default().bindings(&material_bindings),
@@ -281,27 +372,13 @@ impl Renderer3d {
                 .descriptor_count(1)
                 .stage_flags(vk::ShaderStageFlags::FRAGMENT)
         };
-        let one_binding = [sampler_binding(0)];
+        let env_bindings = [sampler_binding(0), sampler_binding(1)];
         let env_layout = unsafe {
-            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&one_binding), None)?
+            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&env_bindings), None)?
         };
         let shadow_bindings = [sampler_binding(0), sampler_binding(1), sampler_binding(2), sampler_binding(3), sampler_binding(4)];
         let shadow_layout = unsafe {
             device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&shadow_bindings), None)?
-        };
-        let blur_layout = unsafe {
-            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&one_binding), None)?
-        };
-        let blur_push = [vk::PushConstantRange::default()
-            .stage_flags(vk::ShaderStageFlags::FRAGMENT)
-            .offset(0)
-            .size(std::mem::size_of::<BlurPush>() as u32)];
-        let blur_set_layouts = [blur_layout];
-        let blur_pipeline_layout = unsafe {
-            device.create_pipeline_layout(
-                &vk::PipelineLayoutCreateInfo::default().set_layouts(&blur_set_layouts).push_constant_ranges(&blur_push),
-                None,
-            )?
         };
 
         let set_layouts = [set_layout, env_layout, shadow_layout];
@@ -317,18 +394,18 @@ impl Renderer3d {
         };
 
         // Sets can be freed one by one (shadow maps are recreated when the quality changes).
-        // Shadow sets hold a cube and one map per cascade. Each directional light has a shadow
-        // set and two blur-input sets (its depth samples, its half-blurred moments); room for
-        // twice that, since replaced lights wait a few frames before they are freed.
+        // Shadow sets hold a cube and one map per cascade. Each directional light has one shadow
+        // set; room for twice that, since replaced lights wait a few frames before they are freed.
         let cascades = CASCADES as u32;
         let shadow_sets = MAX_SHADOW_MAPS * FRAMES_IN_FLIGHT as u32 + 3 * MAX_SHADOW_MAPS + 1;
-        let blur_sets = 2 * MAX_SHADOW_MAPS * 2;
-        let max_sets = MAX_MATERIALS + MAX_ENVIRONMENTS + 1 + shadow_sets + blur_sets + 4 * FRAMES_IN_FLIGHT as u32;
+        let max_sets = MAX_MATERIALS + MAX_ENVIRONMENTS + 1 + shadow_sets + 4 * FRAMES_IN_FLIGHT as u32;
         let sizes = [
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-                .descriptor_count(MAX_MATERIALS * MATERIAL_INPUTS + MAX_ENVIRONMENTS + 1 + shadow_sets * (2 + cascades) + blur_sets + 4 * FRAMES_IN_FLIGHT as u32),
+                // Each environment set holds two samplers: the cube and the world probes.
+                .descriptor_count(MAX_MATERIALS * MATERIAL_INPUTS + 2 * (MAX_ENVIRONMENTS + 1) + shadow_sets * (2 + cascades) + 5 * FRAMES_IN_FLIGHT as u32),
             vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(8 * FRAMES_IN_FLIGHT as u32),
+            vk::DescriptorPoolSize::default().ty(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(MAX_MATERIALS),
         ];
         let pool = unsafe {
             device.create_descriptor_pool(
@@ -344,7 +421,8 @@ impl Renderer3d {
         let grey = vec![0.25f32, 0.25, 0.25, 1.0];
         let faces = [grey.clone(), grey.clone(), grey.clone(), grey.clone(), grey.clone(), grey];
         let default_env = Rc::new(TexCube::from_faces(&gfx, 1, &faces)?);
-        let default_env_set = write_cube_set(&device, pool, env_layout, default_env.view(), default_env.sampler())?;
+        let world_probes = probes::ProbeTexture::upload(&gfx, &probes::ProbeGrid::none())?;
+        let default_env_set = write_cube_set(&device, pool, env_layout, default_env.view(), default_env.sampler(), (world_probes.view(), world_probes.sampler()))?;
 
         // A fully lit shadow: every distance reads 1, the far end of the range.
         let one = vec![1.0f32; 4];
@@ -364,17 +442,17 @@ impl Renderer3d {
         let unlit_frag = create_shader(&device, UNLIT_FRAG_SPV)?;
         let pbr_frag = create_shader(&device, PBR_FRAG_SPV)?;
         let shadow_frag = create_shader(&device, SHADOW_FRAG_SPV)?;
-        let fullscreen_vert = create_shader(&device, FULLSCREEN_VERT_SPV)?;
-        let blur_frag = create_shader(&device, VSM_BLUR_FRAG_SPV)?;
-        let resolve_frag = create_shader(&device, VSM_RESOLVE_FRAG_SPV)?;
         let format = frame.color_format;
         let unlit = make_pipeline(&device, pipeline_layout, format, vert, unlit_frag, Kind::Unlit);
         let ambient = make_pipeline(&device, pipeline_layout, format, vert, pbr_frag, Kind::Ambient);
         let light = make_pipeline(&device, pipeline_layout, format, vert, pbr_frag, Kind::Light);
         let shadow_pipeline = make_pipeline(&device, pipeline_layout, SHADOW_FORMAT, vert, shadow_frag, Kind::Shadow);
-        let depth_pipeline = make_depth_pipeline(&device, pipeline_layout, vert);
-        let blur_pipeline = make_blur_pipeline(&device, blur_pipeline_layout, fullscreen_vert, blur_frag);
-        let resolve_pipeline = make_blur_pipeline(&device, blur_pipeline_layout, fullscreen_vert, resolve_frag);
+        let glass_frag = create_shader(&device, GLASS_FRAG_SPV)?;
+        let glass_pipeline = make_glass_pipeline(&device, pipeline_layout, frame.color_format, vert, glass_frag);
+        unsafe { device.destroy_shader_module(glass_frag, None) };
+        let glass_pipeline = glass_pipeline?;
+        let depth_mask_frag = create_shader(&device, DEPTH_MASK_FRAG_SPV)?;
+        let depth_pipeline = make_depth_pipeline(&device, pipeline_layout, vert, depth_mask_frag);
         // The sky reads the environment set only (set 0 of its own layout), and gets its inverse
         // view-projection in a 4x4 push constant.
         let sky_vert = create_shader(&device, SKY_VERT_SPV)?;
@@ -390,7 +468,7 @@ impl Renderer3d {
         let sky_pipeline = make_sky_pipeline(&device, sky_layout, format, sky_vert, sky_frag);
         // The deferred renderer: the G-buffer's layout (four targets), the lighting passes' layout,
         // and the three pipelines (the G-buffer pass, and the lighting's ambient and per-light passes).
-        let gbuffer_bindings: Vec<_> = (0..4).map(|binding| sampler_binding(binding)).collect();
+        let gbuffer_bindings: Vec<_> = (0..5).map(|binding| sampler_binding(binding)).collect();
         let gbuffer_layout = unsafe {
             device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&gbuffer_bindings), None)?
         };
@@ -428,12 +506,10 @@ impl Renderer3d {
             device.destroy_shader_module(unlit_frag, None);
             device.destroy_shader_module(pbr_frag, None);
             device.destroy_shader_module(shadow_frag, None);
-            device.destroy_shader_module(fullscreen_vert, None);
-            device.destroy_shader_module(blur_frag, None);
-            device.destroy_shader_module(resolve_frag, None);
+            device.destroy_shader_module(depth_mask_frag, None);
         }
         let (unlit, ambient, light, shadow_pipeline) = (unlit?, ambient?, light?, shadow_pipeline?);
-        let (depth_pipeline, blur_pipeline, resolve_pipeline) = (depth_pipeline?, blur_pipeline?, resolve_pipeline?);
+        let depth_pipeline = depth_pipeline?;
         let sky_pipeline = sky_pipeline?;
         let (gbuffer_pipeline, deferred_ambient, deferred_light) = (gbuffer_pipeline?, deferred_ambient?, deferred_light?);
         let skinner = Skinner::new(&gfx)?;
@@ -454,6 +530,7 @@ impl Renderer3d {
             light,
             shadow_pipeline,
             sky_pipeline,
+            glass_pipeline,
             sky_layout,
             deferred: false,
             deferred_layout,
@@ -467,19 +544,17 @@ impl Renderer3d {
             forward_plan: None,
             textures: HashMap::new(),
             materials: HashMap::new(),
+            material_buffers: Vec::new(),
             meshes: HashMap::new(),
             default_env,
             default_env_set,
             env_sets: HashMap::new(),
+            world_probes,
             default_shadow,
             default_shadow_set,
             default_flat,
             quality: RenderQuality::default(),
             shadow_frames: (0..FRAMES_IN_FLIGHT).map(|_| ShadowFrame::default()).collect(),
-            blur_layout,
-            blur_pipeline_layout,
-            blur_pipeline,
-            resolve_pipeline,
             depth_pipeline,
             dir_maps: HashMap::new(),
             static_maps: Vec::new(),
@@ -487,8 +562,12 @@ impl Renderer3d {
             light_positions: Vec::new(),
             light_moved: Vec::new(),
             dir_retired: Vec::new(),
+            retired_cubes: Vec::new(),
+            cube_pool: Vec::new(),
+            retired_depths: Vec::new(),
             dir_status: Vec::new(),
             skinner,
+            skin_frame: 0,
         })
     }
 
@@ -536,26 +615,16 @@ impl Renderer3d {
         }
         let quality = self.quality.shadows;
         let resolution = quality.resolution();
-        let res = resolution as i64;
-        let radius = quality.vsm_blur_radius();
         let windows = view.cascade_windows();
-
-        // Everything the scene draws, uploaded once for all the maps.
-        let mut list = DrawList::default();
-        scene.draw_meshes(&mut list);
-        let mut draws = Vec::with_capacity(list.items.len() + list.skinned.len());
-        let meshes = list.items.iter().map(|item| (&item.mesh, None, item.world));
-        let skinned = list.skinned.iter().map(|item| (&item.instance.skinned.mesh, Some(item.instance.as_ref()), item.world));
-        for (mesh, skin, world) in meshes.chain(skinned) {
-            let (vertices, indices, submeshes) = self.buffers(mesh, skin, frame.frame_index)?;
-            let ranges: Vec<(u32, u32)> = submeshes.into_iter().map(|(first, count, _)| (first, count)).collect();
-            draws.push((vertices, indices, ranges, world));
-        }
+        // Everything the scene draws, uploaded when a map first needs it (not on frames where no map
+        // changes).
+        let mut draws: Option<Vec<ShadowDraw>> = None;
 
         for (light_number, (index, to_light)) in casters.into_iter().enumerate() {
             if index >= MAX_SHADOW_MAPS as usize {
                 continue;
             }
+            let to_light = dirshadow::quantize_direction(to_light);
             let basis = dirshadow::light_basis(to_light);
             let (right, up, forward) = basis;
             // Depth covers the whole scene along the light (casters outside the window still
@@ -585,19 +654,15 @@ impl Renderer3d {
                         &self.gfx,
                         resolution,
                         self.pool,
-                        self.blur_layout,
                         self.shadow_layout,
                         (self.default_shadow.view(), self.default_shadow.sampler()),
                     )?
                 }
             };
-            let scratch = light.scratch();
-            for (cascade, (map, &(focus, extent))) in light.cascades.iter_mut().zip(windows.iter()).enumerate() {
-                // The near cascade blurs least: its texels are small and its edges multisampled, so
-                // a wide blur is not needed to hide the texel grid, and a narrow one keeps the
-                // floor far behind a body from leaking light onto it near the body's outline.
-                let radius = if cascade == 0 { NEAR_BLUR_RADIUS.min(radius) } else { radius };
+            for (map, &(focus, extent)) in light.cascades.iter_mut().zip(windows.iter()) {
                 let extent = extent.max(1e-3);
+                let resolution = map.resolution;
+                let res = resolution as i64;
                 let texel = extent / resolution as f32;
                 // The window's origin, snapped to whole texels (so shadows do not shimmer).
                 let center = (focus.dot(right), focus.dot(up));
@@ -611,7 +676,6 @@ impl Renderer3d {
                     || scene_changed
                     || (map.to_light - to_light).length() > 1e-6
                     || (map.extent - extent).abs() > extent * 1e-5
-                    || map.blur_radius != radius
                     || (map.z0 - z0).abs() > depth_tolerance
                     || (map.z1 - z1).abs() > depth_tolerance;
                 let dirty = if full { vec![TexelRect::window(origin, res)] } else { dirshadow::dirty_rects(map.origin, origin, res) };
@@ -622,10 +686,13 @@ impl Renderer3d {
                     map.extent = extent;
                     map.z0 = z0;
                     map.z1 = z1;
-                    map.blur_radius = radius;
                 }
+                let mut issued = 0;
                 if !dirty.is_empty() {
-                    self.record_directional_update(frame.cmd, map, &scratch, &dirty, full, basis, &draws);
+                    if draws.is_none() {
+                        draws = Some(self.shadow_draws(scene, frame.frame_index)?);
+                    }
+                    issued = self.record_directional_update(frame.cmd, map, &dirty, full, basis, draws.as_deref().unwrap_or(&[]));
                 }
                 if light_number == 0 {
                     self.dir_status.push(DirShadowStatus {
@@ -637,8 +704,9 @@ impl Renderer3d {
                             DirShadowUpdate::Cached
                         },
                         texels_rendered: rendered,
+                        draws: issued,
                         resolution,
-                        blur_taps: 2 * radius + 1,
+                        filter_taps: quality.pcf_samples(),
                         extent: map.extent,
                     });
                 }
@@ -655,64 +723,52 @@ impl Renderer3d {
         &self.dir_status
     }
 
-    /// Records one directional map's update: light-space depth (multisampled) over the `dirty`
-    /// texels and the margin the blur reads around them, then the two blur passes over the
-    /// texels that change reaches. The depth only lives for the update.
+    /// Records one directional map's update: light-space depth drawn over the `dirty` texels of the
+    /// persistent map. Only those texels change. The map holds plain depth, so nothing else depends
+    /// on them and nothing else is redrawn.
     #[allow(clippy::type_complexity)]
     fn record_directional_update(
         &self,
         cmd: vk::CommandBuffer,
         map: &DirShadowMap,
-        scratch: &UpdateScratch,
         dirty: &[TexelRect],
         full: bool,
         basis: (Vec3, Vec3, Vec3),
-        draws: &[(vk::Buffer, vk::Buffer, Vec<(u32, u32)>, Mat4)],
-    ) {
+        draws: &[ShadowDraw],
+    ) -> u32 {
         let gfx = self.gfx.clone();
         let device = gfx.device();
         let res = map.resolution as i64;
         let texel = map.texel();
         let inv_range = 1.0 / (map.z1 - map.z0).max(1e-6);
-        let radius = map.blur_radius as i64;
+        let mut issued = 0u32;
         let whole = vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: map.resolution, height: map.resolution } };
-        let full_viewport = vk::Viewport { x: 0.0, y: 0.0, width: map.resolution as f32, height: map.resolution as f32, min_depth: 0.0, max_depth: 1.0 };
         let fragment_tests = vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS;
         let sampled = (vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ);
-        let color_write = (vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT, vk::AccessFlags2::COLOR_ATTACHMENT_WRITE);
         // A full redraw replaces every texel, so earlier contents can be discarded.
-        let kept = |layout: vk::ImageLayout| if full { vk::ImageLayout::UNDEFINED } else { layout };
-        let (depth_image, depth_view) = (scratch.depth_image, scratch.depth_view);
-        let (moments_image, moments_view) = map.moments_image();
-        // The horizontal pass reads `radius` texels either side of the rows it writes, which reach
-        // `2 * radius` beyond the dirty texels: depth is drawn over all of that.
-        let drawn: Vec<TexelRect> = dirty.iter().map(|r| r.expand(2 * radius, 2 * radius, res)).collect();
+        let before = if full { vk::ImageLayout::UNDEFINED } else { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL };
+        let (depth_image, depth_view) = map.depth_image();
 
         unsafe {
-            // 1. Light-space depth, four samples per texel (depth only: no colour output). It is
-            // drawn fresh each update, so nothing earlier is kept.
             shadow_barrier(
                 device,
                 cmd,
                 depth_image,
                 vk::ImageAspectFlags::DEPTH,
                 1,
-                (vk::ImageLayout::UNDEFINED, vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL),
+                (before, vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL),
                 sampled,
                 (fragment_tests, vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE),
             );
             let depth_attachment = vk::RenderingAttachmentInfo::default()
                 .image_view(depth_view)
                 .image_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
-                .load_op(if full { vk::AttachmentLoadOp::CLEAR } else { vk::AttachmentLoadOp::DONT_CARE })
+                .load_op(if full { vk::AttachmentLoadOp::CLEAR } else { vk::AttachmentLoadOp::LOAD })
                 .store_op(vk::AttachmentStoreOp::STORE)
                 .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } });
-            device.cmd_begin_rendering(
-                cmd,
-                &vk::RenderingInfo::default().render_area(whole).layer_count(1).depth_attachment(&depth_attachment),
-            );
+            device.cmd_begin_rendering(cmd, &vk::RenderingInfo::default().render_area(whole).layer_count(1).depth_attachment(&depth_attachment));
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.depth_pipeline);
-            for piece in drawn.iter().flat_map(|r| dirshadow::split_wrapped(*r, res)) {
+            for piece in dirty.iter().flat_map(|r| dirshadow::split_wrapped(*r, res)) {
                 let rect = dirshadow::piece_rect(piece, res);
                 let viewport = vk::Viewport {
                     x: rect.offset.x as f32,
@@ -737,7 +793,11 @@ impl Renderer3d {
                     );
                 }
                 let view_proj = dirshadow::piece_view_proj(piece, texel, basis, map.z0, inv_range);
-                for (vertices, indices, ranges, world) in draws {
+                for draw in draws {
+                    if !dirshadow::sphere_reaches_piece(draw.sphere, piece, texel, basis) {
+                        continue;
+                    }
+                    let (vertices, indices, ranges, world) = (&draw.vertices, &draw.indices, &draw.ranges, &draw.world);
                     let push = PushData {
                         model: world.to_cols_array(),
                         view_proj: view_proj.to_cols_array(),
@@ -748,18 +808,23 @@ impl Renderer3d {
                         shadow: [0.0; 4],
                         cascade_mid: [0.0; 4],
                         cascade_far: [0.0; 4],
+                        material: [0.0; 4],
                     };
                     device.cmd_bind_vertex_buffers(cmd, 0, &[*vertices], &[0]);
                     device.cmd_bind_index_buffer(cmd, *indices, 0, vk::IndexType::UINT32);
-                    device.cmd_push_constants(
-                        cmd,
-                        self.pipeline_layout,
-                        vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
-                        0,
-                        push_bytes(&push),
-                    );
-                    for &(first, count) in ranges {
-                        device.cmd_draw_indexed(cmd, count, 1, first, 0, 0);
+                    for range in ranges {
+                        let mut push = push;
+                        push.material = range.mask;
+                        device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.pipeline_layout, 0, &[range.set], &[]);
+                        device.cmd_push_constants(
+                            cmd,
+                            self.pipeline_layout,
+                            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                            0,
+                            push_bytes(&push),
+                        );
+                        device.cmd_draw_indexed(cmd, range.count, 1, range.first, 0, 0);
+                        issued += 1;
                     }
                 }
             }
@@ -774,65 +839,8 @@ impl Renderer3d {
                 (vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS, vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE),
                 sampled,
             );
-
-            // 2. and 3. The blur: horizontal (depth to moments) into the temporary map, then
-            // vertical into the moments the lit pass reads. A changed depth texel reaches `radius`
-            // texels each way, and the vertical pass reads `radius` rows of the horizontal one.
-            let passes = [
-                (self.resolve_pipeline, scratch.blur_image, scratch.blur_view, scratch.depth_set, [1.0f32, 0.0], 0.0f32, (radius, 2 * radius), false),
-                (self.blur_pipeline, moments_image, moments_view, scratch.blur_set, [0.0, 1.0], 1.0, (radius, radius), true),
-            ];
-            for (pipeline, image, view, input, direction, mode, (grow_x, grow_y), keep) in passes {
-                // Only the final moments must keep the texels this update does not touch.
-                let old = if keep { kept(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL) } else { vk::ImageLayout::UNDEFINED };
-                shadow_barrier(
-                    device,
-                    cmd,
-                    image,
-                    vk::ImageAspectFlags::COLOR,
-                    1,
-                    (old, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
-                    sampled,
-                    color_write,
-                );
-                let color = [vk::RenderingAttachmentInfo::default()
-                    .image_view(view)
-                    .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                    .load_op(if old == vk::ImageLayout::UNDEFINED { vk::AttachmentLoadOp::DONT_CARE } else { vk::AttachmentLoadOp::LOAD })
-                    .store_op(vk::AttachmentStoreOp::STORE)];
-                device.cmd_begin_rendering(cmd, &vk::RenderingInfo::default().render_area(whole).layer_count(1).color_attachments(&color));
-                device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
-                device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.blur_pipeline_layout, 0, &[input], &[]);
-                let push = BlurPush {
-                    direction,
-                    radius: radius as f32,
-                    mode,
-                    exponent: EVSM_EXPONENT,
-                    resolution: map.resolution as f32,
-                };
-                // SAFETY: BlurPush is repr(C) and holds only f32s, so every byte is initialised.
-                let bytes = std::slice::from_raw_parts(&push as *const BlurPush as *const u8, std::mem::size_of::<BlurPush>());
-                device.cmd_push_constants(cmd, self.blur_pipeline_layout, vk::ShaderStageFlags::FRAGMENT, 0, bytes);
-                // The whole map as the viewport, so each fragment's position is its texel.
-                device.cmd_set_viewport(cmd, 0, &[full_viewport]);
-                let grown = dirty.iter().map(|r| r.expand(grow_x, grow_y, res));
-                for piece in grown.flat_map(|r| dirshadow::split_wrapped(r, res)) {
-                    device.cmd_set_scissor(cmd, 0, &[dirshadow::piece_rect(piece, res)]);
-                    device.cmd_draw(cmd, 3, 1, 0, 0);
-                }
-                device.cmd_end_rendering(cmd);
-                shadow_barrier(
-                    device,
-                    cmd,
-                    image,
-                    vk::ImageAspectFlags::COLOR,
-                    1,
-                    (vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
-                    color_write,
-                    sampled,
-                );
-            }
         }
+        issued
     }
 
     /// Starts the shadow passes of this frame. Call from `on_pre_render`, then pass the result to
@@ -841,8 +849,24 @@ impl Renderer3d {
         let index = frame.frame_index;
         let resolution = self.quality.shadows.resolution();
         let gfx = self.gfx.clone();
+        // Resources replaced by a size change may still be read by frames in flight: they wait a few
+        // frames before they are freed.
+        for (frames_left, cube) in std::mem::take(&mut self.retired_cubes) {
+            if frames_left > 1 {
+                self.retired_cubes.push((frames_left - 1, cube));
+            } else if self.cube_pool.len() < CUBE_POOL_LIMIT {
+                self.cube_pool.push(cube);
+            }
+        }
+        for (frames_left, _) in &mut self.retired_depths {
+            *frames_left = frames_left.saturating_sub(1);
+        }
+        self.retired_depths.retain(|(frames_left, _)| *frames_left > 0);
         let state = &mut self.shadow_frames[index];
         if state.depth.as_ref().is_none_or(|d| d.resolution != resolution) {
+            if let Some(old) = state.depth.take() {
+                self.retired_depths.push((FRAMES_IN_FLIGHT + 1, old));
+            }
             state.depth = Some(ShadowDepth::new(&gfx, resolution)?);
         }
         state.written.clear();
@@ -852,6 +876,8 @@ impl Renderer3d {
             cmd: frame.cmd,
             frame: index,
             resolution,
+            cap: resolution,
+            screen: (frame.extent.width as f32, frame.extent.height as f32),
             open: false,
             touched: Vec::new(),
             face_dirty: false,
@@ -909,6 +935,8 @@ impl Renderer3d {
             static_shadow: false,
             ambient: 1.0,
             sky: false,
+            sky_set: env,
+            glass: Vec::new(),
         }
     }
 
@@ -925,18 +953,27 @@ impl Renderer3d {
     /// `on_pre_render`, after the scene's `update` (which advances the animations) and before the
     /// shadow maps, every frame.
     pub fn skin_meshes(&mut self, frame: &PreFrame, scene: &SceneGraph) -> Result<()> {
+        self.skin_frame = frame.frame_index;
         let mut list = DrawList::default();
         scene.draw_meshes(&mut list);
+        // The ray traced skinned meshes are posed too: the ray tracer builds from their posed vertices.
+        let raytraced = scene.raytraced_skinned();
         let mut seen = std::collections::HashSet::new();
         let mut instances = Vec::new();
-        for item in &list.skinned {
-            if seen.insert(item.instance.id) {
+        for instance in list.skinned.iter().map(|item| &item.instance).chain(raytraced.iter().map(|(instance, _, _)| instance)) {
+            if seen.insert(instance.id) {
                 // Uploads the mesh's indices and materials, which the skinned draw uses.
-                self.mesh(&item.instance.skinned.mesh)?;
-                instances.push(item.instance.clone());
+                self.mesh(&instance.skinned.mesh)?;
+                instances.push(instance.clone());
             }
         }
         self.skinner.record(frame.cmd, frame.frame_index, &instances)
+    }
+
+    /// The device address of `instance`'s posed vertices for the frame last posed by
+    /// [`skin_meshes`](Self::skin_meshes), if it has been posed.
+    pub fn posed_address(&self, instance: &SkinInstance) -> Option<u64> {
+        self.skinner.posed_address(instance, self.skin_frame)
     }
 
     /// The GPU buffers and per-submesh materials for `mesh`, uploading it on first use.
@@ -964,6 +1001,38 @@ impl Renderer3d {
     }
 
     /// The mesh's box in its own space, uploading the mesh first if needed.
+    /// Every mesh the scene draws, with its buffers and a bounding sphere for culling. Skinned
+    /// meshes animate, so they have no sphere to cull with: they are always drawn.
+    fn shadow_draws(&mut self, scene: &SceneGraph, frame_index: usize) -> Result<Vec<ShadowDraw>> {
+        let mut list = DrawList::default();
+        scene.draw_shadow_meshes(&mut list);
+        let mut draws = Vec::with_capacity(list.items.len() + list.skinned.len());
+        for item in &list.items {
+            let (vertices, indices, submeshes) = self.buffers(&item.mesh, None, frame_index)?;
+            let sphere = gpu_cull::instance_sphere(self.mesh_bounds(&item.mesh)?, item.world);
+            let ranges = self.shadow_ranges(submeshes)?;
+            draws.push(ShadowDraw { vertices, indices, ranges, world: item.world, sphere });
+        }
+        for item in &list.skinned {
+            let mesh = &item.instance.skinned.mesh;
+            let (vertices, indices, submeshes) = self.buffers(mesh, Some(item.instance.as_ref()), frame_index)?;
+            let ranges = self.shadow_ranges(submeshes)?;
+            draws.push(ShadowDraw { vertices, indices, ranges, world: item.world, sphere: [0.0, 0.0, 0.0, f32::MAX] });
+        }
+        Ok(draws)
+    }
+
+    /// The shadow ranges of a mesh's submeshes: their material sets, and their alpha masks.
+    fn shadow_ranges(&mut self, submeshes: Vec<(u32, u32, PbrMaterial)>) -> Result<Vec<ShadowRange>> {
+        submeshes
+            .into_iter()
+            .map(|(first, count, material)| {
+                let mask = alpha_mask_push(material.alpha_mask);
+                Ok(ShadowRange { first, count, set: self.material_set(&material)?, mask })
+            })
+            .collect()
+    }
+
     fn mesh_bounds(&mut self, mesh: &Rc<Mesh>) -> Result<Option<(Vec3, Vec3)>> {
         self.mesh(mesh)?;
         Ok(self.meshes[&(Rc::as_ptr(mesh) as usize)].bounds)
@@ -980,6 +1049,7 @@ impl Renderer3d {
             (&material.roughness, false, DefaultMap::Roughness),
             (&material.metallic, false, DefaultMap::Metallic),
             (&material.ambient_occlusion, false, DefaultMap::Occlusion),
+            (&material.emissive, true, DefaultMap::Emissive),
         ];
         let mut infos = Vec::with_capacity(inputs.len());
         for (source, srgb, kind) in inputs {
@@ -1001,7 +1071,13 @@ impl Renderer3d {
             )?
         };
         let set = sets[0];
-        let writes: Vec<_> = infos
+        // The factors, in their own buffer (binding MATERIAL_INPUTS).
+        let uniform = MaterialUniform::of(material);
+        // SAFETY: MaterialUniform is repr(C) and holds only f32 values.
+        let bytes = unsafe { std::slice::from_raw_parts(&uniform as *const MaterialUniform as *const u8, std::mem::size_of::<MaterialUniform>()) };
+        let buffer = upload(&gfx, "material factors", bytes, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
+        let buffer_info = [vk::DescriptorBufferInfo::default().buffer(buffer.buffer).offset(0).range(std::mem::size_of::<MaterialUniform>() as u64)];
+        let mut writes: Vec<_> = infos
             .iter()
             .enumerate()
             .map(|(binding, info)| {
@@ -1012,7 +1088,15 @@ impl Renderer3d {
                     .image_info(std::slice::from_ref(info))
             })
             .collect();
+        writes.push(
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(MATERIAL_INPUTS)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .buffer_info(&buffer_info),
+        );
         unsafe { device.update_descriptor_sets(&writes, &[]) };
+        self.material_buffers.push(buffer);
         self.materials.insert(material.clone(), set);
         Ok(set)
     }
@@ -1028,7 +1112,7 @@ impl Renderer3d {
             let key = (path.clone(), srgb);
             if !self.textures.contains_key(&key) {
                 let gfx = self.gfx.clone();
-                let loaded = if srgb { Tex2D::load(&gfx, path) } else { Tex2D::load_linear(&gfx, path) };
+                let loaded = Tex2D::load_material(&gfx, path, srgb);
                 match loaded {
                     Ok(tex) => {
                         self.textures.insert(key.clone(), tex);
@@ -1051,9 +1135,34 @@ impl Renderer3d {
             return Ok(*set);
         }
         let gfx = self.gfx.clone();
-        let set = write_cube_set(&gfx.device(), self.pool, self.env_layout, cube.view(), cube.sampler())?;
+        let probes = (self.world_probes.view(), self.world_probes.sampler());
+        let set = write_cube_set(&gfx.device(), self.pool, self.env_layout, cube.view(), cube.sampler(), probes)?;
         self.env_sets.insert(key, (cube.clone(), set));
         Ok(set)
+    }
+
+    /// Uploads the world probes the scene's ambient light reads (see [`probes::ProbeGrid`]). `None`
+    /// lights the scene without them. Every environment's descriptor set is pointed at the new ones.
+    pub fn set_world_probes(&mut self, grid: Option<&probes::ProbeGrid>) -> Result<()> {
+        let gfx = self.gfx.clone();
+        let texture = probes::ProbeTexture::upload(&gfx, grid.unwrap_or(&probes::ProbeGrid::none()))?;
+        // The GPU may still be reading the old probes in the frame in flight.
+        unsafe { gfx.device().device_wait_idle()? };
+        let mut old = std::mem::replace(&mut self.world_probes, texture);
+        old.destroy(&gfx);
+        let device = gfx.device();
+        let (view, sampler) = (self.world_probes.view(), self.world_probes.sampler());
+        let sets: Vec<vk::DescriptorSet> = std::iter::once(self.default_env_set).chain(self.env_sets.values().map(|(_, set)| *set)).collect();
+        for set in sets {
+            let info = [vk::DescriptorImageInfo::default().sampler(sampler).image_view(view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+            let write = vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+                .image_info(&info);
+            unsafe { device.update_descriptor_sets(&[write], &[]) };
+        }
+        Ok(())
     }
 }
 
@@ -1064,6 +1173,7 @@ impl Drop for Renderer3d {
         unsafe {
             let _ = device.device_wait_idle();
             device.destroy_pipeline(self.unlit, None);
+            device.destroy_pipeline(self.glass_pipeline, None);
             device.destroy_pipeline(self.ambient, None);
             device.destroy_pipeline(self.light, None);
         }
@@ -1073,6 +1183,9 @@ impl Drop for Renderer3d {
         self.static_maps.clear();
         self.dir_maps.clear();
         self.dir_retired.clear();
+        self.retired_cubes.clear();
+        self.cube_pool.clear();
+        self.retired_depths.clear();
         self.destroy_gbuffers();
         unsafe {
             device.destroy_pipeline(self.shadow_pipeline, None);
@@ -1086,15 +1199,15 @@ impl Drop for Renderer3d {
             device.destroy_descriptor_set_layout(self.gbuffer_layout, None);
             device.destroy_sampler(self.gbuffer_sampler, None);
             device.destroy_pipeline(self.depth_pipeline, None);
-            device.destroy_pipeline(self.blur_pipeline, None);
-            device.destroy_pipeline(self.resolve_pipeline, None);
             device.destroy_pipeline_layout(self.pipeline_layout, None);
-            device.destroy_pipeline_layout(self.blur_pipeline_layout, None);
             device.destroy_descriptor_pool(self.pool, None);
             device.destroy_descriptor_set_layout(self.set_layout, None);
             device.destroy_descriptor_set_layout(self.env_layout, None);
             device.destroy_descriptor_set_layout(self.shadow_layout, None);
-            device.destroy_descriptor_set_layout(self.blur_layout, None);
+        }
+        self.world_probes.destroy(&gfx);
+        for buffer in self.material_buffers.drain(..) {
+            free_buffer(&gfx, buffer);
         }
         for (_, mesh) in self.meshes.drain() {
             free_buffer(&gfx, mesh.vertices);
@@ -1108,7 +1221,11 @@ pub struct ShadowPass<'a> {
     renderer: &'a mut Renderer3d,
     cmd: vk::CommandBuffer,
     frame: usize,
+    /// The face size the current light is drawn at (see `point_resolution`).
     resolution: u32,
+    /// The largest face the quality allows, and the view's size in pixels.
+    cap: u32,
+    screen: (f32, f32),
     /// Whether a face's render pass is open.
     open: bool,
     /// The cube maps drawn this frame, by light and layer (they are made readable at the end).
@@ -1182,8 +1299,15 @@ impl ShadowPass<'_> {
             self.renderer.static_maps.resize_with(light + 1, || None);
         }
         if self.renderer.static_maps[light].as_ref().is_none_or(|m| m.resolution != resolution) {
+            if let Some(old) = self.renderer.static_maps[light].take() {
+                self.renderer.retired_cubes.push((FRAMES_IN_FLIGHT + 1, old));
+            }
             // Its own set is not sampled (the lit passes read the dynamic cube's set), so the default stands in.
-            self.renderer.static_maps[light] = Some(ShadowCube::new(&gfx, resolution, pool, layout, flat, default_static)?);
+            let spare = spare_cube(&mut self.renderer.cube_pool, resolution);
+            self.renderer.static_maps[light] = Some(match spare {
+                Some(cube) => cube,
+                None => ShadowCube::new(&gfx, resolution, pool, layout, flat, default_static)?,
+            });
         }
         let static_view = self.renderer.static_maps[light].as_ref().expect("made above").sampled();
 
@@ -1201,7 +1325,14 @@ impl ShadowPass<'_> {
             }
             state.static_used[light] = !self.fold_now;
             if state.maps[light].as_ref().is_none_or(|m| m.resolution != resolution) {
-                state.maps[light] = Some(ShadowCube::new(&gfx, resolution, pool, layout, flat, dynamic_static)?);
+                if let Some(old) = state.maps[light].take() {
+                    self.renderer.retired_cubes.push((FRAMES_IN_FLIGHT + 1, old));
+                }
+                let spare = spare_cube(&mut self.renderer.cube_pool, resolution);
+                state.maps[light] = Some(match spare {
+                    Some(cube) => cube,
+                    None => ShadowCube::new(&gfx, resolution, pool, layout, flat, dynamic_static)?,
+                });
             }
             state.maps[light].as_ref().expect("made above").set_static_view(device, dynamic_static);
             if !self.valid.contains(&light) {
@@ -1373,6 +1504,7 @@ impl ShadowPass<'_> {
             shadow: [0.0; 4],
             cascade_mid: [0.0; 4],
             cascade_far: [0.0; 4],
+            material: [0.0; 4],
         };
         unsafe {
             device.cmd_bind_vertex_buffers(cmd, 0, &[vertices], &[0]);
@@ -1385,7 +1517,22 @@ impl ShadowPass<'_> {
                 0,
                 push_bytes(&push),
             );
-            for (first, count, _) in submeshes {
+            for (first, count, material) in submeshes {
+                // A lamp's own fixture does not shadow its light (it would hide the whole room).
+                if material.emits() {
+                    continue;
+                }
+                let set = self.renderer.material_set(&material)?;
+                let mut push = push;
+                push.material = alpha_mask_push(material.alpha_mask);
+                device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.pipeline_layout, 0, &[set], &[]);
+                device.cmd_push_constants(
+                    cmd,
+                    self.renderer.pipeline_layout,
+                    vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    push_bytes(&push),
+                );
                 device.cmd_draw_indexed(cmd, count, 1, first, 0, 0);
             }
         }
@@ -1403,7 +1550,10 @@ impl RenderSink for ShadowPass<'_> {
         self.end_face();
         self.face_dirty = false;
         self.include_static = false;
-        if let Pass::Shadow { light, face, position, range, layer, version, static_version, visible } = pass {
+        if let Pass::Shadow { light, face, position, range, layer, version, static_version, visible, resolution } = pass {
+            if face == 0 && layer == Movement::Static {
+                self.resolution = self.point_resolution(light, resolution);
+            }
             match self.begin_face(light, face, position, range, layer, version, static_version, visible) {
                 Ok(dirty) => self.face_dirty = dirty,
                 Err(e) => eprintln!("[render3d] shadow face could not start: {e}"),
@@ -1424,6 +1574,10 @@ impl RenderSink for ShadowPass<'_> {
 
     fn view_aspect(&self) -> Option<f32> {
         Some(self.aspect)
+    }
+
+    fn view_size(&self) -> Option<(f32, f32)> {
+        Some(self.screen)
     }
 
     fn draw_mesh(&mut self, mesh: &Rc<Mesh>, world: Mat4) {
@@ -1473,13 +1627,17 @@ pub struct Frame3d<'a> {
     shadowed: bool,
     /// For a directional light with maps: its cascades' windows and depth range (see
     /// `DirLight::lit_params`).
-    dir_params: Option<[f32; 4 * CASCADES + 2]>,
+    dir_params: Option<[f32; 4 * CASCADES + 5]>,
     /// For a point light: whether its static cube map is read (it goes in the push constants).
     static_shadow: bool,
     /// Scale of the ambient (environment) lighting: 1 by default, 0 for direct light only.
     ambient: f32,
-    /// Whether an environment was set with `use_environment`, so the sky can be drawn.
+    /// Whether an environment was set with `use_environment` or `show_sky`, so the sky can be drawn.
     sky: bool,
+    /// The glass surfaces of this frame, recorded in the ambient pass and drawn by `draw_glass`.
+    glass: Vec<GlassDraw>,
+    /// The environment the sky is drawn from: the lighting's, or one set with `show_sky`.
+    sky_set: vk::DescriptorSet,
 }
 
 impl Frame3d<'_> {
@@ -1544,6 +1702,7 @@ impl Frame3d<'_> {
             shadow: [0.0; 4],
             cascade_mid: [0.0; 4],
             cascade_far: [0.0; 4],
+            material: [0.0; 4],
         };
         if let Some(data) = light {
             let p = data.position_or_direction;
@@ -1551,17 +1710,19 @@ impl Frame3d<'_> {
             push.light = [p.x, p.y, p.z, kind];
             push.light_color = [data.color.x, data.color.y, data.color.z, data.intensity];
             push.params = [1.0, data.range.min(1.0e6), self.env_lod, 0.0];
-            push.shadow = [if self.shadowed { 1.0 } else { 0.0 }, quality.pcf_samples() as f32, quality.pcf_radius(), 2.0 / quality.resolution() as f32];
+            push.shadow = [if self.shadowed { 1.0 } else { 0.0 }, quality.pcf_samples() as f32, quality.pcf_radius(), 2.0 / self.point_face_resolution(data.shadow_index)];
             if let Some(p) = self.dir_params {
                 push.camera[3] = p[0];
                 push.params[1] = p[1];
                 push.params[3] = p[2];
-                push.shadow = [1.0, p[12], p[13], p[3]];
+                push.shadow = [quality.pcf_samples() as f32, p[12], p[13], p[3]];
+                push.light = [p[14], p[15], p[16], 0.0];
                 push.cascade_mid = [p[4], p[5], p[6], p[7]];
                 push.cascade_far = [p[8], p[9], p[10], p[11]];
             } else if data.kind == LightKind::Point {
                 // cascade_mid.x: 1 when the static cube map is read for this point light (see the shaders).
                 push.cascade_mid[0] = if self.static_shadow { 1.0 } else { 0.0 };
+                push.cascade_mid[1] = data.radius;
             }
         }
         push
@@ -1581,6 +1742,55 @@ impl Frame3d<'_> {
         self.env = self.renderer.env_set(cube)?;
         self.env_lod = cube.mip_levels().saturating_sub(1) as f32;
         self.sky = true;
+        self.sky_set = self.env;
+        Ok(())
+    }
+
+    /// Sets the sky from `environment` without lighting the meshes with it: the lighting keeps the
+    /// environment it had (the flat grey one unless `use_environment` set another). For showing a
+    /// sky that the scene is not lit by.
+    pub fn show_sky(&mut self, environment: &Environment) -> Result<()> {
+        self.sky_set = self.renderer.env_set(environment.cube())?;
+        self.sky = true;
+        Ok(())
+    }
+
+    /// Draws the glass of this frame: the surfaces whose material has transmission, blended over the
+    /// opaque surfaces and tested against their depth. Call it after the scene, like
+    /// [`draw_sky`](Self::draw_sky). Glass is drawn over what is there, not refracted (no screen-space
+    /// refraction yet).
+    pub fn draw_glass(&mut self) -> Result<()> {
+        let glass = std::mem::take(&mut self.glass);
+        if glass.is_empty() {
+            return Ok(());
+        }
+        let gfx = self.renderer.gfx.clone();
+        let device = gfx.device();
+        let cmd = self.cmd;
+        unsafe { device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.glass_pipeline) };
+        for draw in &glass {
+            let push = PushData {
+                model: draw.world.to_cols_array(),
+                view_proj: self.view_proj.to_cols_array(),
+                camera: [self.camera.x, self.camera.y, self.camera.z, 0.0],
+                light: [0.0; 4],
+                light_color: [0.0; 4],
+                // The environment lights the glass's reflection: an ambient pass with full strength.
+                params: [0.0, 0.0, self.env_lod, 1.0],
+                shadow: [0.0; 4],
+                cascade_mid: [0.0; 4],
+                cascade_far: [0.0; 4],
+                material: [0.0; 4],
+            };
+            let sets = [draw.set, self.env, self.renderer.default_shadow_set];
+            unsafe {
+                device.cmd_bind_vertex_buffers(cmd, 0, &[draw.vertices], &[0]);
+                device.cmd_bind_index_buffer(cmd, draw.indices, 0, vk::IndexType::UINT32);
+                device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.pipeline_layout, 0, &sets, &[]);
+                device.cmd_push_constants(cmd, self.renderer.pipeline_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, push_bytes(&push));
+                device.cmd_draw_indexed(cmd, draw.count, 1, draw.first, 0, 0);
+            }
+        }
         Ok(())
     }
 
@@ -1600,7 +1810,7 @@ impl Frame3d<'_> {
         let bytes = unsafe { std::slice::from_raw_parts(inverse.as_ptr().cast::<u8>(), std::mem::size_of_val(&inverse)) };
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.sky_pipeline);
-            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.sky_layout, 0, &[self.env], &[]);
+            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.sky_layout, 0, &[self.sky_set], &[]);
             device.cmd_push_constants(cmd, self.renderer.sky_layout, vk::ShaderStageFlags::FRAGMENT, 0, bytes);
             // One full-viewport triangle, with no vertex buffer.
             device.cmd_draw(cmd, 3, 1, 0, 0);
@@ -1613,6 +1823,15 @@ impl Frame3d<'_> {
         let gfx = self.renderer.gfx.clone();
         let device = gfx.device();
         let cmd = self.cmd;
+        // Glass is drawn after the opaque surfaces (see draw_glass): record it once, in the ambient pass.
+        if matches!(self.pass, Pass::Ambient) && !self.renderer.deferred {
+            for (first, count, material) in &submeshes {
+                if material.factors.transmission > 0.0 {
+                    let set = self.renderer.material_set(material)?;
+                    self.glass.push(GlassDraw { vertices, indices, first: *first, count: *count, set, world });
+                }
+            }
+        }
 
         if self.renderer.deferred {
             // The meshes are in the G-buffer already (see deferred.rs): the lighting draws the rest.
@@ -1639,6 +1858,7 @@ impl Frame3d<'_> {
             shadow: [0.0; 4],
             cascade_mid: [0.0; 4],
             cascade_far: [0.0; 4],
+            material: [0.0; 4],
         };
         if let Some(data) = light {
             let p = data.position_or_direction;
@@ -1652,19 +1872,22 @@ impl Frame3d<'_> {
                 if self.shadowed { 1.0 } else { 0.0 },
                 quality.pcf_samples() as f32,
                 quality.pcf_radius(),
-                2.0 / quality.resolution() as f32,
+                2.0 / self.point_face_resolution(data.shadow_index),
             ];
             if let Some(p) = self.dir_params {
                 // Directional cascades: their windows and the shared depth range (see mesh_pbr.frag).
                 push.camera[3] = p[0];
                 push.params[1] = p[1];
                 push.params[3] = p[2];
-                push.shadow = [1.0, p[12], p[13], p[3]];
+                push.shadow = [quality.pcf_samples() as f32, p[12], p[13], p[3]];
+                push.light = [p[14], p[15], p[16], 0.0];
                 push.cascade_mid = [p[4], p[5], p[6], p[7]];
                 push.cascade_far = [p[8], p[9], p[10], p[11]];
             } else if data.kind == LightKind::Point {
-                // cascade_mid.x: 1 when the static cube map is read for this point light (see the shaders).
+                // cascade_mid.x: 1 when the static cube map is read for this point light (see the shaders);
+                // cascade_mid.y: the light's radius (0 for a point; see shadow_visibility).
                 push.cascade_mid[0] = if self.static_shadow { 1.0 } else { 0.0 };
+                push.cascade_mid[1] = data.radius;
             }
         }
 
@@ -1674,7 +1897,15 @@ impl Frame3d<'_> {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
         }
         for (first, count, material) in submeshes {
+            // Glass is drawn by draw_glass, not here.
+            if material.factors.transmission > 0.0 && !self.renderer.deferred {
+                continue;
+            }
             let set = self.renderer.material_set(&material)?;
+            let mut push = push;
+            push.material = alpha_mask_push(material.alpha_mask);
+            // SHADOW_VIS=1: the debug view of the point lights' shadows (see mesh_pbr.frag).
+            push.material[2] = if shadow_vis_debug() { 1.0 } else { 0.0 };
             let sets = [set, self.env, self.shadow];
             unsafe {
                 device.cmd_bind_descriptor_sets(
@@ -1734,6 +1965,18 @@ impl RenderSink for Frame3d<'_> {
             }
             _ => false,
         };
+        // SHADOW_DEBUG=1: once per light, what its point shadow is (for finding lamps that are occluded).
+        if let Pass::Light(data) = pass {
+            if data.kind == LightKind::Point && std::env::var("SHADOW_DEBUG").is_ok_and(|v| v != "0") {
+                let written = data.shadow_index.is_some_and(|i| state.written.contains(&i));
+                let static_used = self.static_shadow;
+                let pos = data.position_or_direction;
+                println!(
+                    "[shadow] light index {:?} at ({:.1},{:.1},{:.1}) range {:.1}: shadowed {} written {} static {}",
+                    data.shadow_index, pos.x, pos.y, pos.z, data.range, self.shadowed, written, static_used
+                );
+            }
+        }
         if self.renderer.deferred {
             if let Err(e) = self.draw_deferred(pass) {
                 eprintln!("[render3d] could not light the frame (deferred): {e}");
@@ -1778,35 +2021,27 @@ pub(super) fn write_cube_set(
     layout: vk::DescriptorSetLayout,
     view: vk::ImageView,
     sampler: vk::Sampler,
+    probes: (vk::ImageView, vk::Sampler),
 ) -> Result<vk::DescriptorSet> {
     let layouts = [layout];
     let sets = unsafe {
         device.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts))?
     };
     let set = sets[0];
-    let info = [vk::DescriptorImageInfo::default()
+    let cube = [vk::DescriptorImageInfo::default()
         .sampler(sampler)
         .image_view(view)
         .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-    let write = vk::WriteDescriptorSet::default()
-        .dst_set(set)
-        .dst_binding(0)
-        .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-        .image_info(&info);
-    unsafe { device.update_descriptor_sets(&[write], &[]) };
+    let world = [vk::DescriptorImageInfo::default()
+        .sampler(probes.1)
+        .image_view(probes.0)
+        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+    let writes = [
+        vk::WriteDescriptorSet::default().dst_set(set).dst_binding(0).descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER).image_info(&cube),
+        vk::WriteDescriptorSet::default().dst_set(set).dst_binding(1).descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER).image_info(&world),
+    ];
+    unsafe { device.update_descriptor_sets(&writes, &[]) };
     Ok(set)
-}
-
-/// A descriptor set holding one 2D texture in binding 0 (the variance-map blur's input).
-pub(super) fn write_flat_set(
-    device: &Device,
-    pool: vk::DescriptorPool,
-    layout: vk::DescriptorSetLayout,
-    view: vk::ImageView,
-    sampler: vk::Sampler,
-) -> Result<vk::DescriptorSet> {
-    // Same shape as a cube set: one combined image sampler.
-    write_cube_set(device, pool, layout, view, sampler)
 }
 
 /// A light's shadow set: a cube map in binding 0 (point lights) and the cascades' variance maps,
@@ -1930,20 +2165,21 @@ fn make_pipeline(
 
 /// The directional shadow map's depth pass: meshes, depth only (no fragment shader, no colour),
 /// multisampled.
-fn make_depth_pipeline(device: &Device, layout: vk::PipelineLayout, vert: vk::ShaderModule) -> Result<vk::Pipeline> {
-    build_pipeline(device, layout, vert, None, true, None, Some((vk::CompareOp::LESS, true)), false, DEPTH_SAMPLES)
+/// The glass pipeline: the scene's vertices, drawn after the opaque surfaces. It tests against their
+/// depth and writes none, so glass behind glass still blends.
+fn make_glass_pipeline(device: &Device, layout: vk::PipelineLayout, color_format: vk::Format, vert: vk::ShaderModule, frag: vk::ShaderModule) -> Result<vk::Pipeline> {
+    build_pipeline_blend(device, layout, vert, Some(frag), true, &[color_format], Some((vk::CompareOp::LESS_OR_EQUAL, false)), Blend::Glass, vk::SampleCountFlags::TYPE_1)
+}
+
+fn make_depth_pipeline(device: &Device, layout: vk::PipelineLayout, vert: vk::ShaderModule, frag: vk::ShaderModule) -> Result<vk::Pipeline> {
+    // The fragment stage only discards the cut-outs of alpha-masked surfaces (depth_mask.frag).
+    build_pipeline(device, layout, vert, Some(frag), true, None, Some((vk::CompareOp::LESS, true)), false, vk::SampleCountFlags::TYPE_1)
 }
 
 /// The sky: one full-viewport triangle at the far plane, into the frame's colour. It passes only
 /// where nothing closer was drawn (depth equal to the cleared far value), and writes no depth.
 fn make_sky_pipeline(device: &Device, layout: vk::PipelineLayout, color_format: vk::Format, vert: vk::ShaderModule, frag: vk::ShaderModule) -> Result<vk::Pipeline> {
     build_pipeline(device, layout, vert, Some(frag), false, Some(color_format), Some((vk::CompareOp::LESS_OR_EQUAL, false)), false, vk::SampleCountFlags::TYPE_1)
-}
-
-/// The variance map's blur: one full-viewport triangle (no vertex buffer) into the moments
-/// format, no depth.
-fn make_blur_pipeline(device: &Device, layout: vk::PipelineLayout, vert: vk::ShaderModule, frag: vk::ShaderModule) -> Result<vk::Pipeline> {
-    build_pipeline(device, layout, vert, Some(frag), false, Some(MOMENTS_FORMAT), None, false, vk::SampleCountFlags::TYPE_1)
 }
 
 /// A graphics pipeline for dynamic rendering with a dynamic viewport and scissor, no culling.
@@ -1966,6 +2202,18 @@ fn build_pipeline(
     build_pipeline_targets(device, layout, vert, frag, mesh_input, &colors, depth, additive, samples)
 }
 
+/// How a pipeline writes its colour.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Blend {
+    /// Replaces what is there.
+    Off,
+    /// Adds to what is there (the lights).
+    Additive,
+    /// Glass: the colour is added, and what is behind is kept in proportion to the source's alpha
+    /// (the glass's transmission times its tint).
+    Glass,
+}
+
 /// [`build_pipeline`] for any number of colour targets (the G-buffer has three).
 #[allow(clippy::too_many_arguments)]
 fn build_pipeline_targets(
@@ -1977,6 +2225,22 @@ fn build_pipeline_targets(
     colors: &[vk::Format],
     depth: Option<(vk::CompareOp, bool)>,
     additive: bool,
+    samples: vk::SampleCountFlags,
+) -> Result<vk::Pipeline> {
+    build_pipeline_blend(device, layout, vert, frag, mesh_input, colors, depth, if additive { Blend::Additive } else { Blend::Off }, samples)
+}
+
+/// [`build_pipeline_targets`] with any blend.
+#[allow(clippy::too_many_arguments)]
+fn build_pipeline_blend(
+    device: &Device,
+    layout: vk::PipelineLayout,
+    vert: vk::ShaderModule,
+    frag: Option<vk::ShaderModule>,
+    mesh_input: bool,
+    colors: &[vk::Format],
+    depth: Option<(vk::CompareOp, bool)>,
+    blend: Blend,
     samples: vk::SampleCountFlags,
 ) -> Result<vk::Pipeline> {
     let entry: &std::ffi::CStr = c"main";
@@ -2016,13 +2280,23 @@ fn build_pipeline_targets(
         .depth_write_enable(write)
         .depth_compare_op(compare);
 
-    let blend_attachment = if additive {
+    let blend_attachment = if blend == Blend::Additive {
         vk::PipelineColorBlendAttachmentState::default()
             .blend_enable(true)
             .src_color_blend_factor(vk::BlendFactor::ONE)
             .dst_color_blend_factor(vk::BlendFactor::ONE)
             .color_blend_op(vk::BlendOp::ADD)
             .src_alpha_blend_factor(vk::BlendFactor::ONE)
+            .dst_alpha_blend_factor(vk::BlendFactor::ONE)
+            .alpha_blend_op(vk::BlendOp::ADD)
+            .color_write_mask(vk::ColorComponentFlags::RGBA)
+    } else if blend == Blend::Glass {
+        vk::PipelineColorBlendAttachmentState::default()
+            .blend_enable(true)
+            .src_color_blend_factor(vk::BlendFactor::ONE)
+            .dst_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+            .color_blend_op(vk::BlendOp::ADD)
+            .src_alpha_blend_factor(vk::BlendFactor::ZERO)
             .dst_alpha_blend_factor(vk::BlendFactor::ONE)
             .alpha_blend_op(vk::BlendOp::ADD)
             .color_write_mask(vk::ColorComponentFlags::RGBA)
@@ -2058,5 +2332,30 @@ fn build_pipeline_targets(
     match unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) } {
         Ok(pipelines) => Ok(pipelines[0]),
         Err((_, e)) => Err(e.into()),
+    }
+}
+
+impl ShadowPass<'_> {
+    /// The face size of `light` this frame: the size the scene asked for (0: the largest the
+    /// quality allows). The current size is kept while it is within a factor of two of the one
+    /// asked for, so a light does not remake its maps for every small change of the view.
+    fn point_resolution(&self, light: usize, desired: u32) -> u32 {
+        let wanted = if desired == 0 { self.cap } else { clusters::face_resolution(desired as f32, self.cap) };
+        let current = self.renderer.static_maps.get(light).and_then(|m| m.as_ref()).map(|m| m.resolution);
+        match current {
+            Some(c) if c >= wanted && c < wanted * 2 => c,
+            _ => wanted,
+        }
+    }
+}
+
+impl Frame3d<'_> {
+    /// The face size of a point light's shadow map (its texel size sets the filter's footprint).
+    fn point_face_resolution(&self, shadow_index: Option<usize>) -> f32 {
+        let built = shadow_index
+            .and_then(|i| self.renderer.shadow_frames[self.frame].maps.get(i))
+            .and_then(|m| m.as_ref())
+            .map(|m| m.resolution);
+        built.unwrap_or_else(|| self.renderer.quality.shadows.resolution()) as f32
     }
 }

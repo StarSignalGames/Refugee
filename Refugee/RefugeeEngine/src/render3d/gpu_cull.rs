@@ -11,6 +11,7 @@
 //!
 //! Skinned meshes are not culled here: they are posed on the GPU already and keep the direct path.
 
+use super::alpha_mask_push;
 use super::*;
 use crate::scene::{CameraComponent, DrawItem};
 
@@ -484,6 +485,7 @@ impl Renderer3d {
             shadow: [0.0; 4],
             cascade_mid: [0.0; 4],
             cascade_far: [0.0; 4],
+            material: [0.0; 4],
         };
         let (env, shadow) = (self.default_env_set, self.default_shadow_set);
         let pipeline = self.culling.instanced_pipeline;
@@ -519,11 +521,19 @@ impl Renderer3d {
                 device.cmd_bind_index_buffer(cmd, indices, 0, vk::IndexType::UINT32);
             }
             for (k, (_, _, material)) in submeshes.iter().enumerate().take(draw.submeshes as usize) {
+                // Glass is drawn by the glass pass (see Frame3d::draw_glass).
+                if material.factors.transmission > 0.0 {
+                    continue;
+                }
                 let set = self.material_set(material)?;
                 let sets = [set, env, shadow, instance_set];
                 let command = draw.first_command as u64 + k as u64;
+                let mut masked = *push;
+                masked.material = alpha_mask_push(material.alpha_mask);
+                masked.material[2] = if super::shadow_vis_debug() { 1.0 } else { 0.0 };
                 unsafe {
                     device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.culling.instanced_layout, 0, &sets, &[]);
+                    device.cmd_push_constants(cmd, self.culling.instanced_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, push_bytes(&masked));
                     device.cmd_draw_indexed_indirect(cmd, commands, command * COMMAND_BYTES, 1, COMMAND_BYTES as u32);
                 }
             }

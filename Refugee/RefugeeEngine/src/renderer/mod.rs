@@ -15,7 +15,7 @@ use gpu_allocator::vulkan::Allocation;
 use winit::window::Window;
 
 use crate::Screenshot;
-use crate::post::{Bloom, HDR_FORMAT, MotionBlur, PostStack};
+use crate::post::{Bloom, DepthOfField, GlobalIllumination, HDR_FORMAT, MotionBlur, PostStack, RayTracing};
 use context::VulkanContext;
 use swapchain::{COLOR_RANGE, Swapchain};
 
@@ -147,6 +147,12 @@ impl Renderer {
         let gfx = (*ctx.gpu).clone();
         let mut post = PostStack::new(&gfx, swapchain_format)?;
         // Bloom is there from the start, off: the scenes look the same until an app switches it on.
+        // The indirect light runs first: the later effects work on the picture with it in.
+        post.add(&gfx, |setup| GlobalIllumination::new(setup, false))?;
+        // Ray tracing runs over the picture with the indirect light in, and is on only when the scene
+        // has ray traced nodes (and the GPU can ray trace).
+        post.add(&gfx, RayTracing::new)?;
+        post.add(&gfx, |setup| DepthOfField::new(setup, false))?;
         post.add(&gfx, |setup| MotionBlur::new(setup, false))?;
         post.add(&gfx, |setup| Bloom::new(setup, false))?;
 
@@ -404,7 +410,7 @@ impl Renderer {
                 .image_view(depth.view)
                 .image_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
                 .load_op(vk::AttachmentLoadOp::CLEAR)
-                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .store_op(vk::AttachmentStoreOp::STORE)
                 .clear_value(vk::ClearValue {
                     depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
                 });
@@ -423,10 +429,13 @@ impl Renderer {
                 frame_index: self.frame_index,
             }));
             device.cmd_end_rendering(cmd);
+            // The scene's depth, for the post processes that read it (depth of field).
+            depth_to_read(device, cmd, depth.image);
 
             // The post processes take the scene to the screen; then the overlay (the UI) is drawn on top.
             let gfx = (*self.ctx.gpu).clone();
-            self.post.run(&gfx, cmd, self.frame_index, view)?;
+            let depth_view = depth.view;
+            self.post.run(&gfx, cmd, self.frame_index, view, depth_view)?;
             image_barrier(
                 device,
                 cmd,
@@ -616,7 +625,7 @@ fn create_depth_buffer(gfx: &Graphics, extent: vk::Extent2D) -> Result<DepthBuff
                 .array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1)
                 .tiling(vk::ImageTiling::OPTIMAL)
-                .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
+                .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE)
                 .initial_layout(vk::ImageLayout::UNDEFINED),
             None,
@@ -660,6 +669,22 @@ unsafe fn depth_barrier(device: &Device, cmd: vk::CommandBuffer, image: vk::Imag
         .dst_access_mask(vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE)
         .old_layout(vk::ImageLayout::UNDEFINED)
         .new_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
+        .image(image)
+        .subresource_range(DEPTH_RANGE)];
+    let dependency = vk::DependencyInfo::default().image_memory_barriers(&barriers);
+    unsafe { device.cmd_pipeline_barrier2(cmd, &dependency) };
+}
+
+/// Takes the scene's depth from the depth attachment it was drawn to, to an image the post
+/// processes sample.
+unsafe fn depth_to_read(device: &Device, cmd: vk::CommandBuffer, image: vk::Image) {
+    let barriers = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS)
+        .src_access_mask(vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
+        .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
+        .old_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
+        .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
         .image(image)
         .subresource_range(DEPTH_RANGE)];
     let dependency = vk::DependencyInfo::default().image_memory_barriers(&barriers);

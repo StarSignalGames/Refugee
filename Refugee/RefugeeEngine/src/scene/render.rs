@@ -49,6 +49,9 @@ pub enum Pass {
         /// For the dynamic layer: the same for the static meshes (used when they are drawn into
         /// the dynamic map because the light moved).
         static_version: u64,
+        /// The face size the light asks for, from the view's clusters (0: as large as the quality
+        /// allows). The renderer may keep its current size instead (see `clusters`).
+        resolution: u32,
         /// Whether the camera can see anything this face lights: a face that cannot be seen is
         /// not redrawn (once it holds something).
         visible: bool,
@@ -86,6 +89,12 @@ pub trait RenderSink {
     /// The aspect ratio of the view the shadows are for, if the sink knows it. With it, the scene
     /// tells the shadow passes which faces the camera cannot see.
     fn view_aspect(&self) -> Option<f32> {
+        None
+    }
+
+    /// The size of the view the shadows are for, in pixels, if the sink knows it. With it, the
+    /// scene sizes each point light's shadow map to the view (see `clusters`).
+    fn view_size(&self) -> Option<(f32, f32)> {
         None
     }
 

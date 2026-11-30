@@ -311,9 +311,9 @@ impl AppState for StateMotionBlurTest {
             sd.draw_text(font, &format!("Motion blur  {text}"), PANEL_X + 20.0, PANEL_Y + 70.0, theme.color(color));
             sd.draw_text(font, &format!("Shutter {shutter:.1}: exposure 1/{:.0} s", 24.0 / shutter.max(0.01)), PANEL_X + 20.0, PANEL_Y + 110.0, theme.color(ThemeColor::Text));
             sd.draw_text(font, "The same at any frame rate.", PANEL_X + 20.0, PANEL_Y + 136.0, theme.color(ThemeColor::TextDim));
-            sd.draw_text(font, "Bloom is off in this test.", PANEL_X + 20.0, PANEL_Y + 400.0, theme.color(ThemeColor::TextDim));
+            sd.draw_text(font, "Bloom is off in this test.", PANEL_X + 20.0, PANEL_Y + 385.0, theme.color(ThemeColor::TextDim));
             let (text, color) = if self.paused { ("PAUSED", ThemeColor::Accent) } else { ("Space: pause", ThemeColor::TextDim) };
-            sd.draw_text(font, text, PANEL_X + 20.0, PANEL_Y + 410.0, theme.color(color));
+            sd.draw_text(font, text, PANEL_X + 20.0, PANEL_Y + 415.0, theme.color(color));
         }
         if let Some(ui) = &mut self.ui {
             ui.render(sd);

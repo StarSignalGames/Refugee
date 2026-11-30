@@ -156,7 +156,7 @@ fn parse_parts(bytes: &[u8]) -> Result<(Header, Mesh, Rest), RfSkelError> {
     for _ in 0..submesh_count {
         let texture = r.string()?;
         let index_count = r.u32()?;
-        submeshes.push(Submesh { texture, first_index: first, index_count, maps: None });
+        submeshes.push(Submesh { texture, first_index: first, index_count, maps: None, alpha_mask: None, factors: None });
         first = first.saturating_add(index_count);
     }
 

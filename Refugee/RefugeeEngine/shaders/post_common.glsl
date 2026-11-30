@@ -5,4 +5,6 @@ layout(push_constant) uniform PostPush {
     vec4 screen;
     vec4 params;
     vec4 tint;
+    // Three rows of a transform (the indirect light's reprojection); most passes ignore them.
+    vec4 ext[3];
 } pc;

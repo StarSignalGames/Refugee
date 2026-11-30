@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 
 use super::components::{CameraComponent, Component, LightComponent, LightData, LightKind};
+use crate::render3d::clusters;
 use std::rc::Rc;
 
 use super::mesh::Mesh;
@@ -46,6 +47,30 @@ fn shadow_face_camera(position: Vec3, range: f32, face: usize) -> (Mat4, Mat4) {
 pub struct NodeId {
     index: u32,
     generation: u32,
+}
+
+/// How a node is rendered. [`Rasterizer`](Self::Rasterizer) is drawn by the rasterizer, as usual.
+/// [`Raytraced`](Self::Raytraced) is drawn by the ray tracer only (it is not rasterized, so it casts
+/// no rasterized shadow). [`RasterizerRT`](Self::RasterizerRT) is rasterized as usual and also takes
+/// part in the ray traced scene, so it receives and casts ray traced shadows and reflections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RenderType {
+    #[default]
+    Rasterizer,
+    Raytraced,
+    RasterizerRT,
+}
+
+impl RenderType {
+    /// Whether the rasterizer draws the node.
+    pub fn rasterized(self) -> bool {
+        self != RenderType::Raytraced
+    }
+
+    /// Whether the node is part of the ray traced scene.
+    pub fn raytraced(self) -> bool {
+        self != RenderType::Rasterizer
+    }
 }
 
 /// Position, rotation and scale, relative to the parent. Applied as scale, then rotation, then
@@ -96,6 +121,13 @@ pub struct GraphNode {
     prior_world: Mat4,
     /// Whether `update` has run for this node.
     updated: bool,
+    /// Hidden nodes (and their children) are not drawn, lit or shadowed. They still update.
+    hidden: bool,
+    /// Whether the node's meshes cast shadows (a lamp's shade, for one, should not shadow its own
+    /// lamp). Set with [`SceneGraph::set_casts_shadows`].
+    casts_shadows: bool,
+    /// How the node is rendered (see [`RenderType`]).
+    render_type: RenderType,
     components: Vec<Box<dyn Component>>,
     parent: Option<NodeId>,
     children: Vec<NodeId>,
@@ -114,6 +146,9 @@ impl GraphNode {
             previous_world: Mat4::IDENTITY,
             prior_world: Mat4::IDENTITY,
             updated: false,
+            hidden: false,
+            casts_shadows: true,
+            render_type: RenderType::Rasterizer,
             components: Vec::new(),
             parent,
             children: Vec::new(),
@@ -162,6 +197,16 @@ impl GraphNode {
     /// The first camera component on this node, if any.
     pub fn camera(&self) -> Option<&CameraComponent> {
         self.components.iter().find_map(|c| c.as_camera())
+    }
+
+    /// The first light component on this node, if any, to change it (its brightness, say).
+    pub fn light_mut(&mut self) -> Option<&mut LightComponent> {
+        self.components.iter_mut().find_map(|c| c.as_light_mut())
+    }
+
+    /// The first camera component on this node, if any, to change it (its lens, say).
+    pub fn camera_mut(&mut self) -> Option<&mut CameraComponent> {
+        self.components.iter_mut().find_map(|c| c.as_camera_mut())
     }
 }
 
@@ -452,6 +497,53 @@ impl SceneGraph {
         self.nodes_in_order().into_iter().find(|&id| self.get(id).is_some_and(|n| n.camera().is_some()))
     }
 
+    /// How a node is rendered (see [`RenderType`]). Rasterizer by default.
+    pub fn set_render_type(&mut self, id: NodeId, render_type: RenderType) {
+        if let Some(node) = self.get_mut(id) {
+            node.render_type = render_type;
+        }
+    }
+
+    /// The node's render type (see [`RenderType`]).
+    pub fn render_type(&self, id: NodeId) -> Option<RenderType> {
+        self.get(id).map(|n| n.render_type)
+    }
+
+    /// Whether a node's meshes cast shadows (true by default). A node that does not cast a shadow is
+    /// still drawn and lit; the point-light shadow maps, and the probes' shadow rays, leave it out.
+    /// Applies to the node itself, not its children.
+    pub fn set_casts_shadows(&mut self, id: NodeId, casts: bool) {
+        if let Some(node) = self.get_mut(id) {
+            node.casts_shadows = casts;
+        }
+    }
+
+    /// Shows or hides a node and everything below it, in drawing, shadows and lighting. Hidden nodes
+    /// still update, so they are right when shown again.
+    pub fn set_visible(&mut self, id: NodeId, visible: bool) {
+        if let Some(node) = self.get_mut(id) {
+            node.hidden = !visible;
+        }
+    }
+
+    /// Whether the node itself is shown (not counting its parents; see [`is_drawn`](Self::is_drawn)).
+    pub fn is_visible(&self, id: NodeId) -> bool {
+        self.get(id).is_some_and(|node| !node.hidden)
+    }
+
+    /// Whether the node is drawn: it and every node above it are shown.
+    pub fn is_drawn(&self, id: NodeId) -> bool {
+        let mut current = Some(id);
+        while let Some(c) = current {
+            let Some(node) = self.get(c) else { return false };
+            if node.hidden {
+                return false;
+            }
+            current = node.parent;
+        }
+        true
+    }
+
     /// Every live node, parents before their children, in tree order.
     pub fn nodes_in_order(&self) -> Vec<NodeId> {
         let mut out = Vec::with_capacity(self.live);
@@ -511,6 +603,10 @@ impl SceneGraph {
         let mut list = DrawList::default();
         for id in self.nodes_in_order() {
             let Some(node) = self.get(id) else { continue };
+            // Ray traced nodes cast shadows too: the rasterised surfaces are shadowed by them.
+            if !self.is_drawn(id) || !node.casts_shadows {
+                continue;
+            }
             if node.layer() != layer {
                 continue;
             }
@@ -561,6 +657,9 @@ impl SceneGraph {
         let mut hashers = [std::collections::hash_map::DefaultHasher::new(), std::collections::hash_map::DefaultHasher::new()];
         for id in self.nodes_in_order() {
             let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) {
+                continue;
+            }
             // Lights and cameras draw nothing into a shadow map: moving them changes no shadow.
             if node.components.iter().any(|c| c.as_light().is_some() || c.as_camera().is_some()) {
                 continue;
@@ -632,8 +731,17 @@ impl SceneGraph {
         if lights.is_empty() {
             self.draw_pass(sink, Pass::Unlit);
         } else {
+            // A point light whose reach misses the view lights nothing on screen: its pass is skipped
+            // (a pass redraws every mesh, so this is the forward renderer's main saving with many lamps).
+            let view = self.camera_frustum(aspect);
             self.draw_pass(sink, Pass::Ambient);
             for light in lights {
+                if let (Some(view), LightKind::Point) = (&view, light.kind) {
+                    let p = light.position_or_direction;
+                    if !sphere_in_planes(&view.planes, [p.x, p.y, p.z, light.range]) {
+                        continue;
+                    }
+                }
                 self.draw_pass(sink, Pass::Light(light));
             }
         }
@@ -650,6 +758,9 @@ impl SceneGraph {
         sink.set_camera(CameraComponent::view_matrix(&camera_node.world), camera.projection_matrix(aspect));
         for id in self.nodes_in_order() {
             let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) {
+                continue;
+            }
             sink.set_prior_world(node.prior_world);
             for component in &node.components {
                 component.render(&node.world, sink);
@@ -663,9 +774,36 @@ impl SceneGraph {
     fn light_list(&self) -> Vec<(LightComponent, Mat4)> {
         self.lights
             .iter()
-            .filter_map(|&id| self.get(id))
+            .copied()
+            .filter(|&id| self.is_drawn(id))
+            .filter_map(|id| self.get(id))
             .filter_map(|node| node.components.iter().find_map(|c| c.as_light()).map(|light| (*light, node.world)))
             .collect()
+    }
+
+    /// The cluster grid of the scene's camera, in the sink's view. `None` when either is unknown.
+    fn cluster_grid(&self, sink: &dyn RenderSink) -> Option<clusters::ClusterGrid> {
+        let (width, height) = sink.view_size()?;
+        let mut casters = Vec::new();
+        let mut all_occupied = false;
+        for layer in &self.shadow_casters {
+            casters.extend_from_slice(&layer.spheres);
+            // Skinned meshes have no sphere to test: they may be anywhere, so every cluster counts.
+            all_occupied |= !layer.skinned.is_empty();
+        }
+        let camera_id = self.active_camera()?;
+        let node = self.get(camera_id)?;
+        let camera = node.camera()?;
+        let world = node.world();
+        let view = clusters::GridView {
+            position: world.w_axis.truncate(),
+            forward: world.transform_vector3(Vec3::NEG_Z),
+            fov_y: camera.fov_y,
+            aspect: width / height.max(1.0),
+            near: camera.near,
+            far: camera.far,
+        };
+        Some(clusters::ClusterGrid::new(&view, (width, height), &casters, all_occupied))
     }
 
     /// Reports the shadow passes: for each point light that casts shadows, one pass per cube face
@@ -673,12 +811,15 @@ impl SceneGraph {
     pub fn render_shadows(&self, sink: &mut dyn RenderSink) {
         // What the camera sees, to leave out the faces of lights that cannot light it.
         let view = if view_cull_enabled() { sink.view_aspect().and_then(|aspect| self.camera_frustum(aspect)) } else { None };
+        let grid = self.cluster_grid(sink);
         for (index, (light, world)) in self.light_list().iter().enumerate() {
             if !light.casts_shadows || light.kind != LightKind::Point {
                 continue;
             }
             let position = world.w_axis.truncate();
             let range = light.range;
+            // The face size the view's clusters ask for (0 when the scene cannot tell: the quality's).
+            let resolution = grid.as_ref().map_or(0, |g| clusters::face_resolution(clusters::light_resolution(g, position, range), 4096));
             // A light whose range does not reach the camera's view lights nothing on screen.
             let light_seen = view.as_ref().is_none_or(|v| sphere_in_planes(&v.planes, [position.x, position.y, position.z, range]));
             for face in 0..SHADOW_FACES.len() {
@@ -690,7 +831,7 @@ impl SceneGraph {
                 // Each layer (the static nodes, then the dynamic ones) into its own map.
                 for layer in [Movement::Static, Movement::Dynamic] {
                     let (version, static_version) = self.face_versions(layer, position, range, &planes);
-                    sink.begin_pass(Pass::Shadow { light: index, face: face as u32, position, range, layer, version, static_version, visible });
+                    sink.begin_pass(Pass::Shadow { light: index, face: face as u32, position, range, layer, version, static_version, visible, resolution });
                     if !sink.wants_meshes() {
                         continue;
                     }
@@ -761,9 +902,26 @@ impl SceneGraph {
 
     /// Lets every component draw, with no pass begun: for renderers that draw the whole scene
     /// into something of their own, such as a directional shadow map.
+    /// Every drawn mesh, rasterized or ray traced: what the shadow maps are drawn from (a ray traced
+    /// node is not rasterized, but it still shadows the rasterized surfaces).
+    pub fn draw_shadow_meshes(&self, sink: &mut dyn RenderSink) {
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) {
+                continue;
+            }
+            for component in &node.components {
+                component.render(&node.world, sink);
+            }
+        }
+    }
+
     pub fn draw_meshes(&self, sink: &mut dyn RenderSink) {
         for id in self.nodes_in_order() {
             let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) || !node.render_type.rasterized() {
+                continue;
+            }
             for component in &node.components {
                 component.render(&node.world, sink);
             }
@@ -776,6 +934,9 @@ impl SceneGraph {
         let mut bounds: Option<(Vec3, Vec3)> = None;
         for id in self.nodes_in_order() {
             let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) {
+                continue;
+            }
             for (min, max) in node.components.iter().filter_map(|c| c.bounds()) {
                 for corner in 0..8 {
                     let local = Vec3::new(
@@ -794,6 +955,114 @@ impl SceneGraph {
         bounds
     }
 
+    /// Every static mesh drawn in the scene with its world transform, in tree order. Used to bake
+    /// lighting from the geometry (see [`render3d::probes`](crate::render3d::probes)).
+    /// Every drawn mesh with its world transform, and whether its node casts shadows.
+    pub fn drawn_meshes_flagged(&self) -> Vec<(Rc<Mesh>, Mat4, bool)> {
+        struct Collect(Vec<(Rc<Mesh>, Mat4)>);
+        impl RenderSink for Collect {
+            fn set_camera(&mut self, _view: Mat4, _projection: Mat4) {}
+            fn begin_pass(&mut self, _pass: Pass) {}
+            fn draw_mesh(&mut self, mesh: &Rc<Mesh>, world: Mat4) {
+                self.0.push((mesh.clone(), world));
+            }
+        }
+        let mut out = Vec::new();
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) {
+                continue;
+            }
+            let mut collect = Collect(Vec::new());
+            for component in &node.components {
+                component.render(&node.world, &mut collect);
+            }
+            out.extend(collect.0.into_iter().map(|(mesh, world)| (mesh, world, node.casts_shadows)));
+        }
+        out
+    }
+
+    /// Every drawn mesh of the ray traced scene (the Raytraced and RasterizerRT nodes), with its
+    /// world transform and render type.
+    pub fn raytraced_meshes(&self) -> Vec<(Rc<Mesh>, Mat4, RenderType)> {
+        let mut out = Vec::new();
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) || !node.render_type.raytraced() {
+                continue;
+            }
+            for component in &node.components {
+                let mut collect = Vec::new();
+                struct Collect<'a>(&'a mut Vec<(Rc<Mesh>, Mat4)>);
+                impl RenderSink for Collect<'_> {
+                    fn set_camera(&mut self, _view: Mat4, _projection: Mat4) {}
+                    fn begin_pass(&mut self, _pass: Pass) {}
+                    fn draw_mesh(&mut self, mesh: &Rc<Mesh>, world: Mat4) {
+                        self.0.push((mesh.clone(), world));
+                    }
+                }
+                component.render(&node.world, &mut Collect(&mut collect));
+                out.extend(collect.into_iter().map(|(mesh, world)| (mesh, world, node.render_type)));
+            }
+        }
+        out
+    }
+
+    /// Every skinned mesh of the ray traced scene (the Raytraced and RasterizerRT nodes), with its
+    /// world transform and render type. The rasteriser skips these; the skinning pass still poses them.
+    pub fn raytraced_skinned(&self) -> Vec<(Rc<super::skeletal::SkinInstance>, Mat4, RenderType)> {
+        struct Collect(Vec<(Rc<super::skeletal::SkinInstance>, Mat4)>);
+        impl RenderSink for Collect {
+            fn set_camera(&mut self, _view: Mat4, _projection: Mat4) {}
+            fn begin_pass(&mut self, _pass: Pass) {}
+            fn draw_mesh(&mut self, _mesh: &Rc<Mesh>, _world: Mat4) {}
+            fn draw_skinned(&mut self, instance: &Rc<super::skeletal::SkinInstance>, world: Mat4) {
+                self.0.push((instance.clone(), world));
+            }
+        }
+        let mut out = Vec::new();
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) || !node.render_type.raytraced() {
+                continue;
+            }
+            let mut collect = Collect(Vec::new());
+            for component in &node.components {
+                component.render(&node.world, &mut collect);
+            }
+            out.extend(collect.0.into_iter().map(|(instance, world)| (instance, world, node.render_type)));
+        }
+        out
+    }
+
+    pub fn drawn_meshes(&self) -> Vec<(Rc<Mesh>, Mat4)> {
+        struct Collect(Vec<(Rc<Mesh>, Mat4)>);
+        impl RenderSink for Collect {
+            fn set_camera(&mut self, _view: Mat4, _projection: Mat4) {}
+            fn begin_pass(&mut self, _pass: Pass) {}
+            fn draw_mesh(&mut self, mesh: &Rc<Mesh>, world: Mat4) {
+                self.0.push((mesh.clone(), world));
+            }
+        }
+        let mut collect = Collect(Vec::new());
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) {
+                continue;
+            }
+            for component in &node.components {
+                component.render(&node.world, &mut collect);
+            }
+        }
+        collect.0
+    }
+
+    /// Every drawn light with its node's world transform applied, in the order the renderer
+    /// indexes them.
+    pub fn drawn_lights(&self) -> Vec<LightData> {
+        self.light_list().iter().map(|(light, world)| light.light_data(world)).collect()
+    }
+
     /// Begins `pass` and lets every component draw into it.
     fn draw_pass(&self, sink: &mut dyn RenderSink, pass: Pass) {
         sink.begin_pass(pass);
@@ -803,6 +1072,9 @@ impl SceneGraph {
         }
         for id in self.nodes_in_order() {
             let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) || !node.render_type.rasterized() {
+                continue;
+            }
             for component in &node.components {
                 component.render(&node.world, sink);
             }
@@ -833,6 +1105,19 @@ mod tests {
             (5, a.z, -d.x, -d.y)
         };
         (face, 0.5 * (sc / ma + 1.0), 0.5 * (tc / ma + 1.0))
+    }
+
+    #[test]
+    fn hiding_a_node_hides_everything_below_it_until_shown_again() {
+        let mut g = SceneGraph::new();
+        let a = g.add("a", None).unwrap();
+        let b = g.add("b", Some(a)).unwrap();
+        assert!(g.is_visible(a) && g.is_drawn(b));
+        g.set_visible(a, false);
+        assert!(!g.is_visible(a) && !g.is_drawn(a));
+        assert!(g.is_visible(b) && !g.is_drawn(b), "the child keeps its own flag, but is not drawn");
+        g.set_visible(a, true);
+        assert!(g.is_drawn(b));
     }
 
     #[test]
@@ -872,7 +1157,7 @@ mod tests {
             name: name.into(),
             vertices: vec![v(0.0, 0.0), v(1.0, 0.0), v(0.0, 1.0)],
             indices: vec![0, 1, 2],
-            submeshes: vec![Submesh { texture: String::new(), first_index: 0, index_count: 3, maps: None }],
+            submeshes: vec![Submesh { texture: String::new(), first_index: 0, index_count: 3, maps: None, alpha_mask: None, factors: None }],
         })
     }
 
@@ -1105,5 +1390,47 @@ mod light_table_tests {
         scene.get_mut(id).expect("node").add_component(LightComponent::point(Vec3::ONE, 1.0, 1.0));
         scene.update(0.0);
         assert_eq!(scene.lights, vec![id]);
+    }
+}
+
+#[cfg(test)]
+mod shadow_face_tests {
+    use super::*;
+    use glam::{Vec2, Vec4};
+
+    /// Where a direction lands in its face's texels when the face is rendered (the texel coordinates
+    /// the rasteriser writes), and where the cube lookup reads it (OpenGL/Vulkan cube convention).
+    fn check(face: usize, d: Vec3) -> (Vec2, Vec2) {
+        let position = Vec3::ZERO;
+        let (view, projection) = shadow_face_camera(position, 10.0, face);
+        let clip: Vec4 = projection * view * (d * 5.0).extend(1.0);
+        let ndc = Vec2::new(clip.x / clip.w, clip.y / clip.w);
+        let rendered = Vec2::new((ndc.x + 1.0) * 0.5, (ndc.y + 1.0) * 0.5);
+        let a = d.abs();
+        let (sc, tc, ma) = if a.x >= a.y && a.x >= a.z {
+            if d.x > 0.0 { (-d.z, -d.y, a.x) } else { (d.z, -d.y, a.x) }
+        } else if a.y >= a.z {
+            if d.y > 0.0 { (d.x, d.z, a.y) } else { (d.x, -d.z, a.y) }
+        } else if d.z > 0.0 {
+            (d.x, -d.y, a.z)
+        } else {
+            (-d.x, -d.y, a.z)
+        };
+        let sampled = Vec2::new(0.5 * (sc / ma + 1.0), 0.5 * (tc / ma + 1.0));
+        (rendered, sampled)
+    }
+
+    #[test]
+    fn rendered_texels_match_the_cube_lookup() {
+        for face in 0..6 {
+            let (forward, up) = SHADOW_FACES[face];
+            // A direction well inside this face's cone: forward, tilted towards the up and right.
+            let right = forward.cross(up);
+            for (du, dr) in [(0.0, 0.0), (0.3, 0.0), (0.0, 0.3), (-0.3, 0.2)] {
+                let d = (forward + up * du + right * dr).normalize();
+                let (rendered, sampled) = check(face, d);
+                assert!((rendered - sampled).length() < 1e-3, "face {face} dir {d:?}: rendered {rendered:?} but the lookup reads {sampled:?}");
+            }
+        }
     }
 }

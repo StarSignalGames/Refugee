@@ -25,8 +25,18 @@ pub trait Component {
         None
     }
 
+    /// The camera, if this component is one, to change it.
+    fn as_camera_mut(&mut self) -> Option<&mut CameraComponent> {
+        None
+    }
+
     /// The light, if this component is one.
     fn as_light(&self) -> Option<&LightComponent> {
+        None
+    }
+
+    /// The light, if this component is one, to change it.
+    fn as_light_mut(&mut self) -> Option<&mut LightComponent> {
         None
     }
 
@@ -74,6 +84,9 @@ pub struct LightData {
     /// Index of this light's shadow map, when it casts shadows: a cube map for a point light, a
     /// variance shadow map for a directional light. Set by the scene (the light's index).
     pub shadow_index: Option<usize>,
+    /// The light's radius (a sphere light, scene units); 0 for a point. A radius softens the shadows:
+    /// the penumbra widens with the distance from the occluder to the surface.
+    pub radius: f32,
 }
 
 /// A light source. Its direction (directional) or position (point) comes from the node.
@@ -89,17 +102,24 @@ pub struct LightComponent {
     /// Whether the light casts shadows: point lights through cube maps (on by default),
     /// directional lights through a scrolling variance shadow map (off by default).
     pub casts_shadows: bool,
+    /// The radius of a sphere light (scene units): its shadows are soft, in proportion. 0 is a point.
+    pub radius: f32,
 }
 
 impl LightComponent {
     /// A directional light (the sun): no range, it reaches every surface.
     pub fn directional(color: glam::Vec3, intensity: f32) -> Self {
-        Self { kind: LightKind::Directional, color, intensity, range: f32::INFINITY, casts_shadows: false }
+        Self { kind: LightKind::Directional, color, intensity, range: f32::INFINITY, casts_shadows: false, radius: 0.0 }
     }
 
     /// A point light that fades to nothing at `range`.
     pub fn point(color: glam::Vec3, intensity: f32, range: f32) -> Self {
-        Self { kind: LightKind::Point, color, intensity, range, casts_shadows: true }
+        Self { kind: LightKind::Point, color, intensity, range, casts_shadows: true, radius: 0.0 }
+    }
+
+    /// A sphere light: a point light of `radius` (its shadows are soft).
+    pub fn sphere(color: glam::Vec3, intensity: f32, range: f32, radius: f32) -> Self {
+        Self { radius, ..Self::point(color, intensity, range) }
     }
 
     /// The light as the renderer uses it, placed by the node's world transform.
@@ -116,6 +136,7 @@ impl LightComponent {
             intensity: self.intensity,
             range: self.range,
             shadow_index: None,
+            radius: self.radius,
         }
     }
 }
@@ -126,6 +147,10 @@ impl Component for LightComponent {
     }
 
     fn as_light(&self) -> Option<&LightComponent> {
+        Some(self)
+    }
+
+    fn as_light_mut(&mut self) -> Option<&mut LightComponent> {
         Some(self)
     }
 }
@@ -140,11 +165,34 @@ pub struct CameraComponent {
     pub near: f32,
     /// Distance to the far clip plane. Must be greater than `near`.
     pub far: f32,
+    /// The lens, for depth of field. Distances are in scene units, taken as metres.
+    /// The distance the lens is focused at: surfaces there are sharp.
+    pub focus_distance: f32,
+    /// The aperture as an f-number: smaller opens the lens wider, for a shallower depth of field.
+    pub f_stop: f32,
+    /// The height of the sensor, in millimetres (24 is full-frame 35 mm film). With the field of
+    /// view it gives the focal length (see [`focal_length_mm`](Self::focal_length_mm)).
+    pub sensor_height_mm: f32,
+    /// The aperture's blades: below 3 it is round, otherwise a polygon with this many sides. It
+    /// gives the out-of-focus highlights (bokeh) their shape.
+    pub aperture_blades: u32,
 }
 
 impl CameraComponent {
     pub fn new(fov_y_degrees: f32, near: f32, far: f32) -> Self {
-        Self { fov_y: fov_y_degrees.to_radians(), near, far }
+        Self { fov_y: fov_y_degrees.to_radians(), near, far, focus_distance: 10.0, f_stop: 2.8, sensor_height_mm: 24.0, aperture_blades: 0 }
+    }
+
+    /// The focal length, in millimetres: the one that gives this field of view on this sensor.
+    pub fn focal_length_mm(&self) -> f32 {
+        self.sensor_height_mm / (2.0 * (self.fov_y * 0.5).tan())
+    }
+
+    /// Sets the focal length, in millimetres, by changing the field of view to match (a longer lens
+    /// zooms in, and its depth of field is shallower).
+    pub fn set_focal_length_mm(&mut self, focal_length_mm: f32) {
+        let f = focal_length_mm.max(1.0);
+        self.fov_y = 2.0 * (self.sensor_height_mm / (2.0 * f)).atan();
     }
 
     /// The view matrix for a camera at `world`: the inverse of its transform.
@@ -165,6 +213,10 @@ impl Component for CameraComponent {
     }
 
     fn as_camera(&self) -> Option<&CameraComponent> {
+        Some(self)
+    }
+
+    fn as_camera_mut(&mut self) -> Option<&mut CameraComponent> {
         Some(self)
     }
 }

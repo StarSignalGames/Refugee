@@ -1,0 +1,101 @@
+#version 460
+// ATAA segmentation (the stage before the sparse supersampling, see raytrace.rs and Marrs et al., "Improving
+// Temporal Antialiasing with Adaptive Ray Tracing", Ray Tracing Gems 2019, ch. 22).
+//
+// A pixel is flagged (1) where temporal antialiasing would fail, so that it is supersampled instead:
+//  - disocclusion: the history has no sample of the same surface at this pixel (it was off-screen or hidden);
+//  - temporal change: the luminance differs from the reprojected history by more than the history's noise;
+//  - undersampling: a 3x3 neighbourhood with a depth or position discontinuity (a geometric edge, where thin
+//    geometry such as blind slats lies between samples), or a luminance step larger than the luminance.
+// The paper's further detectors (normal and mesh-identifier derivatives) need buffers this renderer does not
+// keep: world positions stand in for them, since a discontinuity in position covers both.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D cur_colour;   // the primary pass (a: view depth)
+layout(set = 0, binding = 1, rgba32f) uniform readonly image2D cur_aux;      // the primary pass's world positions (w: hit)
+layout(set = 0, binding = 2, rgba16f) uniform readonly image2D hist_colour;  // the history (a: frames)
+layout(set = 0, binding = 3, rgba16f) uniform readonly image2D hist_moments; // the history's luminance moments (z: variance)
+layout(set = 0, binding = 4, rgba32f) uniform readonly image2D hist_aux;     // the history's world positions
+layout(set = 0, binding = 5, r16f) uniform writeonly image2D flagged;
+
+layout(push_constant) uniform Push {
+    mat4 prev_view_proj;
+    uvec4 dims; // x, y: the size; z: 1 when there is a history
+} pc;
+
+// The temporal change allowed, relative to the luminance, and in units of the history's noise.
+const float CHANGE_RELATIVE = 0.1;
+const float CHANGE_NOISE = 3.0;
+// The depth step (relative to the view depth) and the luminance step (relative) that mark an edge.
+// The aggressive preset (push dims.w) flags finer edges: smaller steps count as an edge.
+
+float luminance(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = ivec2(pc.dims.xy);
+    if (p.x >= size.x || p.y >= size.y) {
+        return;
+    }
+    vec4 c = imageLoad(cur_colour, p);
+    vec4 a = imageLoad(cur_aux, p);
+    if (a.w < 0.5) {
+        // The primary sample saw the sky. A neighbour that hit geometry means this pixel is an edge: part of it may
+        // be covered by the surface, so it is supersampled (its coverage is then measured, see the composite).
+        bool edge = false;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                vec4 an = imageLoad(cur_aux, clamp(p + ivec2(dx, dy), ivec2(0), size - 1));
+                edge = edge || an.w > 0.5;
+            }
+        }
+        imageStore(flagged, p, vec4(edge ? 1.0 : 0.0));
+        return;
+    }
+    float L = luminance(c.rgb);
+    bool flag = false;
+
+    // Disocclusion, and the temporal change against the history of the same surface.
+    bool has_history = false;
+    float history_L = 0.0;
+    float history_variance = 0.0;
+    if (pc.dims.z != 0u) {
+        vec4 q = pc.prev_view_proj * vec4(a.xyz, 1.0);
+        if (q.w > 0.0) {
+            ivec2 pp = ivec2(floor((q.xy / q.w * 0.5 + 0.5) * vec2(size)));
+            if (all(greaterThanEqual(pp, ivec2(0))) && all(lessThan(pp, size))) {
+                vec4 ha = imageLoad(hist_aux, pp);
+                if (ha.w > 0.5 && distance(ha.xyz, a.xyz) < 0.02 * c.a + 0.05) {
+                    has_history = true;
+                    history_L = luminance(imageLoad(hist_colour, pp).rgb);
+                    history_variance = imageLoad(hist_moments, pp).z;
+                }
+            }
+        }
+    }
+    if (!has_history) {
+        flag = true;
+    } else if (abs(L - history_L) > CHANGE_RELATIVE * max(L, history_L) + CHANGE_NOISE * sqrt(history_variance) + 0.02) {
+        flag = true;
+    }
+
+    float edge_position = pc.dims.w > 0u ? 0.005 : 0.02;
+    float edge_luminance = pc.dims.w > 0u ? 0.12 : 0.25;
+    // Undersampling: geometric edges and luminance steps in the 3x3 neighbourhood.
+    for (int dy = -1; dy <= 1 && !flag; dy++) {
+        for (int dx = -1; dx <= 1 && !flag; dx++) {
+            ivec2 q = clamp(p + ivec2(dx, dy), ivec2(0), size - 1);
+            vec4 an = imageLoad(cur_aux, q);
+            if (an.w > 0.5 && distance(an.xyz, a.xyz) > edge_position * c.a + 0.02) {
+                flag = true;
+            }
+            float Ln = luminance(imageLoad(cur_colour, q).rgb);
+            if (abs(Ln - L) > edge_luminance * max(max(L, Ln), 0.05) + 0.02) {
+                flag = true;
+            }
+        }
+    }
+    imageStore(flagged, p, vec4(flag ? 1.0 : 0.0));
+}

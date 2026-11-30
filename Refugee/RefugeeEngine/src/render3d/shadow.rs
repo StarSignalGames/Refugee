@@ -53,33 +53,23 @@ impl ShadowQuality {
     /// How many samples the soft-shadow filter (PCF) takes per pixel.
     pub fn pcf_samples(self) -> u32 {
         match self {
-            ShadowQuality::Ultra => 32,
-            ShadowQuality::High => 16,
-            ShadowQuality::Mid => 8,
-            ShadowQuality::Low => 4,
+            ShadowQuality::Ultra => 8,
+            ShadowQuality::High => 6,
+            ShadowQuality::Mid => 4,
+            ShadowQuality::Low => 3,
         }
     }
 
-    /// Radius of the filter, as an angle (radians) seen from the light. Fewer samples need a
-    /// wider filter to hide the steps between them, so it grows as quality falls.
+    /// The softness of a point light's shadow edge, as an angle (radians) seen from the light. It
+    /// is a look, not a cure for steps: the shader never filters narrower than about a texel and a
+    /// half, so each setting is as soft as its texels need and no softer. The settings differ only a
+    /// little, so the same scene looks the same at every quality, with more or less noise.
     pub fn pcf_radius(self) -> f32 {
         match self {
-            ShadowQuality::Ultra => 0.006,
-            ShadowQuality::High => 0.010,
-            ShadowQuality::Mid => 0.018,
-            ShadowQuality::Low => 0.032,
-        }
-    }
-
-    /// Blur radius, in texels, of a directional light's variance shadow map (the blur has
-    /// `2 * radius + 1` taps each way). Higher settings have smaller texels, so even with more taps
-    /// the penumbra is narrower in world units, and smoother.
-    pub fn vsm_blur_radius(self) -> u32 {
-        match self {
-            ShadowQuality::Ultra => 6,
-            ShadowQuality::High => 4,
-            ShadowQuality::Mid => 3,
-            ShadowQuality::Low => 2,
+            ShadowQuality::Ultra => 0.0035,
+            ShadowQuality::High => 0.004,
+            ShadowQuality::Mid => 0.0045,
+            ShadowQuality::Low => 0.005,
         }
     }
 
@@ -314,6 +304,12 @@ impl Drop for ShadowDepth {
 }
 
 impl ShadowCube {
+    /// Forgets what the cube holds, so a pooled cube is drawn afresh (its memory and views stay).
+    pub(crate) fn reset(&mut self) {
+        self.keys = [None; 6];
+        self.initialized = false;
+    }
+
     /// The cube's view and sampler, as the lit passes read it.
     pub(crate) fn sampled(&self) -> (vk::ImageView, vk::Sampler) {
         (self.cube_view, self.sampler)

@@ -1,0 +1,607 @@
+#version 460
+// The ray traced pass. A primary ray per pixel against the scene's ray traced instances (the Raytraced
+// and RasterizerRT nodes). A hit is shaded with the same PBR model as the rasteriser (base colour,
+// normal map, roughness, metallic, occlusion, emission; GGX specular and Lambert diffuse) against the
+// sun and the point lights, each with a shadow ray. A metal also gets one reflection bounce.
+// Alpha masks cut the geometry where the rasteriser's mask does; glass (transmission) passes what is
+// behind it, as glass.frag does; a light with a radius (a sphere light) is sampled, for soft shadows.
+// Writes two images (see composite.frag):
+//   out_color:   rgb: the colour of a Raytraced hit (lit, and its reflection); a: the hit's view depth,
+//                or -1 for no hit.
+//   out_reflect: rgb: the reflection on a RasterizerRT hit (the rasteriser draws that surface); a: the
+//                kind of hit (0 none, 1 Raytraced, 2 RasterizerRT).
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D out_color;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D out_reflect;
+// The world position of the primary hit (w: 1 for a hit, 0 for none): the denoiser reprojects with it.
+layout(set = 0, binding = 7, rgba32f) uniform writeonly image2D out_aux;
+// The pixels ATAA flags for supersampling (1 where flagged; see denoise_segment.comp). Read by the sparse pass.
+layout(set = 0, binding = 8, r16f) uniform readonly image2D flagged;
+
+// The samples per flagged pixel each frame (ATAA's sparse ray-traced supersampling) come from the quality
+// setting: the push constants' forward.w (zero: no sparse pass).
+
+// One submesh of a ray traced instance: its material factors, its textures (indices into `textures`,
+// 0xFFFFFFFF for none), and where its mesh's vertices and indices are.
+struct Entry {
+    vec4 base_color;    // rgba factor
+    vec4 emissive;      // rgb: emitted light, times the strength; w: transmission (glass)
+    vec4 surface;       // x: roughness factor; y: metallic factor; z: alpha cutoff (-1 when not an alpha mask); w: kind (1 Raytraced, 2 RasterizerRT)
+    uint64_t vertices;  // the mesh's vertices: 8 floats each (position, normal, uv)
+    uint64_t indices;   // the mesh's indices
+    uint first;         // the submesh's first index
+    uint tex[6];        // base, normal, roughness, metallic, emissive, occlusion
+    uint pad;
+};
+layout(std430, set = 0, binding = 3) readonly buffer Materials { Entry entries[]; } mats;
+
+struct Light {
+    vec4 position;      // xyz: the position (point light); w: 1 for a point light
+    vec4 color;         // rgb: colour; w: intensity
+    vec4 range;         // x: range; y: radius (a sphere light; 0 for a point)
+};
+layout(std430, set = 0, binding = 4) readonly buffer Lights { Light lights[]; } light_list;
+
+layout(set = 0, binding = 5) uniform sampler2D textures[256];
+// The sky: what a ray that misses the scene sees (dims.z: 1 when there is one).
+layout(set = 0, binding = 6) uniform samplerCube sky;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer VertexData { float v[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer IndexData { uint i[]; };
+
+layout(push_constant) uniform Push {
+    mat4 inv_view_proj;
+    vec4 camera;        // xyz: the camera's position
+    vec4 forward;       // xyz: the camera's forward direction (for view depth)
+    vec4 sun;           // xyz: the sun's direction towards the light; w: 1 when there is a sun
+    vec4 sun_color;     // rgb: colour; w: intensity
+    vec4 sky;           // rgb: ambient light; w: number of point lights
+    uvec4 dims;         // x: width; y: height; z: 1 when a sky is set; w: the frame (for the sample pattern)
+    vec4 env;           // x: the sky's highest mip; y: ambient strength; z: the sun's disc radius; w: the pass (0 primary, 1 sparse)
+} pc;
+
+const float PI = 3.14159265359;
+const uint NONE = 0xFFFFFFFFu;
+
+struct Hit {
+    float t;
+    uint instance;
+    uint geometry;
+    uint prim;
+    vec2 bary;
+    mat4x3 to_world;
+};
+
+// The shading inputs of a hit point.
+struct Surface {
+    vec3 P;
+    vec3 N;
+    vec3 albedo;
+    float roughness;
+    float metallic;
+    float occlusion;
+    vec3 emissive;
+    float transmission;
+    uint kind;
+};
+
+// The radical inverse of i in the given base (Halton): the sub-pixel offsets of the frames cycle through it.
+float halton(uint i, uint base) {
+    float f = 1.0;
+    float r = 0.0;
+    while (i > 0u) {
+        f /= float(base);
+        r += f * float(i % base);
+        i /= base;
+    }
+    return r;
+}
+
+// The pixel being traced, and the frame (for the sampled soft shadows' random numbers: each frame draws
+// new samples, so the denoiser's accumulation over frames converges to the soft shadow).
+ivec2 g_pixel;
+uint g_frame;
+
+// The texture coordinate at barycentrics `bary` of triangle `prim` of an entry's submesh.
+vec2 uv_of(Entry e, uint prim, vec2 bary) {
+    VertexData vb = VertexData(e.vertices);
+    IndexData ib = IndexData(e.indices);
+    uint base = e.first + 3 * prim;
+    uint i0 = ib.i[base];
+    uint i1 = ib.i[base + 1];
+    uint i2 = ib.i[base + 2];
+    vec2 t0 = vec2(vb.v[8 * i0 + 6], vb.v[8 * i0 + 7]);
+    vec2 t1 = vec2(vb.v[8 * i1 + 6], vb.v[8 * i1 + 7]);
+    vec2 t2 = vec2(vb.v[8 * i2 + 6], vb.v[8 * i2 + 7]);
+    return (1.0 - bary.x - bary.y) * t0 + bary.x * t1 + bary.y * t2;
+}
+
+// A candidate hit on alpha-masked geometry (non-opaque): it counts only where the base colour is not
+// transparent, the same test as the rasteriser's mask (mesh_pbr.frag).
+bool alpha_passes(rayQueryEXT rq) {
+    Entry e = mats.entries[uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false)) + uint(rayQueryGetIntersectionGeometryIndexEXT(rq, false))];
+    if (e.surface.z < 0.0) {
+        return true;
+    }
+    vec2 uv = uv_of(e, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, false)), rayQueryGetIntersectionBarycentricsEXT(rq, false));
+    float a = e.base_color.a;
+    if (e.tex[0] != NONE) {
+        a *= texture(textures[nonuniformEXT(e.tex[0])], uv).a;
+    }
+    return a >= e.surface.z;
+}
+
+bool trace(vec3 o, vec3 d, float tmax, out Hit h) {
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, 0u, 0xFF, o, 0.001, d, tmax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT && alpha_passes(rq)) {
+            rayQueryConfirmIntersectionEXT(rq);
+        }
+    }
+    if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) {
+        return false;
+    }
+    h.t = rayQueryGetIntersectionTEXT(rq, true);
+    h.instance = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true));
+    h.geometry = uint(rayQueryGetIntersectionGeometryIndexEXT(rq, true));
+    h.prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
+    h.bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
+    h.to_world = rayQueryGetIntersectionObjectToWorldEXT(rq, true);
+    return true;
+}
+
+// Whether anything lies between o and the point at distance tmax along d (a shadow test). Glass and
+// alpha masks are looked through as the rasteriser's shadow maps do: a mask only where it is cut.
+bool blocked(vec3 o, vec3 d, float tmax) {
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, o, 0.001, d, tmax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT && alpha_passes(rq)) {
+            rayQueryConfirmIntersectionEXT(rq);
+        }
+    }
+    return rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+}
+
+// The surface at a hit: position, the shading normal (the vertex normal, with the normal map applied),
+// and the material inputs read the way the rasteriser reads them.
+Surface surface_at(Hit h) {
+    Entry e = mats.entries[h.instance + h.geometry];
+    VertexData vb = VertexData(e.vertices);
+    IndexData ib = IndexData(e.indices);
+    uint base = e.first + 3 * h.prim;
+    uint i0 = ib.i[base];
+    uint i1 = ib.i[base + 1];
+    uint i2 = ib.i[base + 2];
+    vec3 p0 = vec3(vb.v[8 * i0], vb.v[8 * i0 + 1], vb.v[8 * i0 + 2]);
+    vec3 p1 = vec3(vb.v[8 * i1], vb.v[8 * i1 + 1], vb.v[8 * i1 + 2]);
+    vec3 p2 = vec3(vb.v[8 * i2], vb.v[8 * i2 + 1], vb.v[8 * i2 + 2]);
+    vec3 n0 = vec3(vb.v[8 * i0 + 3], vb.v[8 * i0 + 4], vb.v[8 * i0 + 5]);
+    vec3 n1 = vec3(vb.v[8 * i1 + 3], vb.v[8 * i1 + 4], vb.v[8 * i1 + 5]);
+    vec3 n2 = vec3(vb.v[8 * i2 + 3], vb.v[8 * i2 + 4], vb.v[8 * i2 + 5]);
+    vec2 t0 = vec2(vb.v[8 * i0 + 6], vb.v[8 * i0 + 7]);
+    vec2 t1 = vec2(vb.v[8 * i1 + 6], vb.v[8 * i1 + 7]);
+    vec2 t2 = vec2(vb.v[8 * i2 + 6], vb.v[8 * i2 + 7]);
+    float w0 = 1.0 - h.bary.x - h.bary.y;
+    float w1 = h.bary.x;
+    float w2 = h.bary.y;
+    vec3 po = w0 * p0 + w1 * p1 + w2 * p2;
+    vec3 no = w0 * n0 + w1 * n1 + w2 * n2;
+    vec2 uv = w0 * t0 + w1 * t1 + w2 * t2;
+
+    mat3 m = mat3(h.to_world);
+    mat3 normal_matrix = transpose(inverse(m));
+    Surface s;
+    s.P = h.to_world * vec4(po, 1.0);
+    vec3 N = normalize(normal_matrix * no);
+
+    // The tangent frame, from the triangle's texture coordinates (for the normal map).
+    vec3 e1 = p1 - p0;
+    vec3 e2 = p2 - p0;
+    vec2 d1 = t1 - t0;
+    vec2 d2 = t2 - t0;
+    float det = d1.x * d2.y - d2.x * d1.y;
+    vec3 T = vec3(1.0, 0.0, 0.0);
+    vec3 B = vec3(0.0, 1.0, 0.0);
+    if (abs(det) > 1e-12) {
+        T = (e1 * d2.y - e2 * d1.y) / det;
+        B = (e2 * d1.x - e1 * d2.x) / det;
+    }
+    T = normalize(m * T);
+    B = normalize(m * B);
+    T = normalize(T - N * dot(N, T));
+    B = cross(N, T);
+
+    vec4 colour = e.base_color;
+    if (e.tex[0] != NONE) {
+        colour *= texture(textures[nonuniformEXT(e.tex[0])], uv);
+    }
+    s.albedo = colour.rgb;
+    if (e.tex[1] != NONE) {
+        vec3 nt = texture(textures[nonuniformEXT(e.tex[1])], uv).xyz * 2.0 - 1.0;
+        N = normalize(T * nt.x + B * nt.y + N * nt.z);
+    }
+    s.N = N;
+    s.roughness = e.surface.x;
+    if (e.tex[2] != NONE) {
+        s.roughness *= texture(textures[nonuniformEXT(e.tex[2])], uv).r;
+    }
+    s.metallic = e.surface.y;
+    if (e.tex[3] != NONE) {
+        s.metallic *= texture(textures[nonuniformEXT(e.tex[3])], uv).r;
+    }
+    s.occlusion = e.tex[5] != NONE ? texture(textures[nonuniformEXT(e.tex[5])], uv).r : 1.0;
+    s.emissive = e.emissive.rgb;
+    if (e.tex[4] != NONE) {
+        s.emissive *= texture(textures[nonuniformEXT(e.tex[4])], uv).rgb;
+    }
+    s.kind = uint(e.surface.w);
+    s.transmission = e.emissive.w;
+    s.roughness = clamp(s.roughness, 0.045, 1.0);
+    s.metallic = clamp(s.metallic, 0.0, 1.0);
+    return s;
+}
+
+// Parity with mesh_pbr.frag: the same tone curve, BRDF, falloff, and environment terms, so a surface
+// lit by the rasteriser and by this pass looks the same. The only differences are the shadows (traced
+// here, filtered there) and the reflections, which this pass traces.
+const float WHITE_POINT = 4.0;
+vec3 tonemap(vec3 x) {
+    return x * (1.0 + x / (WHITE_POINT * WHITE_POINT)) / (1.0 + x);
+}
+
+// Karis's analytic environment BRDF fit (as mesh_pbr.frag).
+vec2 env_brdf_approx(float roughness, float ndotv) {
+    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+    const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = roughness * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * ndotv)) * r.x + r.y;
+    return vec2(-1.04, 1.04) * a004 + r.zw;
+}
+
+// The environment the rasteriser uses by default: a flat grey of 0.25 (see render3d's default_env).
+const vec3 DEFAULT_ENV = vec3(0.25);
+
+// The environment's irradiance (diffuse) and radiance (a reflection of the given roughness), read from
+// the sky cube when there is one, and the default grey otherwise.
+vec3 env_irradiance(vec3 n) {
+    return pc.dims.z != 0u ? textureLod(sky, n, pc.env.x).rgb : DEFAULT_ENV;
+}
+vec3 env_radiance(vec3 r, float roughness) {
+    return pc.dims.z != 0u ? textureLod(sky, r, roughness * pc.env.x).rgb : DEFAULT_ENV;
+}
+
+float distribution_ggx(float ndoth, float a) {
+    float a2 = a * a;
+    float d = ndoth * ndoth * (a2 - 1.0) + 1.0;
+    return a2 / (PI * d * d);
+}
+float geometry_schlick(float ndot, float k) {
+    return ndot / (ndot * (1.0 - k) + k);
+}
+vec3 fresnel_schlick(float cos_theta, vec3 f0) {
+    return f0 + (1.0 - f0) * pow(1.0 - cos_theta, 5.0);
+}
+
+// Sphere lights: the fraction of the light's sphere (its points facing the shaded point) that the point
+// can see, from SOFT_SAMPLES shadow rays. The samples are stratified per pixel by a hash, so the shadow
+// is noisy where it is soft: the noise is the price of the sampling.
+const int SOFT_SAMPLES = 8;
+uint hash_u(uint x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+float rand01(uint seed) {
+    return float(hash_u(seed)) * (1.0 / 4294967296.0);
+}
+vec3 unit_sphere(uint seed) {
+    float z = 2.0 * rand01(seed) - 1.0;
+    float a = 6.2831853 * rand01(seed * 747796405u + 2891336453u);
+    float r = sqrt(max(0.0, 1.0 - z * z));
+    return vec3(r * cos(a), r * sin(a), z);
+}
+float soft_visibility(vec3 P, vec3 L, float radius, uint light) {
+    vec3 toward = normalize(P - L);
+    uint pixel = uint(g_pixel.x) * 1973u + uint(g_pixel.y) * 9277u + light * 26699u + g_frame * 2654435761u;
+    float lit = 0.0;
+    for (int k = 0; k < SOFT_SAMPLES; k++) {
+        vec3 u = unit_sphere(pixel * 31u + uint(k) * 7919u + 1u);
+        if (dot(u, toward) < 0.0) {
+            u = -u;
+        }
+        vec3 to_q = L + radius * u - P;
+        float len = length(to_q);
+        if (!blocked(P, to_q / len, len - 0.02)) {
+            lit += 1.0;
+        }
+    }
+    return lit / float(SOFT_SAMPLES);
+}
+
+// A random direction inside the sun's disc around l (pc.env.z: the disc's radius, in radians).
+uint sun_seed() {
+    return uint(g_pixel.x) * 1973u + uint(g_pixel.y) * 9277u + g_frame * 2654435761u + 777u;
+}
+vec3 sun_direction(vec3 l, uint seed) {
+    float u1 = rand01(seed);
+    float u2 = rand01(seed * 747796405u + 1u);
+    vec3 t = normalize(abs(l.y) < 0.99 ? cross(l, vec3(0.0, 1.0, 0.0)) : cross(l, vec3(1.0, 0.0, 0.0)));
+    vec3 b = cross(l, t);
+    float r = sqrt(u1) * pc.env.z;
+    float a = 6.2831853 * u2;
+    return normalize(l + (t * cos(a) + b * sin(a)) * r);
+}
+
+// The colour a surface shows towards V, as mesh_pbr.frag makes it: the ambient pass (image-based
+// diffuse and specular, occlusion, emission) and one tone-mapped term per light, summed.
+vec3 shade(Surface s, vec3 V) {
+    vec3 n = s.N;
+    vec3 albedo = s.albedo;
+    float roughness = s.roughness;
+    float metallic = s.metallic;
+    float ndotv = max(dot(n, V), 1e-4);
+
+    // Ambient pass.
+    vec3 f0 = mix(vec3(0.04), albedo, metallic);
+    vec3 f = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - ndotv, 5.0);
+    vec3 kd = (vec3(1.0) - f) * (1.0 - metallic);
+    vec3 diffuse_ibl = kd * albedo * env_irradiance(n);
+    vec3 r = reflect(-V, n);
+    vec3 prefiltered = env_radiance(r, roughness);
+    vec2 ab = env_brdf_approx(roughness, ndotv);
+    vec3 specular_ibl = prefiltered * (f0 * ab.x + ab.y);
+    vec3 col = tonemap((diffuse_ibl + specular_ibl) * s.occlusion * pc.env.y + s.emissive);
+
+    vec3 n_offset = s.N * 0.01;
+    float a = roughness * roughness;
+    float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+    // The sun: a directional light, with its shadow ray.
+    if (pc.sun.w > 0.5) {
+        vec3 l = pc.sun.xyz;
+        float ndotl = max(dot(n, l), 0.0);
+        if (ndotl > 0.0) {
+            vec3 h = normalize(V + l);
+            float ndoth = max(dot(n, h), 0.0);
+            float vdoth = max(dot(V, h), 0.0);
+            vec3 fl = fresnel_schlick(vdoth, f0);
+            float d = distribution_ggx(ndoth, a);
+            float g = geometry_schlick(ndotv, k) * geometry_schlick(ndotl, k);
+            vec3 specular = d * g * fl / max(4.0 * ndotv * ndotl, 1e-4);
+            vec3 kdl = (vec3(1.0) - fl) * (1.0 - metallic);
+            vec3 diffuse = kdl * albedo / PI;
+            float visible = blocked(s.P + n_offset, sun_direction(l, sun_seed()), 1.0e4) ? 0.0 : 1.0;
+            vec3 radiance = pc.sun_color.rgb * pc.sun_color.w * visible;
+            col += tonemap((diffuse + specular) * radiance * ndotl);
+        }
+    }
+    // The point lights: inverse-range falloff as the rasteriser has it, with a shadow ray.
+    for (uint i = 0; i < uint(pc.sky.w); i++) {
+        Light li = light_list.lights[i];
+        vec3 d = li.position.xyz - s.P;
+        float dist2 = max(dot(d, d), 0.01);
+        float dist = sqrt(dist2);
+        vec3 l = d / dist;
+        float ndotl = max(dot(n, l), 0.0);
+        if (ndotl <= 0.0) {
+            continue;
+        }
+        float ratio = dist / max(li.range.x, 1e-3);
+        float window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
+        float attenuation = window * window;
+        if (attenuation <= 0.0) {
+            continue;
+        }
+        // A point casts a hard shadow (one ray); a sphere light is sampled, so its shadows are soft.
+        float visible = 1.0;
+        if (li.range.y > 0.0) {
+            visible = soft_visibility(s.P + n_offset, li.position.xyz, li.range.y, i);
+        } else if (blocked(s.P + n_offset, l, dist - 0.02)) {
+            visible = 0.0;
+        }
+        if (visible <= 0.0) {
+            continue;
+        }
+        vec3 h = normalize(V + l);
+        float ndoth = max(dot(n, h), 0.0);
+        float vdoth = max(dot(V, h), 0.0);
+        vec3 fl = fresnel_schlick(vdoth, f0);
+        float dd = distribution_ggx(ndoth, a);
+        float g = geometry_schlick(ndotv, k) * geometry_schlick(ndotl, k);
+        vec3 specular = dd * g * fl / max(4.0 * ndotv * ndotl, 1e-4);
+        vec3 kdl = (vec3(1.0) - fl) * (1.0 - metallic);
+        vec3 diffuse = kdl * albedo / PI;
+        vec3 radiance = li.color.rgb * li.color.w * attenuation * visible;
+        col += tonemap((diffuse + specular) * radiance * ndotl);
+    }
+    return col;
+}
+
+// What the sky shows along d: the skybox the rasteriser draws behind the scene, tone-mapped as it is (sky.frag).
+vec3 sky_radiance(vec3 d) {
+    return pc.dims.z != 0u ? tonemap(textureLod(sky, d, 0.0).rgb) : vec3(0.0);
+}
+
+// A metal's reflection: one bounce, shaded the same way (no further bounces). A ray that misses is the
+// sky, which the environment terms of shade() already reflect.
+vec3 reflection_of(Surface s, vec3 d) {
+    if (s.metallic <= 0.0) {
+        return vec3(0.0);
+    }
+    vec3 f0 = mix(vec3(0.04), s.albedo, s.metallic);
+    vec3 fresnel = fresnel_schlick(max(dot(-d, s.N), 0.0), f0);
+    vec3 r = reflect(d, s.N);
+    Hit h2;
+    if (!trace(s.P + s.N * 0.01, r, 1.0e4, h2)) {
+        return vec3(0.0);
+    }
+    Surface s2 = surface_at(h2);
+    if (dot(s2.N, r) > 0.0) {
+        s2.N = -s2.N;
+    }
+    return shade(s2, -r) * fresnel;
+}
+
+// An opaque surface seen along d: its shading, and its metal's reflection.
+vec3 surface_colour(Surface s, vec3 d) {
+    return shade(s, -d) + reflection_of(s, d);
+}
+
+// Glass, as glass.frag has it: the environment reflected by the Fresnel term, and what is behind it
+// passing through, tinted, with no refraction. What is behind may be more glass (up to MAX_GLASS).
+const int MAX_GLASS = 4;
+vec3 glass_colour(Surface s, vec3 d) {
+    vec3 result = vec3(0.0);
+    vec3 through = vec3(1.0);
+    for (int hop = 0; hop < MAX_GLASS; hop++) {
+        float ndotv = max(dot(s.N, -d), 1e-4);
+        float fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, 5.0);
+        result += through * env_radiance(reflect(d, s.N), s.roughness) * pc.env.y * fresnel;
+        vec3 tint = s.albedo;
+        through *= s.transmission * (tint.r + tint.g + tint.b) / 3.0 * (1.0 - fresnel);
+        Hit h;
+        if (!trace(s.P + d * 0.01, d, 1.0e4, h)) {
+            return result + through * sky_radiance(d);
+        }
+        s = surface_at(h);
+        if (dot(s.N, d) > 0.0) {
+            s.N = -s.N;
+        }
+        if (s.transmission <= 0.0) {
+            return result + through * surface_colour(s, d);
+        }
+    }
+    return result;
+}
+
+// One shaded primary sample of pixel p, at the sub-pixel offset `jitter` (pixel units). colour: the shaded
+// colour (a Raytraced hit, its reflection included); reflection: a RasterizerRT hit's reflection (its colour
+// is drawn by the rasteriser); depth: the view depth (-1: no hit); kind: 1 Raytraced, 2 RasterizerRT, 0 none.
+struct PrimarySample {
+    vec3 colour;
+    float depth;
+    vec3 reflection;
+    float kind;
+    vec3 position;
+};
+
+PrimarySample trace_sample(ivec2 p, vec2 jitter) {
+    PrimarySample r;
+    r.colour = vec3(0.0);
+    r.depth = -1.0;
+    r.reflection = vec3(0.0);
+    r.kind = 0.0;
+    r.position = vec3(0.0);
+    vec2 uv = (vec2(p) + 0.5 + jitter) / vec2(pc.dims.xy);
+    vec4 far4 = pc.inv_view_proj * vec4(uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0, 1.0, 1.0);
+    vec3 far = far4.xyz / far4.w;
+    vec3 o = pc.camera.xyz;
+    vec3 d = normalize(far - o);
+    Hit h;
+    if (!trace(o, d, 1.0e4, h)) {
+        return r;
+    }
+    Surface s = surface_at(h);
+    if (dot(s.N, d) > 0.0) {
+        s.N = -s.N;
+    }
+    // The hit's view depth, which the compositor compares with the rasteriser's depth.
+    r.depth = h.t * max(dot(d, pc.forward.xyz), 1e-4);
+    r.position = s.P;
+    r.kind = float(s.kind);
+    // A Raytraced glass surface: the whole picture through it is traced here (its reflection too).
+    if (s.kind == 1u && s.transmission > 0.0) {
+        r.colour = glass_colour(s, d);
+    } else if (s.kind == 2u) {
+        r.reflection = reflection_of(s, d);
+    } else {
+        r.colour = shade(s, -d) + reflection_of(s, d);
+    }
+    return r;
+}
+
+// A low-discrepancy sub-pixel offset (Halton 2, 3) for sample `index` (1-based), in pixel units.
+vec2 halton_offset(uint index) {
+    return vec2(halton(index, 2u), halton(index, 3u)) - 0.5;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(pc.dims.x) || p.y >= int(pc.dims.y)) {
+        return;
+    }
+    g_pixel = p;
+    g_frame = pc.dims.w;
+    if (pc.env.w < 0.5) {
+        // The primary pass: one sample per pixel, at this frame's offset (the history averages the frames).
+        PrimarySample r = trace_sample(p, halton_offset(pc.dims.w % 16u + 1u));
+        imageStore(out_aux, p, r.depth > 0.0 ? vec4(r.position, 1.0) : vec4(0.0));
+        if (r.depth < 0.0) {
+            imageStore(out_color, p, vec4(0.0, 0.0, 0.0, -1.0));
+            imageStore(out_reflect, p, vec4(0.0));
+        } else if (r.kind == 2.0) {
+            // A rasterised surface: the rasteriser draws it, and this is only its reflection.
+            imageStore(out_color, p, vec4(0.0, 0.0, 0.0, r.depth));
+            imageStore(out_reflect, p, vec4(r.reflection, 2.0));
+        } else {
+            // A Raytraced hit: its coverage is 1 (the reflection image's r; see the composite).
+            imageStore(out_color, p, vec4(r.colour, r.depth));
+            imageStore(out_reflect, p, vec4(1.0, 0.0, 0.0, 1.0));
+        }
+        return;
+    }
+    // The sparse pass (ATAA): a flagged pixel takes SPARSE_SAMPLES more samples, averaged over the samples that
+    // hit something. The offsets follow the frame's pattern, so consecutive frames add new positions.
+    if (imageLoad(flagged, p).r < 0.5) {
+        return;
+    }
+    int samples = int(pc.forward.w + 0.5);
+    if (samples == 0) {
+        return;
+    }
+    vec3 colour = vec3(0.0);
+    vec3 reflection = vec3(0.0);
+    vec3 position = vec3(0.0);
+    float depth = 0.0;
+    float kind = 0.0;
+    float hits = 0.0;
+    for (int i = 0; i < samples; i++) {
+        PrimarySample r = trace_sample(p, halton_offset((pc.dims.w * uint(samples) + uint(i)) % 16u + 1u));
+        if (r.depth > 0.0) {
+            colour += r.colour;
+            reflection += r.reflection;
+            position += r.position;
+            depth += r.depth;
+            kind = r.kind;
+            hits += 1.0;
+        }
+    }
+    if (hits < 0.5) {
+        return;  // no sample hit anything: the primary pass's result stands
+    }
+    colour /= hits;
+    reflection /= hits;
+    position /= hits;
+    depth /= hits;
+    imageStore(out_aux, p, vec4(position, 1.0));
+    if (kind == 2.0) {
+        imageStore(out_color, p, vec4(0.0, 0.0, 0.0, depth));
+        imageStore(out_reflect, p, vec4(reflection, 2.0));
+    } else {
+        // The coverage: the share of this pixel's samples that hit a Raytraced surface (the rest saw what is behind).
+        imageStore(out_color, p, vec4(colour, depth));
+        imageStore(out_reflect, p, vec4(hits / float(samples), 0.0, 0.0, 1.0));
+    }
+}

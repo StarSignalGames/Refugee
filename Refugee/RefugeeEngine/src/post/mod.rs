@@ -8,7 +8,10 @@
 //! Add one with [`PostStack::add`]; get it back to change it with [`PostStack::get_mut`].
 
 mod bloom;
+mod gi;
+mod depth_of_field;
 mod motion_blur;
+mod raytrace;
 
 use std::any::Any;
 
@@ -17,7 +20,10 @@ use gpu_allocator::MemoryLocation;
 use gpu_allocator::vulkan::Allocation;
 
 pub use bloom::Bloom;
+pub use gi::GlobalIllumination;
+pub use depth_of_field::DepthOfField;
 pub use motion_blur::MotionBlur;
+pub use raytrace::{RayTracing, RayTracingQuality, RtCamera};
 
 use crate::renderer::{DEPTH_FORMAT, FRAMES_IN_FLIGHT};
 use crate::Graphics;
@@ -33,9 +39,11 @@ const OUTPUT_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_output.frag.sp
 /// Descriptor sets one frame can allocate for its passes (each pass takes one).
 const SETS_PER_FRAME: u32 = 256;
 /// Image inputs every pass can read (bindings 0 to 3).
-const INPUTS: usize = 4;
+const INPUTS: usize = 5;
 /// The format of the motion pass's velocity target: screen-space motion, in UV units.
-pub const VELOCITY_FORMAT: vk::Format = vk::Format::R16G16_SFLOAT;
+// 32-bit: a slow surface moves a tiny fraction of a pixel per frame, which 16-bit floats cannot
+// hold steadily (they flicker between zero and their smallest steps).
+pub const VELOCITY_FORMAT: vk::Format = vk::Format::R32G32_SFLOAT;
 
 /// The push constants every post pass takes (see `shaders/post_common.glsl`).
 #[repr(C)]
@@ -47,20 +55,29 @@ pub struct PostPush {
     pub params: [f32; 4],
     /// A colour (the bloom's tint).
     pub tint: [f32; 4],
+    /// Three rows of a transform (the indirect light's reprojection). Passes that do not use them
+    /// leave them zero; a shader reads only the part of this block it declares.
+    pub ext: [[f32; 4]; 3],
 }
 
 impl PostPush {
     /// The push constants for a pass writing a target of `extent`, with the given parameters.
     pub fn for_target(extent: vk::Extent2D, params: [f32; 4], tint: [f32; 3]) -> Self {
         let (w, h) = (extent.width.max(1) as f32, extent.height.max(1) as f32);
-        Self { screen: [1.0 / w, 1.0 / h, w, h], params, tint: [tint[0], tint[1], tint[2], 0.0] }
+        Self { screen: [1.0 / w, 1.0 / h, w, h], params, tint: [tint[0], tint[1], tint[2], 0.0], ext: [[0.0; 4]; 3] }
+    }
+
+    /// The same push constants with a transform's rows in `ext`.
+    pub fn with_rows(mut self, rows: [[f32; 4]; 3]) -> Self {
+        self.ext = rows;
+        self
     }
 }
 
 /// What every post process has in common: its name, and whether it runs.
 pub struct PostBase {
     name: &'static str,
-    enabled: bool,
+    pub(crate) enabled: bool,
 }
 
 impl PostBase {
@@ -234,8 +251,11 @@ pub(crate) struct MotionTargets {
 /// the depth views of this frame.
 #[derive(Clone, Copy)]
 pub struct SceneInputs {
+    /// The motion pass's velocity and depth (valid only in frames the motion pass drew).
     pub velocity: vk::ImageView,
     pub depth: vk::ImageView,
+    /// The scene's own depth, from the frame's main pass (always valid).
+    pub scene_depth: vk::ImageView,
 }
 
 /// What a post process records with: the command buffer, and the passes it can draw.
@@ -261,6 +281,12 @@ impl PostContext<'_> {
     pub fn end(&self, target: &PostImage) {
         self.end_rendering();
         unsafe { to_sampled(self.device, self.cmd, target.image) };
+    }
+
+    /// Records compute work into the frame (for a pass that is not a picture: ray tracing). The
+    /// callback gets the frame's command buffer and the device.
+    pub fn compute(&self, record: impl FnOnce(vk::CommandBuffer, &Device)) {
+        record(self.cmd, self.device);
     }
 
     /// Draws one full-screen triangle with `pipeline`, reading up to four images (bindings 0
@@ -487,7 +513,7 @@ impl PostStack {
 
     /// Runs the chain for `frame`: the scene through each enabled effect, then onto `target` (the
     /// swapchain image, already a colour attachment). The scene must have been drawn.
-    pub(crate) fn run(&mut self, gfx: &Graphics, cmd: vk::CommandBuffer, frame: usize, target: vk::ImageView) -> Result<()> {
+    pub(crate) fn run(&mut self, gfx: &Graphics, cmd: vk::CommandBuffer, frame: usize, target: vk::ImageView, scene_depth: vk::ImageView) -> Result<()> {
         let device = gfx.device();
         unsafe {
             device.reset_descriptor_pool(self.pools[frame], vk::DescriptorPoolResetFlags::empty())?;
@@ -495,7 +521,7 @@ impl PostStack {
         }
         let cx = PostContext { device, cmd, pool: self.pools[frame], set_layout: self.set_layout, layout: self.layout, sampler: self.sampler };
         let mut src = self.scene[frame].view;
-        let scene = SceneInputs { velocity: self.motion[frame].0.view(), depth: self.motion[frame].1.view() };
+        let scene = SceneInputs { velocity: self.motion[frame].0.view(), depth: self.motion[frame].1.view(), scene_depth };
         let mut last = None;
         for process in self.processes.iter_mut().filter(|p| p.enabled()) {
             // Write the picture not being read: the scene, or the other pong.

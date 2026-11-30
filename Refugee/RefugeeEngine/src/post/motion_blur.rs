@@ -32,6 +32,10 @@ pub struct MotionBlur {
     base: PostBase,
     pub shutter: f32,
     pub frame_seconds: f32,
+    /// The camera's near and far planes, so depths are compared in scene units (set them to the
+    /// camera's own; the defaults suit the lab's cameras).
+    pub near: f32,
+    pub far: f32,
     tile_pipeline: vk::Pipeline,
     neighbour_pipeline: vk::Pipeline,
     blur_pipeline: vk::Pipeline,
@@ -46,6 +50,8 @@ impl MotionBlur {
             base: PostBase::new("Motion blur", enabled),
             shutter: 0.5,
             frame_seconds: 1.0 / 60.0,
+            near: 0.1,
+            far: 500.0,
             tile_pipeline: setup.pipeline(TILE_FRAG_SPV, VELOCITY_FORMAT)?,
             neighbour_pipeline: setup.pipeline(NEIGHBOUR_FRAG_SPV, VELOCITY_FORMAT)?,
             blur_pipeline: setup.pipeline(BLUR_FRAG_SPV, HDR_FORMAT)?,
@@ -95,6 +101,8 @@ impl PostProcess for MotionBlur {
         let full_px = [full.width as f32, full.height as f32, 0.0, 0.0];
         // The exposure over this frame's own time: how much a frame's motion is stretched.
         let exposure_scale = self.shutter * FILM_FRAME_SECONDS / self.frame_seconds.max(1e-4);
+        // MB_DEBUG=1 shows the blur as colour (for finding flicker); off otherwise.
+        let debug = if std::env::var("MB_DEBUG").is_ok() { 1.0 } else { 0.0 };
 
         // 1. The fastest velocity in each tile.
         cx.begin(tile);
@@ -117,7 +125,7 @@ impl PostProcess for MotionBlur {
         cx.draw(
             self.blur_pipeline,
             &[src, scene.velocity, neighbour.view(), scene.depth],
-            PostPush::for_target(full, [exposure_scale, full.width as f32, full.height as f32, 0.0], [0.0; 3]),
+            PostPush::for_target(full, [exposure_scale, full.width as f32, full.height as f32, debug], [self.near, self.far, 0.0]),
         )?;
         cx.end(dst);
         Ok(())

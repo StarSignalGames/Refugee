@@ -31,7 +31,9 @@ pub struct RfMeshNode {
     pub parent: Option<usize>,
     /// Transform relative to the parent (or to the world, for a root).
     pub transform: Mat4,
-    pub mesh: Mesh,
+    /// The geometry. Nodes that share a mesh share this `Rc` (a glTF mesh placed many times is one
+    /// mesh drawn many times, which the renderer draws instanced).
+    pub mesh: Rc<Mesh>,
 }
 
 #[derive(Debug)]
@@ -64,7 +66,9 @@ pub fn load(path: impl AsRef<Path>) -> Result<Vec<RfMeshNode>, RfMeshError> {
     let mut nodes = parse(&std::fs::read(path)?)?;
     let folder = path.parent().unwrap_or(Path::new(""));
     for node in nodes.iter_mut() {
-        for sub in node.mesh.submeshes.iter_mut().filter(|s| !s.texture.is_empty()) {
+        // Parsing gave each node its own mesh, so it is unshared here and can be changed.
+        let mesh = Rc::make_mut(&mut node.mesh);
+        for sub in mesh.submeshes.iter_mut().filter(|s| !s.texture.is_empty()) {
             sub.maps = Some(textures::find_maps(&folder.join(&sub.texture)));
         }
     }
@@ -140,7 +144,7 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
         let submeshes = submeshes_raw
             .into_iter()
             .map(|(texture, index_count)| {
-                let sub = Submesh { texture, first_index: first, index_count, maps: None };
+                let sub = Submesh { texture, first_index: first, index_count, maps: None, alpha_mask: None, factors: None };
                 first = first.saturating_add(index_count);
                 sub
             })
@@ -148,7 +152,7 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
 
         let mesh = Mesh { name: name.clone(), vertices, indices, submeshes };
         mesh.validate().map_err(|e| RfMeshError::Format(format!("mesh {index} ({name:?}): {e}")))?;
-        nodes.push(RfMeshNode { name, parent, transform, mesh });
+        nodes.push(RfMeshNode { name, parent, transform, mesh: Rc::new(mesh) });
     }
     if r.pos != bytes.len() {
         return Err(RfMeshError::Format(format!("{} unexpected bytes after the last mesh", bytes.len() - r.pos)));
@@ -174,7 +178,7 @@ pub fn instantiate(scene: &mut SceneGraph, nodes: Vec<RfMeshNode>, parent: Optio
         let id = scene.add(name, scene_parent)?;
         let graph_node = scene.get_mut(id)?;
         graph_node.transform = Transform::from_matrix(transform);
-        graph_node.add_component(StaticMeshComponent::new(Rc::new(mesh)));
+        graph_node.add_component(StaticMeshComponent::new(mesh));
         ids.push(id);
     }
     Some(ids)
@@ -295,7 +299,7 @@ mod tests {
         assert_eq!((t.x, t.y, t.z), (1.0, 2.0, 3.0));
         assert_eq!(nodes[0].mesh.vertices.len(), 3);
         assert_eq!(nodes[0].mesh.indices, vec![0, 1, 2]);
-        assert_eq!(nodes[0].mesh.submeshes, vec![Submesh { texture: "brick.png".into(), first_index: 0, index_count: 3, maps: None }]);
+        assert_eq!(nodes[0].mesh.submeshes, vec![Submesh { texture: "brick.png".into(), first_index: 0, index_count: 3, maps: None, alpha_mask: None, factors: None }]);
         assert_eq!(nodes[1].mesh.submeshes[0].texture, "");
         assert_eq!(nodes[0].mesh.vertices[1].position, [1.0, 0.0, 0.0]);
         assert_eq!(nodes[0].mesh.vertices[2].uv, [0.0, 1.0]);

@@ -17,6 +17,8 @@ pub(crate) struct GpuShared {
     allocator: ManuallyDrop<Mutex<Allocator>>,
     /// Command pool for one-off upload/transfer work (separate from per-frame pools).
     upload_pool: vk::CommandPool,
+    /// The acceleration structure loader, when the GPU can ray trace.
+    pub accel: Option<khr::acceleration_structure::Device>,
 }
 
 impl Drop for GpuShared {
@@ -45,6 +47,7 @@ impl Graphics {
         queue_family: u32,
         allocator: Allocator,
         push_descriptor: khr::push_descriptor::Device,
+        accel: Option<khr::acceleration_structure::Device>,
     ) -> Result<Self> {
         let upload_pool = unsafe {
             device.create_command_pool(
@@ -61,8 +64,19 @@ impl Graphics {
                 push_descriptor,
                 allocator: ManuallyDrop::new(Mutex::new(allocator)),
                 upload_pool,
+                accel,
             }),
         })
+    }
+
+    /// The acceleration structure loader, when the GPU can ray trace (see [`supports_ray_tracing`](Self::supports_ray_tracing)).
+    pub fn acceleration(&self) -> Option<&khr::acceleration_structure::Device> {
+        self.shared.accel.as_ref()
+    }
+
+    /// Whether the GPU can ray trace.
+    pub fn supports_ray_tracing(&self) -> bool {
+        self.shared.accel.is_some()
     }
 
     pub(crate) fn device(&self) -> &Device {

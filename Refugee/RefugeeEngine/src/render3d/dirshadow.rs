@@ -1,24 +1,22 @@
-//! Directional-light shadows: a scrolling exponential variance shadow map (EVSM).
+//! Directional-light shadows: scrolling cascades of raw light-space depth.
 //!
-//! Each shadow-casting directional light keeps one map between frames. It covers a square window
-//! of the light's view centred near a focus point (usually the camera), with the window's origin
-//! snapped to whole texels, so shadows do not shimmer as the camera moves.
+//! Each shadow-casting directional light keeps three cascades, near to far. A cascade is a square
+//! window of the light's view, centred near a focus point (usually the camera), with its origin
+//! snapped to whole texels so shadows do not shimmer as the camera moves.
 //!
-//! The map is addressed toroidally: a position's texel is its light-space position divided by the
-//! texel size, wrapped around the map. When the window scrolls, the texels still inside it keep
-//! their place and stay valid, so only the newly exposed strips are rendered and re-blurred (no
-//! copy). Everything is redrawn when the light turns, the quality or window size changes, or the
-//! caller says the scene moved.
+//! The window is addressed toroidally: a position's texel is its light-space position divided by
+//! the texel size, wrapped around the map. When the window scrolls, the texels still inside it keep
+//! their depth, so only the newly exposed strips are rendered. Nothing else depends on them: the
+//! map holds plain depth (no blur, no moments), so a texel is valid exactly when it was drawn.
+//! Everything is redrawn when the light turns or the quality changes, or when the caller says the
+//! scene moved.
 //!
-//! An update renders light-space depth (depth only, which is fast, four samples per texel) into the
-//! dirty texels and the margin the blur reads around them, then a separable Gaussian blur turns
-//! depth into EVSM moments (exp(c d), exp(c d)^2) in two passes, the first averaging each texel's
-//! samples (so occluder edges fall between texels instead of on the texel grid).
-//! The lit pass reads the moments with linear filtering and applies Chebyshev's inequality, which
-//! gives soft edges for one texture read per pixel. 32-bit moments allow a large exponent, which
-//! keeps light bleeding (where shadows overlap) low; a small cut-off removes what remains.
+//! The lit pass filters at lookup instead: it takes a small disk of taps around the shaded point,
+//! each compared with the depth stored at its own texel (percentage-closer filtering, as the point
+//! lights do). A margin is kept clear of the window's edges, so every tap reads a texel this window
+//! holds. Near the edge of a cascade the lookup fades into the next one out.
 
-use ash::{Device, vk};
+use ash::vk;
 use glam::{Mat4, Vec3, Vec4};
 use gpu_allocator::MemoryLocation;
 use gpu_allocator::vulkan::Allocation;
@@ -36,6 +34,38 @@ pub(crate) const CASCADES: usize = 3;
 /// How far each cascade reaches, as a fraction of the shadow distance. Its window grows with its
 /// reach, so its texels do too: about 2.5 times larger from one cascade to the next.
 pub(crate) const CASCADE_SPLITS: [f32; CASCADES] = [0.15, 0.4, 1.0];
+
+/// The sun's direction is snapped to this many degrees (in elevation and azimuth), so a slowly
+/// turning sun rebuilds its maps in steps rather than every frame. The lit pass uses the snapped
+/// direction too, so shadows and shading agree.
+pub(crate) const SUN_STEP_DEGREES: f32 = 0.25;
+
+/// The unit direction, snapped to the sun's step (see [`SUN_STEP_DEGREES`]).
+pub(crate) fn quantize_direction(d: Vec3) -> Vec3 {
+    let step = SUN_STEP_DEGREES.to_radians();
+    let elevation = (d.y.clamp(-1.0, 1.0)).asin();
+    let azimuth = d.z.atan2(d.x);
+    let e = (elevation / step).round() * step;
+    let a = (azimuth / step).round() * step;
+    Vec3::new(a.cos() * e.cos(), e.sin(), a.sin() * e.cos())
+}
+
+/// Whether a world-space bounding sphere reaches the light-space rectangle of `piece`, the texels a
+/// depth draw covers. Depth is not tested: the depth range covers the whole scene.
+pub(crate) fn sphere_reaches_piece(sphere: [f32; 4], piece: TexelRect, texel: f32, basis: (Vec3, Vec3, Vec3)) -> bool {
+    let (right, up, _) = basis;
+    let center = Vec3::new(sphere[0], sphere[1], sphere[2]);
+    let (cx, cy, r) = (center.dot(right), center.dot(up), sphere[3]);
+    let (x0, x1) = (piece.x0 as f32 * texel, piece.x1 as f32 * texel);
+    let (y0, y1) = (piece.y0 as f32 * texel, piece.y1 as f32 * texel);
+    cx + r >= x0 && cx - r <= x1 && cy + r >= y0 && cy - r <= y1
+}
+
+/// The resolution of cascade `cascade` (0 near, the last far) for a base resolution. The far
+/// cascade covers the whole shadow distance, so its texels are larger already: half the resolution.
+pub(crate) fn cascade_resolution(cascade: usize, base: u32) -> u32 {
+    if cascade + 1 == CASCADES { (base / 2).max(512) } else { base }
+}
 
 /// What the camera sees, for fitting the directional shadow cascades to it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,21 +86,6 @@ impl ShadowView {
     pub(crate) fn cascade_windows(&self) -> [(Vec3, f32); CASCADES] {
         CASCADE_SPLITS.map(|split| shadow_window_for_view(self.position, self.forward, self.fov_y, self.aspect, self.distance * split))
     }
-}
-
-/// Samples per texel of the light-space depth. The blur averages them, so a texel an occluder's
-/// edge only partly covers holds that part of it: edges land between texels, not on the texel
-/// grid, and do not show it as a staircase. `vsm_resolve.frag` reads this many.
-pub(crate) const DEPTH_SAMPLES: vk::SampleCountFlags = vk::SampleCountFlags::TYPE_4;
-
-/// Format of the blurred moments: two 32-bit floats per texel.
-pub(crate) const MOMENTS_FORMAT: vk::Format = vk::Format::R32G32_SFLOAT;
-/// EVSM warp exponent. 40 is safe for 32-bit floats: exp(80) still fits.
-pub(crate) const EVSM_EXPONENT: f32 = 40.0;
-
-/// The blur's Gaussian sigma, in texels, for a radius in taps. `vsm_blur.frag` uses the same.
-pub(crate) fn blur_sigma(radius: u32) -> f32 {
-    (radius as f32 * 0.5).max(0.5)
 }
 
 /// The light's basis (right, up, forward) for a unit direction towards the light. The shader
@@ -127,19 +142,6 @@ impl TexelRect {
 
     pub fn area(&self) -> u64 {
         if self.is_empty() { 0 } else { ((self.x1 - self.x0) * (self.y1 - self.y0)) as u64 }
-    }
-
-    /// Grown by `dx` and `dy` texels on each side, but never wider or taller than the map (a
-    /// larger rectangle would wrap onto itself).
-    pub fn expand(self, dx: i64, dy: i64, res: i64) -> Self {
-        let mut r = Self { x0: self.x0 - dx, y0: self.y0 - dy, x1: self.x1 + dx, y1: self.y1 + dy };
-        if r.x1 - r.x0 > res {
-            r.x1 = r.x0 + res;
-        }
-        if r.y1 - r.y0 > res {
-            r.y1 = r.y0 + res;
-        }
-        r
     }
 }
 
@@ -244,10 +246,12 @@ pub struct DirShadowStatus {
     pub texels_rendered: u64,
     /// Map edge length, in texels.
     pub resolution: u32,
-    /// Taps of the blur in each direction (2 * radius + 1).
-    pub blur_taps: u32,
+    /// Filter taps the lit pass takes per pixel.
+    pub filter_taps: u32,
     /// Window size, in world units.
     pub extent: f32,
+    /// Mesh draw calls issued for this cascade this frame.
+    pub draws: u32,
 }
 
 struct GpuImage {
@@ -257,16 +261,7 @@ struct GpuImage {
 }
 
 impl GpuImage {
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        gfx: &Graphics,
-        name: &str,
-        format: vk::Format,
-        usage: vk::ImageUsageFlags,
-        aspect: vk::ImageAspectFlags,
-        res: u32,
-        samples: vk::SampleCountFlags,
-    ) -> Result<Self> {
+    fn new(gfx: &Graphics, name: &str, format: vk::Format, usage: vk::ImageUsageFlags, aspect: vk::ImageAspectFlags, res: u32) -> Result<Self> {
         let device = gfx.device();
         let image = unsafe {
             device.create_image(
@@ -276,7 +271,7 @@ impl GpuImage {
                     .extent(vk::Extent3D { width: res, height: res, depth: 1 })
                     .mip_levels(1)
                     .array_layers(1)
-                    .samples(samples)
+                    .samples(vk::SampleCountFlags::TYPE_1)
                     .tiling(vk::ImageTiling::OPTIMAL)
                     .usage(usage)
                     .sharing_mode(vk::SharingMode::EXCLUSIVE)
@@ -318,69 +313,49 @@ impl GpuImage {
     }
 }
 
-fn repeat_sampler(device: &Device, filter: vk::Filter) -> Result<vk::Sampler> {
-    Ok(unsafe {
-        device.create_sampler(
-            &vk::SamplerCreateInfo::default()
-                .mag_filter(filter)
-                .min_filter(filter)
-                .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
-                .address_mode_u(vk::SamplerAddressMode::REPEAT)
-                .address_mode_v(vk::SamplerAddressMode::REPEAT)
-                .address_mode_w(vk::SamplerAddressMode::REPEAT)
-                .max_lod(0.0),
-            None,
-        )?
-    })
-}
-
-/// One cascade of a directional light's shadow: its map and what it currently holds.
+/// One cascade of a directional light's shadow: the persistent depth map and what it holds.
 pub(crate) struct DirShadowMap {
     gfx: Graphics,
     pub(crate) resolution: u32,
-    /// Moments after both blurs: what the lit pass samples. Kept between frames (scrolling
-    /// redraws only the newly exposed strips).
-    moments: GpuImage,
-    linear: vk::Sampler,
+    /// Light-space depth, `DEPTH_FORMAT`. Kept between frames: scrolling redraws only the newly
+    /// exposed strips. The lit pass reads it with `texelFetch`, so the sampler is only a placeholder.
+    depth: GpuImage,
+    sampler: vk::Sampler,
     /// The window origin (texels) of what the map holds; `None` before the first update.
     pub(crate) origin: Option<(i64, i64)>,
     pub(crate) to_light: Vec3,
     pub(crate) extent: f32,
     pub(crate) z0: f32,
     pub(crate) z1: f32,
-    pub(crate) blur_radius: u32,
 }
 
 impl DirShadowMap {
     pub(crate) fn new(gfx: &Graphics, resolution: u32) -> Result<Self> {
         let device = gfx.device();
-        let color = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
-        let moments = GpuImage::new(
+        let depth = GpuImage::new(
             gfx,
-            "dir shadow moments",
-            MOMENTS_FORMAT,
-            color,
-            vk::ImageAspectFlags::COLOR,
+            "dir shadow depth",
+            DEPTH_FORMAT,
+            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            vk::ImageAspectFlags::DEPTH,
             resolution,
-            vk::SampleCountFlags::TYPE_1,
         )?;
-        let linear = repeat_sampler(&device, vk::Filter::LINEAR)?;
-        Ok(Self {
-            gfx: gfx.clone(),
-            resolution,
-            moments,
-            linear,
-            origin: None,
-            to_light: Vec3::ZERO,
-            extent: 0.0,
-            z0: 0.0,
-            z1: 0.0,
-            blur_radius: 0,
-        })
+        let sampler = unsafe {
+            device.create_sampler(
+                &vk::SamplerCreateInfo::default()
+                    .mag_filter(vk::Filter::NEAREST)
+                    .min_filter(vk::Filter::NEAREST)
+                    .address_mode_u(vk::SamplerAddressMode::REPEAT)
+                    .address_mode_v(vk::SamplerAddressMode::REPEAT)
+                    .max_lod(0.0),
+                None,
+            )?
+        };
+        Ok(Self { gfx: gfx.clone(), resolution, depth, sampler, origin: None, to_light: Vec3::ZERO, extent: 0.0, z0: 0.0, z1: 0.0 })
     }
 
-    pub(crate) fn moments_image(&self) -> (vk::Image, vk::ImageView) {
-        (self.moments.image, self.moments.view)
+    pub(crate) fn depth_image(&self) -> (vk::Image, vk::ImageView) {
+        (self.depth.image, self.depth.view)
     }
 
     /// One texel's size in world units.
@@ -388,54 +363,34 @@ impl DirShadowMap {
         self.extent / self.resolution as f32
     }
 
-    /// The lit pass's view of this cascade: window origin x and y, window size, and the blur's
-    /// Gaussian sigma in world units (for the receiver-plane correction). Only meaningful after
-    /// an update.
+    /// The lit pass's view of this cascade: window origin x and y, window size, and the texel size
+    /// in world units. Only meaningful after an update.
     pub(crate) fn window_params(&self) -> [f32; 4] {
         let texel = self.texel();
         let (ox, oy) = self.origin.unwrap_or((0, 0));
-        [ox as f32 * texel, oy as f32 * texel, self.extent, blur_sigma(self.blur_radius) * texel]
+        [ox as f32 * texel, oy as f32 * texel, self.extent, texel]
     }
 
-    /// The blurred moments and their (linear, repeating) sampler, for the lit pass.
-    pub(crate) fn moments_for_lighting(&self) -> (vk::ImageView, vk::Sampler) {
-        (self.moments.view, self.linear)
+    /// The depth map and its sampler, for the lit pass.
+    pub(crate) fn depth_for_lighting(&self) -> (vk::ImageView, vk::Sampler) {
+        (self.depth.view, self.sampler)
     }
 }
 
 impl Drop for DirShadowMap {
     fn drop(&mut self) {
         let gfx = self.gfx.clone();
-        unsafe { gfx.device().destroy_sampler(self.linear, None) };
-        self.moments.destroy(&gfx);
+        unsafe { gfx.device().destroy_sampler(self.sampler, None) };
+        self.depth.destroy(&gfx);
     }
 }
 
-/// The working images an update goes through, shared by all of a light's cascades (they update
-/// one after another): the multisampled light-space depth, and the half-blurred moments between
-/// the two blur passes. Neither needs to outlive an update.
-pub(crate) struct UpdateScratch {
-    pub(crate) depth_image: vk::Image,
-    pub(crate) depth_view: vk::ImageView,
-    /// The horizontal blur's input: the depth samples.
-    pub(crate) depth_set: vk::DescriptorSet,
-    pub(crate) blur_image: vk::Image,
-    pub(crate) blur_view: vk::ImageView,
-    /// The vertical blur's input.
-    pub(crate) blur_set: vk::DescriptorSet,
-}
-
-/// One directional light's shadow: its cascades (near first), the working images they share, and
-/// the lit pass's set 2, which holds every cascade's moments.
+/// One directional light's shadow: its cascades (near first) and the lit pass's set 2, which holds
+/// every cascade's depth.
 pub(crate) struct DirLight {
     gfx: Graphics,
     pool: vk::DescriptorPool,
     pub(crate) cascades: Vec<DirShadowMap>,
-    depth: GpuImage,
-    blur: GpuImage,
-    nearest: vk::Sampler,
-    depth_set: vk::DescriptorSet,
-    blur_set: vk::DescriptorSet,
     pub(crate) lit_set: vk::DescriptorSet,
 }
 
@@ -444,51 +399,17 @@ impl DirLight {
         gfx: &Graphics,
         resolution: u32,
         pool: vk::DescriptorPool,
-        blur_layout: vk::DescriptorSetLayout,
         shadow_layout: vk::DescriptorSetLayout,
         default_cube: (vk::ImageView, vk::Sampler),
     ) -> Result<Self> {
-        let device = gfx.device();
-        let cascades = (0..CASCADES).map(|_| DirShadowMap::new(gfx, resolution)).collect::<Result<Vec<_>>>()?;
-        let depth = GpuImage::new(
-            gfx,
-            "dir shadow depth",
-            DEPTH_FORMAT,
-            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
-            vk::ImageAspectFlags::DEPTH,
-            resolution,
-            DEPTH_SAMPLES,
-        )?;
-        let blur = GpuImage::new(
-            gfx,
-            "dir shadow blur",
-            MOMENTS_FORMAT,
-            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
-            vk::ImageAspectFlags::COLOR,
-            resolution,
-            vk::SampleCountFlags::TYPE_1,
-        )?;
-        let nearest = repeat_sampler(&device, vk::Filter::NEAREST)?;
-        let depth_set = super::write_flat_set(&device, pool, blur_layout, depth.view, nearest)?;
-        let blur_set = super::write_flat_set(&device, pool, blur_layout, blur.view, nearest)?;
-        let flats = [cascades[0].moments_for_lighting(), cascades[1].moments_for_lighting(), cascades[2].moments_for_lighting()];
-        let lit_set = super::write_shadow_set(&device, pool, shadow_layout, default_cube, flats, default_cube)?;
-        Ok(Self { gfx: gfx.clone(), pool, cascades, depth, blur, nearest, depth_set, blur_set, lit_set })
+        let cascades = (0..CASCADES).map(|i| DirShadowMap::new(gfx, cascade_resolution(i, resolution))).collect::<Result<Vec<_>>>()?;
+        let flats = [cascades[0].depth_for_lighting(), cascades[1].depth_for_lighting(), cascades[2].depth_for_lighting()];
+        let lit_set = super::write_shadow_set(&gfx.device(), pool, shadow_layout, default_cube, flats, default_cube)?;
+        Ok(Self { gfx: gfx.clone(), pool, cascades, lit_set })
     }
 
     pub(crate) fn resolution(&self) -> u32 {
         self.cascades[0].resolution
-    }
-
-    pub(crate) fn scratch(&self) -> UpdateScratch {
-        UpdateScratch {
-            depth_image: self.depth.image,
-            depth_view: self.depth.view,
-            depth_set: self.depth_set,
-            blur_image: self.blur.image,
-            blur_view: self.blur.view,
-            blur_set: self.blur_set,
-        }
     }
 
     /// Whether every cascade holds a map (so the lit pass can use them).
@@ -496,17 +417,20 @@ impl DirLight {
         self.cascades.iter().all(|c| c.origin.is_some())
     }
 
-    /// The lit pass's parameters: each cascade's window (origin x, y, size, blur sigma), near
+    /// The lit pass's parameters: each cascade's window (origin x, y, size, texel size), near
     /// first, then the depth at 0 and 1 / depth range (shared: every cascade covers the scene's
     /// whole depth along the light).
-    pub(crate) fn lit_params(&self) -> [f32; 4 * CASCADES + 2] {
-        let mut out = [0.0; 4 * CASCADES + 2];
+    pub(crate) fn lit_params(&self) -> [f32; 4 * CASCADES + 5] {
+        let mut out = [0.0; 4 * CASCADES + 5];
         for (i, cascade) in self.cascades.iter().enumerate() {
             out[i * 4..i * 4 + 4].copy_from_slice(&cascade.window_params());
         }
         let depth = &self.cascades[0];
         out[4 * CASCADES] = depth.z0;
         out[4 * CASCADES + 1] = 1.0 / (depth.z1 - depth.z0).max(1e-6);
+        // The direction the maps were drawn for (towards the light), after the sun's step.
+        let to_light = depth.to_light.to_array();
+        out[4 * CASCADES + 2..4 * CASCADES + 5].copy_from_slice(&to_light);
         out
     }
 }
@@ -516,12 +440,8 @@ impl Drop for DirLight {
         // The cascades are dropped after this, with the images the lit set refers to.
         let gfx = self.gfx.clone();
         unsafe {
-            let device = gfx.device();
-            let _ = device.free_descriptor_sets(self.pool, &[self.lit_set, self.depth_set, self.blur_set]);
-            device.destroy_sampler(self.nearest, None);
+            let _ = gfx.device().free_descriptor_sets(self.pool, &[self.lit_set]);
         }
-        self.depth.destroy(&gfx);
-        self.blur.destroy(&gfx);
     }
 }
 
@@ -549,10 +469,7 @@ mod tests {
         for (dx, dy) in [(0, 0), (3, 0), (-2, 0), (0, 4), (0, -1), (2, 3), (-3, 2), (1, -5), (-4, -4)] {
             let new = (old.0 + dx, old.1 + dy);
             let dirty = dirty_rects(Some(old), new, res);
-            let expected: HashSet<_> = texels(&[TexelRect::window(new, res)])
-                .difference(&texels(&[TexelRect::window(old, res)]))
-                .copied()
-                .collect();
+            let expected: HashSet<_> = texels(&[TexelRect::window(new, res)]).difference(&texels(&[TexelRect::window(old, res)])).copied().collect();
             assert_eq!(texels(&dirty), expected, "move ({dx}, {dy})");
             // No texel is drawn twice.
             assert_eq!(dirty.iter().map(|r| r.area()).sum::<u64>(), expected.len() as u64, "move ({dx}, {dy})");
@@ -594,9 +511,7 @@ mod tests {
             let (lx, ly) = (p.dot(right), p.dot(up));
             let (gx, gy) = ((lx / texel).floor() as i64, (ly / texel).floor() as i64);
             let Some(piece) = pieces.iter().find(|q| gx >= q.x0 && gx < q.x1 && gy >= q.y0 && gy < q.y1) else { continue };
-            // The lit pass: uv = light-space / (texel * res), repeated.
             let sample = ((lx / texel).rem_euclid(res as f32), (ly / texel).rem_euclid(res as f32));
-            // The shadow pass: through the piece's projection, into its viewport.
             let clip = piece_view_proj(*piece, texel, basis, z0, inv_range) * p.extend(1.0);
             let r = piece_rect(*piece, res);
             let drawn = (

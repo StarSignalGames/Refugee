@@ -4,10 +4,23 @@
 use crate::{MouseButton, Rect, SmartDraw};
 
 use super::control::{ControlBase, IControl, MouseEvent};
-use super::theme::{AppTheme, DefaultTheme, ThemeMetrics, WidgetState};
+use super::theme::{AppTheme, DefaultTheme, ThemeColor, ThemeMetrics, WidgetState};
 
 /// Pixels scrolled per notch of the mouse wheel.
 const WHEEL_STEP: f32 = 48.0;
+/// The square in the bottom-right corner that resizes a resizable window.
+const RESIZE_GRIP: f32 = 16.0;
+/// The smallest size a window can be resized to, in pixels.
+pub const MIN_WINDOW_SIZE: (f32, f32) = (140.0, 90.0);
+
+/// The size a window has after dragging its resize grip: the size it started at, plus how far
+/// the mouse moved since the grab, never smaller than [`MIN_WINDOW_SIZE`].
+fn resized(start: (f32, f32), grab: (f32, f32), mouse: (f32, f32)) -> (f32, f32) {
+    (
+        (start.0 + mouse.0 - grab.0).max(MIN_WINDOW_SIZE.0),
+        (start.1 + mouse.1 - grab.1).max(MIN_WINDOW_SIZE.1),
+    )
+}
 
 /// Where every part of a window is, for a given size, theme metrics and content height.
 /// Pure geometry (no drawing, no state), so it can be tested exactly. All rectangles are in
@@ -94,6 +107,7 @@ enum Part {
     None,
     Close,
     TitleBar,
+    Grip,
     Thumb,
     Track,
 }
@@ -120,6 +134,10 @@ pub struct IWindow {
     /// Width added to the window while its scrollbar shows.
     scroll_extra: f32,
     pressed_close: bool,
+    /// Whether the window can be resized from its bottom-right corner.
+    resizable: bool,
+    /// Where the resize grip was grabbed (window space) and the size the window had then.
+    resize_grab: Option<((f32, f32), (f32, f32))>,
 }
 
 impl IWindow {
@@ -139,6 +157,8 @@ impl IWindow {
             move_grab: None,
             scroll_extra: 0.0,
             pressed_close: false,
+            resizable: false,
+            resize_grab: None,
         }
     }
 
@@ -163,6 +183,21 @@ impl IWindow {
     pub fn with_close_button(mut self) -> Self {
         self.closable = true;
         self
+    }
+
+    /// Lets the user resize the window by dragging its bottom-right corner (and move it by its
+    /// title bar, as always). The window never gets smaller than [`MIN_WINDOW_SIZE`].
+    pub fn resizable(mut self) -> Self {
+        self.resizable = true;
+        self
+    }
+
+    pub fn set_resizable(&mut self, resizable: bool) {
+        self.resizable = resizable;
+    }
+
+    pub fn is_resizable(&self) -> bool {
+        self.resizable
     }
 
     /// Runs `callback` when the close button is clicked.
@@ -218,6 +253,8 @@ impl IWindow {
             Part::Close
         } else if self.has_title_bar() && layout.title_bar().contains(x, y) {
             Part::TitleBar
+        } else if self.resizable && grip_rect(layout.size).contains(x, y) {
+            Part::Grip
         } else if layout.scrollable() && layout.thumb(self.scroll).contains(x, y) {
             Part::Thumb
         } else if layout.scrollable() && layout.track().contains(x, y) {
@@ -233,6 +270,11 @@ impl IWindow {
             callback();
         }
     }
+}
+
+/// The resize grip: the square in the window's bottom-right corner.
+fn grip_rect(size: (f32, f32)) -> Rect {
+    Rect::new(size.0 - RESIZE_GRIP, size.1 - RESIZE_GRIP, RESIZE_GRIP, RESIZE_GRIP)
 }
 
 impl Default for IWindow {
@@ -295,6 +337,15 @@ impl IControl for IWindow {
                 theme.draw_close_button(sd, layout.close_button(), state);
             }
         }
+        if self.resizable {
+            // Three dots on the diagonal, the usual resize cue.
+            let accent = theme.color(ThemeColor::Accent);
+            for i in 0..3 {
+                let d = 4.0 + 4.0 * i as f32;
+                sd.draw_rect(Rect::new(rect.right() - d - 2.0, rect.bottom() - 3.0, 2.0, 2.0), accent);
+                sd.draw_rect(Rect::new(rect.right() - 3.0, rect.bottom() - d - 2.0, 2.0, 2.0), accent);
+            }
+        }
         if layout.scrollable() {
             let state = if self.drag.is_some() {
                 WidgetState::Pressed
@@ -312,7 +363,12 @@ impl IControl for IWindow {
     }
 
     fn on_mouse_move(&mut self, x: f32, y: f32) {
-        if let Some(grab) = self.drag {
+        if let Some((grab, start)) = self.resize_grab {
+            // The top-left corner stays put, so the grab point keeps its place in window space.
+            let (w, h) = resized(start, grab, (x, y));
+            self.base.rect.w = w;
+            self.base.rect.h = h;
+        } else if let Some(grab) = self.drag {
             let layout = self.layout();
             self.scroll = layout.scroll_for_thumb_top(y - grab);
         } else if let Some((gx, gy)) = self.move_grab {
@@ -335,6 +391,7 @@ impl IControl for IWindow {
         match self.part_at(e.x, e.y) {
             Part::Close => self.pressed_close = true,
             Part::TitleBar => self.move_grab = Some((e.x, e.y)),
+            Part::Grip => self.resize_grab = Some(((e.x, e.y), self.size())),
             Part::Thumb => self.drag = Some(e.y - layout.thumb(self.scroll).y),
             Part::Track => {
                 // Page up or down toward the click.
@@ -351,6 +408,7 @@ impl IControl for IWindow {
         if e.button == MouseButton::Left {
             self.drag = None;
             self.move_grab = None;
+            self.resize_grab = None;
         }
     }
 
@@ -479,6 +537,19 @@ mod tests {
         w.on_update(0.0, &DefaultTheme);
         assert!(!w.is_scrollable());
         assert!(approx(w.size().0, 200.0));
+    }
+
+    #[test]
+    fn resizing_follows_the_mouse_and_stops_at_the_minimum() {
+        assert_eq!(resized((200.0, 150.0), (190.0, 140.0), (230.0, 190.0)), (240.0, 200.0));
+        assert_eq!(resized((200.0, 150.0), (190.0, 140.0), (0.0, 0.0)), (MIN_WINDOW_SIZE.0, MIN_WINDOW_SIZE.1));
+    }
+
+    #[test]
+    fn the_grip_is_only_in_the_bottom_right_corner() {
+        let g = grip_rect((200.0, 150.0));
+        assert!(g.contains(199.0, 149.0));
+        assert!(!g.contains(100.0, 100.0));
     }
 
     #[test]
