@@ -18,7 +18,7 @@ use refugee_engine::render3d::Renderer3d;
 use refugee_engine::scene::textures::{MaterialFactors, PbrMaps, find_maps};
 use refugee_engine::scene::emitters::add_emitter_lights;
 use refugee_engine::scene::{CameraComponent, LightComponent, Mesh, NodeId, RenderType, SceneGraph, SkinInstance, StaticMeshComponent, Submesh, Transform, Vertex, gltf_import, rfmesh, rfskel};
-use refugee_engine::{AppState, ControlId, Environment, FontRole, GameUI, IButton, Input, KeyCode, PostStack, PreFrame, Rect, RayTracing, RayTracingQuality, RtCamera, SmartDraw, StateContext, ThemeColor};
+use refugee_engine::{AppState, ControlId, Environment, FontRole, GameUI, IButton, Input, KeyCode, PostStack, PreFrame, Rect, RayTracing, RayTracingQuality, RtCamera, SmartDraw, Volumetrics, StateContext, ThemeColor};
 
 /// The sky: an HDR environment (CC0, Poly Haven's kloofendal, sharp level). It is the skybox the
 /// rasteriser draws, and what the ray tracer's misses see.
@@ -51,7 +51,7 @@ use crate::render_test::FlyCamera;
 const FLY_SPEED: f32 = 4.0;
 
 /// A box centred on `centre` with half-sizes `half`, with one submesh using `factors` and `maps`.
-fn box_mesh(name: &str, centre: Vec3, half: Vec3, factors: MaterialFactors, maps: Option<PbrMaps>) -> Mesh {
+pub(crate) fn box_mesh(name: &str, centre: Vec3, half: Vec3, factors: MaterialFactors, maps: Option<PbrMaps>) -> Mesh {
     let faces: [(Vec3, Vec3, Vec3); 6] = [
         (Vec3::X, Vec3::Y, Vec3::Z),
         (Vec3::NEG_X, Vec3::Y, Vec3::NEG_Z),
@@ -80,13 +80,13 @@ fn box_mesh(name: &str, centre: Vec3, half: Vec3, factors: MaterialFactors, maps
 
 /// The factors of a textured material: the maps supply the colour, and the metallic and roughness
 /// factors scale their maps (or stand in for them when there is no map).
-fn textured(metallic: f32, roughness: f32) -> MaterialFactors {
+pub(crate) fn textured(metallic: f32, roughness: f32) -> MaterialFactors {
     MaterialFactors { base_color: [1.0; 4], emissive: [0.0; 3], emissive_strength: 1.0, metallic, roughness, transmission: 0.0 }
 }
 
 /// The maps of one of the downloaded PBR sets (CC0, from ambientCG), in `assets/pbr/<set>`. `prefix` is
 /// the set's file prefix, for example `Wood099_1K-JPG`.
-fn pbr_set(set: &str, prefix: &str) -> PbrMaps {
+pub(crate) fn pbr_set(set: &str, prefix: &str) -> PbrMaps {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/pbr").join(set).join(format!("{prefix}_Color.jpg"));
     find_maps(&path)
 }
@@ -103,7 +103,7 @@ fn quad_mesh(name: &str, centre: Vec3, half: f32, factors: MaterialFactors, maps
 }
 
 /// Adds a box as a node of the scene, with its render type.
-fn add_box(scene: &mut SceneGraph, root: NodeId, name: &str, centre: Vec3, half: Vec3, factors: MaterialFactors, maps: PbrMaps, render_type: RenderType) {
+pub(crate) fn add_box(scene: &mut SceneGraph, root: NodeId, name: &str, centre: Vec3, half: Vec3, factors: MaterialFactors, maps: PbrMaps, render_type: RenderType) {
     let mesh = Rc::new(box_mesh(name, centre, half, factors, Some(maps)));
     if let Some(id) = scene.add(name, Some(root)) {
         if let Some(node) = scene.get_mut(id) {
@@ -577,6 +577,11 @@ impl AppState for StateRaytrace {
             far: lens.far,
         };
         let renderer = self.renderer.as_ref();
+        // The volumetric haze takes the sun from the renderer (it needs the cascades this frame's shadow pass made).
+        let sun = renderer.and_then(|r| r.sun_volume(scene));
+        if let Some(volume) = post.get_mut::<Volumetrics>() {
+            volume.prepare(rt_camera, sun);
+        }
         if let Some(rt) = post.get_mut::<RayTracing>() {
             rt.set_environment(self.environment.as_ref().map(|env| env.cube().clone()));
             rt.set_quality(self.rt_quality);

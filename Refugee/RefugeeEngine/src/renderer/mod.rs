@@ -15,7 +15,7 @@ use gpu_allocator::vulkan::Allocation;
 use winit::window::Window;
 
 use crate::Screenshot;
-use crate::post::{Bloom, DepthOfField, GlobalIllumination, HDR_FORMAT, MotionBlur, PostStack, RayTracing};
+use crate::post::{Bloom, Clouds, DepthOfField, GlobalIllumination, HDR_FORMAT, MotionBlur, PostStack, RayTracing, Ssr, Taa, Volumetrics};
 use context::VulkanContext;
 use swapchain::{COLOR_RANGE, Swapchain};
 
@@ -151,7 +151,18 @@ impl Renderer {
         post.add(&gfx, |setup| GlobalIllumination::new(setup, false))?;
         // Ray tracing runs over the picture with the indirect light in, and is on only when the scene
         // has ray traced nodes (and the GPU can ray trace).
+        // The volumetric haze runs before ray tracing: it needs the rasterised depth, which the traced surfaces do not have
+        // (they keep their own colour in the ray tracing composite, without haze in this version).
+        post.add(&gfx, Volumetrics::new)?;
+        // The sky's clouds, seen from the camera: after the haze (they carry their own aerial perspective). Off until `prepare`d.
+        post.add(&gfx, Clouds::new)?;
         post.add(&gfx, RayTracing::new)?;
+        // The screen-space reflections add what the picture holds to its shiny surfaces; before the temporal anti-aliasing, which
+        // averages the noise of the rough ones. Off until switched on.
+        post.add(&gfx, |setup| Ssr::new(setup, false))?;
+        // The temporal anti-aliasing resolves the picture (the lit scene, the haze, the clouds, the ray traced surfaces) before the
+        // effects that work on the finished image: depth of field, motion blur, bloom. Off until switched on.
+        post.add(&gfx, |setup| Taa::new(setup, false))?;
         post.add(&gfx, |setup| DepthOfField::new(setup, false))?;
         post.add(&gfx, |setup| MotionBlur::new(setup, false))?;
         post.add(&gfx, |setup| Bloom::new(setup, false))?;

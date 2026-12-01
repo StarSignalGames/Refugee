@@ -1572,6 +1572,7 @@ dependencies = [
  "serde",
  "serde_json",
  "symphonia",
+ "ttf-parser",
  "windows-sys 0.61.2",
  "winit",
 ]
@@ -1585,6 +1586,13 @@ dependencies = [
 
 [[package]]
 name = "refugee_lab"
+version = "0.1.0"
+dependencies = [
+ "refugee_engine",
+]
+
+[[package]]
+name = "refugee_scene_test"
 version = "0.1.0"
 dependencies = [
  "refugee_engine",

@@ -15,6 +15,7 @@ use ash::vk;
 
 use super::{HDR_FORMAT, PostBase, PostContext, PostImage, PostProcess, PostPush, PostSetup, Result, SceneInputs};
 use crate::Graphics;
+use crate::properties::{Property, PropertyValue};
 use crate::scene::CameraComponent;
 
 const PREFILTER_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_dof_prefilter.frag.spv");
@@ -158,6 +159,32 @@ impl PostProcess for DepthOfField {
         cx.draw(self.composite, &[src, blur.view(), scene.scene_depth], self.lens_push(full, full))?;
         cx.end(dst);
         Ok(())
+    }
+
+    fn properties(&self) -> Vec<Property> {
+        vec![
+            Property::float("Focus distance", 0.1, 200.0, 0.5, self.focus_distance),
+            Property::float("F-stop", 0.7, 32.0, 0.1, self.f_stop),
+            Property::float("Focal length (mm)", 10.0, 300.0, 1.0, self.focal_length_mm),
+            Property::float("Sensor height (mm)", 5.0, 60.0, 1.0, self.sensor_height_mm),
+            Property::int("Aperture blades", 0, 12, self.aperture_blades as i32),
+            Property::float("Highlight boost", 0.0, 8.0, 0.1, self.highlight_boost),
+            Property::float("Highlight threshold", 0.0, 8.0, 0.1, self.highlight_threshold),
+        ]
+    }
+
+    fn set_property(&mut self, name: &str, value: PropertyValue) -> bool {
+        match (name, value) {
+            ("Focus distance", PropertyValue::Float(v)) => self.focus_distance = v,
+            ("F-stop", PropertyValue::Float(v)) => self.f_stop = v,
+            ("Focal length (mm)", PropertyValue::Float(v)) => self.focal_length_mm = v,
+            ("Sensor height (mm)", PropertyValue::Float(v)) => self.sensor_height_mm = v,
+            ("Aperture blades", PropertyValue::Int(v)) => self.aperture_blades = v.max(0) as u32,
+            ("Highlight boost", PropertyValue::Float(v)) => self.highlight_boost = v,
+            ("Highlight threshold", PropertyValue::Float(v)) => self.highlight_threshold = v,
+            _ => return false,
+        }
+        true
     }
 
     fn destroy(&mut self, gfx: &Graphics) {

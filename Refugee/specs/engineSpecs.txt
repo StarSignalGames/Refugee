@@ -1,0 +1,986 @@
+REFUGEE ENGINE - HOW TO USE IT
+==============================
+A working reference for everything built so far: what each part does, how to call it, in what
+order, and its limits. Paths are relative to C:\StarSignal\Refugee.
+
+Contents
+  1.  Layout, building, shaders
+  2.  The app and the main loop (App, AppConfig, run)
+  3.  States (AppState, StateStack, StateContext)
+  4.  Input
+  5.  2D drawing (SmartDraw, Color, Rect, Tex2D, Font, Camera)
+  6.  UI (GameUI, controls, themes)
+  7.  Audio and video
+  8.  The scene graph (nodes, transforms, components, lights, cameras)
+  9.  Content: Blender export (.rfmesh / .rfskel), glTF, PBR maps, emissive lights
+  10. Skeletal animation
+  11. 3D rendering: the per-frame recipe (Renderer3d, Frame3d)
+  12. Shadows (point lights, the sun)
+  13. Environment, sky, ambient, world probes (the procedural sky and day/night cycle: section 13b)
+  14. Post-processing (the PostStack and every effect)
+  15. Volumetric lighting (sun shafts, fog volumes)
+  16. Ray tracing
+  17. Ruby scripting
+  18. Debug tools, screenshots, version
+  19. RefugeeLab (the test harness): tests, environment variables, screenshot checks
+  20. Known limits / not done yet
+
+
+1. LAYOUT, BUILDING, SHADERS
+----------------------------
+  RefugeeEngine/        the engine crate (refugee_engine). Everything public is re-exported from
+                        its lib.rs (use refugee_engine::{...}); glam and serde_json are re-exported too.
+  RefugeeEngine/shaders the GLSL shaders and their compiled .spv files.
+  RefugeeLab/           the test harness app (refugee_lab): one state per test, menu to pick them.
+  BlenderXPort/         the Blender add-on that exports .rfmesh / .rfskel.
+  RefugeeRubyBridge/    the Ruby bridge DLL (loaded at run time).
+
+Build:
+  cargo build --release -p refugee_lab
+  Run: target\release\refugee_lab.exe
+  If the exe is running, Windows locks it and the build fails ("Access is denied"): close the lab, or
+  build into another folder with --target-dir C:\StarSignal\Refugee\target_vol.
+
+Shaders - IMPORTANT:
+  The Rust code embeds the COMPILED .spv files (include_bytes!). Editing a .comp/.frag/.vert does
+  nothing until it is recompiled, and cargo does not do it. After editing a shader, from RefugeeEngine/shaders
+  (some shaders #include "post_common.glsl" / "probes_common.glsl"):
+    - The default (what RefugeeEngine/shaders/compile.ps1 does for every shader):
+        C:/VulkanSDK/1.4.363.0/Bin/glslc.exe X.frag -o X.frag.spv
+      Use this for every .vert/.frag, and ALWAYS for shaders that use `discard` (mesh_pbr.frag, deferred.frag):
+      with --target-env=vulkan1.3 `discard` becomes "demote to helper invocation", a device feature the engine
+      does not enable (validation error VUID-VkShaderModuleCreateInfo-pCode-08740).
+    - Shaders that need SPIR-V 1.4+ (ray queries: raytrace.comp; and the volume_*.comp / denoise_*.comp compute
+      shaders, which were built this way):
+        C:/VulkanSDK/1.4.363.0/Bin/glslc.exe --target-env=vulkan1.3 -fshader-stage=compute X.comp -o X.comp.spv
+    (compile.ps1 compiles everything with the default target, so it would break raytrace.comp: compile that one
+    by hand as above.)
+  Then cargo build (include_bytes picks up the new .spv).
+
+Vulkan: 1.3 through ash, dynamic rendering, sync2 barriers, gpu-allocator. Validation layer:
+  set VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation before running; errors print to the console.
+
+
+2. THE APP AND THE MAIN LOOP
+----------------------------
+A game implements refugee_engine::App and calls refugee_engine::run(app).
+
+  struct MyGame { ... }
+  impl App for MyGame {
+      fn config(&self) -> AppConfig { AppConfig { title: "My game".into(), width: 1920, height: 1080,
+                                                  window_mode: WindowMode::Windowed, vsync: true,
+                                                  clear_color: [0.0, 0.0, 0.0, 1.0] } }
+      fn create_theme(&mut self, gfx: &Graphics) -> Rc<dyn AppTheme> { ... }  // optional
+      fn start(&mut self, gfx: &Graphics, audio: &GameAudio, theme: &Rc<dyn AppTheme>) { ... }
+      fn update(&mut self, input: &Input) { ... }
+      fn pre_draw(&mut self, frame: &PreFrame) { ... }      // shadow maps, G-buffer, skinning
+      fn post_process(&mut self, post: &mut PostStack) { ... }  // configure post effects
+      fn draw(&mut self, sd: &mut SmartDraw) { ... }        // the scene (3D and 2D)
+      fn draw_overlay(&mut self, sd: &mut SmartDraw) { ... } // UI, never touched by post effects
+      fn wants_exit(&self) -> bool { false }
+      fn wants_screenshot(&mut self) -> bool { false }
+      fn on_screenshot(&mut self, shot: &Screenshot) {}
+      fn shutdown(&mut self) { /* drop every GPU resource here */ }
+  }
+  fn main() { refugee_engine::run(MyGame::new()); }
+
+Frame order (each frame): update -> wants_exit -> post_process -> pre_draw (command buffer open,
+render to other targets) -> draw (the scene, into the HDR scene target) -> the post-process chain
+-> draw_overlay (onto the final picture) -> present. The console prints FPS every 2 s.
+All methods have defaults. Window modes: Windowed, Fullscreen (borderless, desktop resolution).
+vsync off uses IMMEDIATE (or MAILBOX).
+
+Most apps (RefugeeLab does) hand all of this to a StateStack (section 3).
+
+
+3. STATES
+---------
+An AppState is one screen or mode (logo, menu, a level, a test). A StateStack runs only its top
+state. All methods are optional:
+
+  on_enter(ctx)              became the top state (pushed, or the one above was popped): load here
+  on_leave(ctx)              stopped being the top state
+  on_update(ctx, input)      every frame
+  on_pre_render(ctx, frame)  before the frame's pass: shadow maps, skinning, G-buffer (section 11)
+  on_post(post)              configure post effects for this frame (section 14)
+  on_render(ctx, sd)         draw the scene
+  on_overlay(ctx, sd)        draw the UI (on top of the post effects)
+  on_screenshot(ctx, shot)   a screenshot asked for with ctx.request_screenshot()
+
+StateContext: graphics(), audio(), theme(), push(state), pop(), quit(), request_screenshot(),
+start_music(path), stop_music(). push/pop requests run right after the callback returns.
+
+Wiring in the App: StateStack::new(gfx, audio, theme) in start; then forward update -> states.update,
+pre_draw -> states.pre_render, post_process -> states.post_process, draw -> states.render,
+draw_overlay -> states.render_overlay, shutdown -> states.shutdown; exit when states.is_empty().
+
+
+4. INPUT
+--------
+Input (given to update / on_update):
+  key_down(KeyCode::KeyW), mouse_down/pressed/released(MouseButton::Left|Right|Middle),
+  mouse_position(), mouse_delta(), mouse_in_window(), scroll_delta(), delta_time() (seconds),
+  window_size(). KeyCode is winit's physical key code (re-exported).
+
+
+5. 2D DRAWING
+-------------
+SmartDraw batches 2D draws into as few draw calls as possible (one per texture batch; it only
+reorders when the result cannot change).
+  sd.begin();  ...draws...;  sd.flush();     (the engine calls flush at the end of a frame)
+  sd.draw_rect(Rect::new(x, y, w, h), Color::RED)
+  sd.draw_rect_gradient(rect, top, bottom)
+  sd.draw_tex(&tex, x, y) / draw_tex_sized(&tex, rect) / draw_tex_ex(...)
+  sd.draw_text(&font, "text", x, y, color) / draw_text_centered(&font, text, rect, color)
+  sd.draw_video(&video, video.contain(screen_rect), Color::WHITE)
+  sd.push_clip(rect) / pop_clip()     clip to a rectangle as seen on screen (nests, no extra draws)
+  sd.set_transform(Mat4) / reset_transform()   local -> UI space (pixels, origin top-left, z towards you)
+  sd.set_camera(Camera::new((cx, cy), distance))  perspective for 2D (Camera::ORTHOGRAPHIC by default)
+  sd.width(), sd.height(), sd.stats()
+Colours are linear RGBA and multiply the texture: Color::new(r,g,b,a), from_hex(0xRRGGBB),
+with_alpha, lerp, Color::WHITE/BLACK/RED/GREEN/BLUE/TRANSPARENT.
+Textures: Tex2D::load(gfx, path) (sRGB colour), load_linear (data), load_material(gfx, path, srgb),
+from_rgba8 / from_rgba8_linear(gfx, w, h, pixels).
+Fonts: Font::load(gfx, "font.ttf", size) or from_bytes; measure(text), line_height(). One atlas
+texture per font, so text batches into one draw call.
+
+
+6. UI
+-----
+GameUI owns a tree of controls and draws them with the theme.
+  let mut ui = GameUI::with_theme(ctx.theme());
+  ui.set_design_size(1280.0, 720.0);            // layout in design pixels, scaled to the window
+  let id = ui.add(IButton::new("Play").at(40.0, 40.0).sized(160.0, 40.0).on_click(|| ...));
+  every frame: ui.update(input);  in the overlay: ui.render(sd);
+  ui.with_control(id, |c| c.set_position(x, y));   // reach a control later
+Controls (builder style: .at(x, y), .sized(w, h)):
+  Form controls (one row each: a label on the left, the value on the right): IStepper::new(label, min, max, value) (number with up/down
+  arrows; .step(s), .decimals(n), .integer(), .suffix(" m/s"), .bound(Rc<Cell<f32>>), .on_change(f); the arrows and the wheel step it,
+  held within min..max); IDropdown::new(label, &["a", "b"]) (click to open the list under it; .bound(Rc<Cell<usize>>), .on_change(f(index)),
+  .selected()); IToggle::new(label, on) (an ON / OFF box; .bound(Rc<Cell<bool>>), .on_change(f(bool))); IChoice::new(label, &["a", "b"])
+  (an enum selector: a row of segments, one lit; .bound(Rc<Cell<usize>>), .on_change(f(index))). Each keeps its state in a bound cell
+  that the app reads each frame, or reports through a callback.
+  IButton (on_click, set_enabled), ISlider::new(label, min, max, value) (.logarithmic(),
+  .decimals(n), .suffix("ms"), .on_change(f), .bound(Rc<Cell<f32>>)), IPanel (.themed(),
+  .with_background(c)), IWindow (.with_title, .with_close_button, .resizable, .on_close; scrolls
+  when content is taller), IImage (fit modes, tint, source rect), IVBox / IHBox (auto layout:
+  .spacing, .padding, .stretch, .shrink_to_fit), IMenuBar + IVerticalMenu (menu bar dropdowns,
+  .item(label_fn, on_click), .checked_item, .separator()).
+Controls can be rotated in 3D (TDRotation: pitch/yaw/roll, pivot, scale, depth, back-face cull).
+Theme: implement AppTheme (color(ThemeColor), metrics(), font(FontRole)); the draw_* methods have
+defaults built from those. DefaultTheme is a plain grey theme without text. The lab's theme is
+RefugeeLab/src (ThemeLab) with Title/Body fonts.
+Pass callbacks state with Rc<Cell<...>> (the lab does: a button sets a flag, on_update reads it).
+
+
+7. AUDIO AND VIDEO
+------------------
+GameAudio (one per process; clone it, never create a second):
+  let sound = Sound::load(&audio, "hit.wav")?;   audio.play_once(&sound, 1.0);
+  let voice = audio.play(&sound);   voice.set_volume / set_pitch / set_looping / seek / set_position
+  audio.start_music("theme.mp3")?;  audio.stop_music();   (one looping background track, streamed)
+  Music::open(&audio, path) for your own streamed tracks (play/pause/stop/seek/set_looping).
+  Volumes: set_master_volume, set_music_volume, set_sound_volume. 3D: set_listener_position/orientation.
+  wav and mp3. OpenAL is loaded at run time: without OpenAL32.dll the game runs silently.
+GameVideo (FFmpeg): GameVideo::open(gfx, audio, "intro.mp4")?; video.play(); every frame
+  video.update(dt); draw with sd.draw_video(&video, video.contain(rect), Color::WHITE);
+  is_finished(), position(), duration(), set_volume. The audio is the clock; YUV is converted on the GPU.
+
+
+8. THE SCENE GRAPH
+------------------
+SceneGraph is a tree of GraphNodes. Each node: a Transform (relative to its parent:
+translation Vec3, rotation Quat, scale Vec3) and components.
+  let mut scene = SceneGraph::new();
+  let root = scene.add("Level", None).unwrap();
+  let id = scene.add("Crate", Some(root)).unwrap();
+  let node = scene.get_mut(id).unwrap();
+  node.transform = Transform::from_translation(Vec3::new(0.0, 1.0, 0.0));
+  node.add_component(StaticMeshComponent::new(Rc::new(mesh)));
+  Each frame: scene.update(dt) (world transforms, animation) BEFORE rendering.
+Other calls: get, remove, reparent, roots, nodes_in_order, world_bounds, set_active_camera(Some(id)),
+  set_visible(id, bool) (hides the node and its subtree from drawing, shadows and lighting),
+  set_casts_shadows(id, bool), set_render_type(id, RenderType), set_movement(id, Movement).
+Transform::from_matrix(m) is handy for "look at":
+  Transform::from_matrix(glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y).inverse())
+  (gives a node at `eye` whose -Z points at `target`; used for cameras and the sun).
+node.world() is the world matrix after update.
+
+RenderType (per node):
+  Rasterizer   (default) drawn by the rasteriser only.
+  Raytraced    traced only (replaces the raster picture where nearer). Needs ray tracing.
+  RasterizerRT rasterised, plus traced reflections added on top.
+Movement: Static or Dynamic (default). Static nodes keep their point-light shadow faces cached.
+
+Components:
+  CameraComponent::new(fov_y_degrees, near, far). Fields for depth of field: focus_distance,
+    f_stop, sensor_height_mm, aperture_blades; set_focal_length_mm. view_matrix(&world),
+    projection_matrix(aspect). The scene needs an active camera (set_active_camera) to render.
+  LightComponent:
+    LightComponent::directional(color, intensity)  the sun. Shines along the node's -Z (use the
+      look_at transform above with the eye at "towards the sun * distance"). casts_shadows is
+      OFF by default: set light.casts_shadows = true for sun shadows (and the volumetric haze).
+    LightComponent::point(color, intensity, range)  fades out at range; shadows ON by default.
+    LightComponent::sphere(color, intensity, range, radius)  a point light with soft shadows.
+    LightComponent::spot(color, intensity, range, inner_degrees, outer_degrees)  a spot light: shines along the
+      node's -Z (place it with the look_at transform), full light within inner_degrees of the axis, fading to
+      none at outer_degrees. Shadows ON by default, through a cube map as a point light (no separate spot shadow
+      map); lit and shadowed like a point light, masked by the cone (forward, deferred and the probe bake).
+      The ray tracer treats a spot as a point light (no cone there yet).
+    Fields: kind (LightKind::Directional / Point / Spot; kind.is_local() for point or spot), color (linear),
+      intensity, range, casts_shadows, radius, inner_angle, outer_angle (radians).
+    LightData (what the renderer sees) also has direction (a spot's) and cone ([cos inner, cos outer]).
+    Add with node.add_component(light) (set casts_shadows on the value before adding).
+  StaticMeshComponent::new(Rc<Mesh>)
+  SkeletalMeshComponent (section 10)
+Building a mesh in code: Mesh { name, vertices: Vec<Vertex>, indices: Vec<u32> (triangles),
+  submeshes: Vec<Submesh> } - one Submesh per material: texture (colour texture path, "" for
+  none), first_index, index_count, maps (Option<PbrMaps>, from scene::textures::find_maps(path)),
+  alpha_mask (Some(500) = cut-out at 0.5), factors (Option<MaterialFactors>). mesh.validate().
+  The lab has box helpers (RefugeeLab/src/raytrace_test.rs: box_mesh, textured, pbr_set, add_box).
+
+
+9. CONTENT
+----------
+Blender export (BlenderXPort add-on, File > Export):
+  .rfmesh  static meshes with their hierarchy and materials:
+           let nodes = scene::rfmesh::load("level.rfmesh")?; scene::rfmesh::instantiate(&mut scene, nodes, parent);
+  .rfskel  one skinned mesh + skeleton + animations:
+           let file = scene::rfskel::load("hero.rfskel")?; let id = scene::rfskel::instantiate(&mut scene, file, parent);
+  Formats are documented in BlenderXPort/addons/refugee_xport/format.py and skeletal.py (keep in
+  step with scene/rfmesh.rs and rfskel.rs). Readers are bounds-checked (bad files return errors).
+  .rfmesh version 2 (current) carries each submesh's material factors after its index count: base
+  colour rgba, emission rgb, emission strength, metallic, roughness, read from the Principled BSDF.
+  Version 1 files (no factors) still load; their submeshes take the defaults.
+glTF 2.0 (.gltf or .glb): scene::gltf_import::load(path) gives the same node list as .rfmesh
+  (instantiate it the same way). Imports meshes (one node per glTF node with a mesh, world
+  transforms), materials (base colour, normal, occlusion maps; the roughness/metallic texture is
+  split into one texture each in refugee_cache/ beside the file, and embedded GLB images are
+  written there too), material factors (colour, opacity, emission, metallic, roughness) and alpha
+  cut-outs (masked materials).
+  NOT imported: lights (add them in code, or scene::emitters for emissive surfaces), skins,
+  animations, cameras, vertex colours, texture transforms.
+PBR maps by naming: a submesh stores only its colour texture; the other maps are found beside it
+  by name. Colour tokens: basecolor, base_color, albedo, diffuse, color, colour, col, diff, bc.
+  Normal: normal, normalgl, normaldx, nrm, nor... Roughness: roughness, rough, rgh. Metallic:
+  metallic, metalness, metal, mtl, met. Occlusion: ambientocclusion, occlusion, ao.
+  e.g. Steel_BaseColor.png -> Steel_Roughness.jpg, Steel_Normal.png, Steel_Metallic.png, Steel_AO.png
+  (separator _ - . space or none, any case, any common image format). Emission is not found by
+  name (it comes from glTF materials / factors). Missing maps get defaults (DefaultMap: flat
+  normal etc.; the emissive default texel is white, so an emissive factor alone emits).
+Emissive surfaces as lights: scene::emitters::add_emitter_lights(&mut scene, parent, merge_distance,
+  range) groups emitting surfaces and adds one point light per group (add_emitter_lights_scaled
+  adds an intensity scale).
+
+
+10. SKELETAL ANIMATION
+----------------------
+A .rfskel instantiates a node with a SkeletalMeshComponent.
+  if let Some(skel) = scene.get_mut(id).and_then(|n| n.skeletal_mut()) {
+      skel.clip_names(); skel.play("Walk"); skel.play_index(0); skel.stop();
+  }
+scene.update(dt) advances the playing clip. Posing happens on the GPU: call
+renderer.skin_meshes(frame, scene) in on_pre_render every frame (before shadows and the frame).
+Skinned meshes draw, cast shadows and can be ray traced like static meshes.
+
+
+11. 3D RENDERING: THE PER-FRAME RECIPE
+--------------------------------------
+Renderer3d draws a SceneGraph. Create it lazily in on_pre_render (it needs the PreFrame):
+
+on_pre_render(ctx, frame):
+  let (w, h) = frame.size(); aspect = w / h;
+  if self.renderer.is_none() { self.renderer = Some(Renderer3d::new(frame)?); }
+  renderer.set_quality(RenderQuality { shadows: ShadowQuality::High });   // optional
+  renderer.set_deferred(false);                 // forward (default) or deferred
+  renderer.skin_meshes(frame, &scene)?;         // only if the scene has skinned meshes
+  // point-light shadow cubes:
+  let mut shadows = renderer.begin_shadows(frame)?; scene.render_shadows(&mut shadows); shadows.finish();
+  // the sun's cascades (only for a directional light with casts_shadows):
+  renderer.update_directional_shadows(frame, &scene, &ShadowView { position, forward, fov_y, aspect,
+                                       distance: 25.0 }, scene_changed)?;
+  renderer.draw_motion(frame, &scene)?;         // only when motion blur is on
+  renderer.render_gbuffer(frame, &scene, aspect)?;   // only when deferred
+
+on_post(post): configure effects (section 14) - ray tracing, volumetrics, DOF, GI.
+
+on_render(ctx, sd):
+  let mut frame = renderer.begin(sd);
+  frame.set_ambient(1.0);                       // environment light strength
+  frame.use_environment(&env)?;                 // optional: light from an HDR environment
+  scene.render(&mut frame, aspect);             // false = no active camera
+  frame.show_sky(&env)?; frame.draw_sky()?;     // optional sky behind everything
+  frame.draw_glass()?;                          // glass surfaces, blended last
+  drop(frame); sd.begin();                      // then 2D drawing can continue
+
+HDR: the lit passes, the sky and the ray tracer write LINEAR HDR light (no tone curve in them; values far above 1
+are normal, the sun disc is ~60). Renderer3d::begin marks the frame as a 3D frame, and the post chain's last pass
+applies the exposure (PostStack::set_exposure, default 1) and the tone curve once (extended Reinhard, white point 4:
+light at 4x and above shows white; post_output.frag). Frames with only 2D drawing (menus) are not tone mapped.
+So 2D drawn in on_render of a 3D state (backgrounds, text) goes through the tone curve too: draw UI in on_overlay.
+Forward vs deferred: forward draws each mesh once per light; deferred draws a G-buffer once and
+lights per pixel (better with many lights; static meshes are GPU-culled). Same picture.
+Lighting model: PBR (metal/rough), an ambient pass (image-based light from the environment, plus
+world probes) and one additive pass per light. Shadows: section 12.
+Stats: renderer.shadow_cull_stats(), cull_stats(), directional_shadow_status().
+
+
+12. SHADOWS
+-----------
+Point lights: a cube map per shadow-casting point light, sized per light from the view's cluster
+  grid (near/large lights get more texels), PCF-filtered; static nodes' faces are cached.
+  Face size: the cluster rule's size times FACE_OVERSAMPLE (64, clusters.rs), at least MIN_FACE (256) and at most the quality's
+  cap, so a light that lights the view gets the full quality size (Mid 1024, High 2048, Ultra 4096). A moving light's occluder
+  edge snaps a texel at a time in the map, and on a floor seen at a grazing angle a texel spans several pixels, so smaller faces
+  made a long shadow's far edge jump as the light moved: the quality setting decides how small that jump is (Q in the shadow
+  tests). Memory: three cubes per light (a static one and one per frame in flight), R32F: about 72 MB per light at 1024.
+  Lookup (mesh_pbr.frag / deferred.frag, shadow_visibility): each tap gathers the four texels around it and weights them
+  bilinearly by the tap's place between them (gather_weights, Vulkan's cube face selection); the PCF disk lies in the surface,
+  stretched by 1 / cos (up to 4) along the light's direction in the surface, so it covers about as many texels that way as
+  across; the receiver is offset along its normal by a texel footprint, more at grazing angles (min(1 / cos, 4)), and the depth
+  bias is half a texel footprint. Both shaders use the same code (the forward and the deferred path).
+  sphere lights (radius > 0) get soft shadows. ShadowQuality: Ultra / High / Mid / Low (resolution
+  and PCF taps); RenderQuality { shadows }.
+The sun (directional, casts_shadows = true): three cascades around the camera (15%, 40% and 100% of
+  ShadowView.distance), scrolled toroidally in whole texels so they do not shimmer; only newly
+  exposed strips are redrawn. Pass scene_changed = true to update_directional_shadows when
+  anything moved (redraws everything). PCF disk at lookup; cascades blend at their edges.
+renderer.sun_volume(&scene) returns the sun's maps and parameters for the volumetric haze.
+
+
+13. ENVIRONMENT, SKY, AMBIENT, WORLD PROBES
+------------------------------------------
+Environment::load(gfx, folder) loads an HDR cube (six faces with mips) that both lights the scene
+  (image-based lighting) and is drawn as the sky. Use it with frame.use_environment(&env) and
+  frame.show_sky(&env) + frame.draw_sky(). Without one, the renderer lights with a flat grey (0.25).
+frame.set_ambient(strength): scales the environment light (0 = direct light only).
+For a skybox-free, time-driven sky use the procedural Sky (section 13b) instead of an Environment.
+World probes (baked bounce light): let grid = ProbeGrid::bake(&scene, &BakeOptions::default(), sky)
+  (BakeOptions: budget (probes), rays, sky colour, strength, bounces);
+  renderer.set_world_probes(Some(&grid))?; the GI effect can use them too (gi.set_probes).
+  Probes are static: bake again when the scene changes. They block light leaking through walls.
+
+
+13b. THE SKY: DAY AND NIGHT CYCLE (render3d::Sky)
+-----------------------------------------------
+A real-time sky with a sun, a moon and stars, from a physical atmosphere, in place of a skybox. The sun is a real
+directional light (shadows, volumetric shafts), driven by the sky: white-gold at noon, orange then red as it lowers,
+and the blue moonlight after dusk. The sky keeps a calendar (a day count and a time of day): the sun follows the ecliptic
+through the year (seasons), the moon follows a real orbit (it rises about 50 minutes later each day and goes through its
+phases in 29.53 days), the stars turn a degree a day against the sun, and a seed makes every sky its own. Multiple
+scattering lifts the sky and lights the twilight. Procedural volumetric clouds (made and updated by compute shaders) form a
+volume of up to three altitude layers the camera can fly into, between and above; they are lit by the sun and the moon, drift
+with the wind, evolve with the days and dim the sky's light. They are drawn by the Clouds post effect (see below).
+
+  let mut sky = Sky::new();   // or Sky::with_settings(SkySettings { time: 7.0, day_length: 120.0, ..Default::default() })
+  every frame, in on_update:
+      sky.update(dt);                       // advances the clock (settings.day_length seconds per day; 0 stops it)
+      sky.apply(&mut scene, None);          // makes the light node once ("Sky light"), then moves and colours it
+  in on_pre_render:
+      renderer.update_sky(frame, &sky)?;    // remakes the lighting cube from the sky (before the shadows)
+      renderer.update_directional_shadows(frame, &scene, &view, false)?;   // the sky light casts shadows
+  in on_post:
+      post.set_exposure(sky.exposure());                                   // the eye's adaptation
+      vol.prepare(camera, renderer.sun_volume(&scene)); vol.set_sun_disc(false);
+      vol.set_ambient(sky.ambient_radiance() * k);
+  in on_render:
+      let mut frame = renderer.begin(sd); frame.use_sky(&sky)?; scene.render(&mut frame, aspect); frame.draw_sky()?;
+
+  frame.use_sky lights the frame from the sky's environment cube (so the ambient light and the reflections follow the sky)
+  and frame.draw_sky then draws the procedural sky behind the geometry. Call renderer.update_sky first (use_sky errors
+  without it). Several skies (one per scene) can share one renderer: the cube is remade whenever the sky you pass changed.
+
+  Sky API: update(dt), set_time(hours), time(), time_text() "HH:MM", set_day(n) / advance_days(n) / day(), date_text()
+  ("day 60, spring"), season_name(), sun_declination_degrees(), moon_phase() (0 new, 0.25 first quarter, 0.5 full, 0.75 last
+  quarter), moon_illumination() (0..1), moon_phase_name(), set_seed(n) / seed(), aerosol() (the day's haze),
+  cloud_cover() (0..1, how much of the sky the clouds cover seen from here), cloud_shadow() (0..1, the share of the sun's or
+  moon's light the clouds let through; light_intensity() already has it), cloud_coverage(layer) (the day's coverage of a layer), has_clouds(),
+  sun_direction(), moon_direction() (unit vectors
+  towards them), sun_elevation_degrees(), moon_elevation_degrees(), is_night(), light_direction() / light_colour() /
+  light_intensity() (what the light node gets), exposure(), ambient_radiance() (average sky + ground radiance: feed it to
+  Volumetrics::set_ambient), apply(scene, parent) -> Option<NodeId>, light_node(), revision().
+  SUNS AND MOONS (alien worlds): settings.suns (Vec<Sun>, up to MAX_SUNS = 3) and settings.moons (Vec<Moon>, up to MAX_MOONS = 4); the
+  defaults are one Sun::yellow() and one Moon::pale() (our sky). An empty list is a sky without them.
+    Sun { longitude_offset, latitude_offset (degrees on / off the ecliptic from the first sun: a binary star is two suns near each
+      other), year_days (0 = the planet's year_length, so it keeps its place against the first; else its own year: a companion that
+      drifts through the sky), intensity (relative to settings.sun_intensity, 1), colour (tint: red dwarf, blue giant), radius
+      (degrees), disc_radiance }. Presets: Sun::yellow(), ::red_dwarf(), ::blue_giant(); .at(lon, lat), .with_year(days).
+    Moon { sidereal_days (27.32), inclination, node_regression_days, eccentricity (its real orbit), epoch_offset (degrees on top of the
+      seed's), radius, radiance, colour, intensity, phase_override }. Presets: Moon::pale(), ::small_fast() (a week), ::large_slow()
+      (two months); .with_phase(p). Each moon has its own orbit (seeded: moon j uses salts 1 + 10j .. 3 + 10j) and is lit by EVERY sun
+      (the phase is against the first sun, the light is the sum of each sun's).
+    The first sun is the reference: it keeps the time, the seasons and the sidereal angle. EVERY body affects the sky: each sun
+    scatters in the atmosphere with its own colour and brightness (the sky is the sum of each sun's scattering, the multiple
+    scattering included, and the ambient and the ground take them all), each shines as a disc (reddened by the air) and lights the
+    clouds; each moon lights the night sky and the ambient too, faintly and in its own colour (blue-white, warm, cool), and shows its
+    phase as lit by all the suns.
+    LIGHTS: sky.apply makes one directional light node for EACH sun and each moon (Sky::light_nodes(): suns first, then moons), turned
+    to the body with its colour and intensity (below the horizon or too dim: hidden, since a light is a pass over the scene). The body
+    that lights the world most (the first sun by day; the first moon once it is brighter) is the shadow caster: it alone casts shadows,
+    scatters in the volumetric haze and casts the clouds' shadows (the flag moves between the nodes at dusk and dawn; light_node() is
+    its node). Every other body that lights the world well (at least a tenth of the brightest body's light, above the horizon) casts
+    shadows too, with its own shadow map (the cascades, drawn in its own direction) and its own cloud shadow map; only the caster's
+    light scatters in the volumetric haze. A body below those levels casts no shadows (its light is shown, unshadowed).
+    API per body: sun_count(), moon_count(), sun_direction_of(i), moon_direction_of(j), sun_elevation_degrees_of(i),
+    moon_elevation_degrees_of(j), moon_phase_of(j), moon_illumination_of(j), moon_phase_name_of(j) (the unsuffixed ones are the
+    first sun's and moon's). light_direction() / light_colour() / light_intensity() are the shadow caster's. exposure() adapts to all
+    the lights. Clouds are lit by whichever body lights them most (a sun's light is cut by the planet's shadow at the cloud's height).
+    GPU: SkyParams is 30 vectors (3 suns x 4, 4 moons x 3, then stars / misc / extra / counts / Rayleigh scale / haze tint: see
+    atmosphere.glsl) in the frame's uniform block (the first member of CloudFrame, read by the sky draw, the lighting cube and the
+    cloud passes); the sky draw's push constants are only the inverse view-projection.
+  ALIEN AIR: settings.alien (0 = Earth's air .. 1) and settings.alien_hue (degrees: 0 red, 42 gold, 60 yellow, 120 green, 180 cyan,
+    240 blue, 285 purple). Colours Earth's sky does not have. At alien 1 the Rayleigh scattering has the spectrum of the hue (with
+    the mean strength of Earth's) the way Earth's has blue's, so the day sky IS that colour and the sun low down (the colours that are
+    left) is the opposite one, as a Martian sunset is blue; the haze (Mie) scattering takes the colour too; in between the two are
+    mixed. Saturn's golden sky is about (1, 42); Mars's butterscotch (0.8, 28) with a dusty `aerosol` 3; Venus's yellow-green (1, 72)
+    with `aerosol` 3.5; a purple world (1, 285); a green one (1, 125). SkySettings::with_alien(amount, hue). It works through the
+    whole sky: the atmosphere, the clouds' aerial perspective, the lighting cube (so the ambient light and the reflections take the
+    colour), and the multiple-scattering table, which is baked again on the GPU (a few microseconds) whenever the air's colour changes.
+    (The CPU estimates of the sky's ambient use Earth's multiple-scattering table: the ambient is a little off in colour for a very
+    alien air.)
+  Everything you can set is in `sky.settings` (SkySettings; change it and call update(0.0) or set_time):
+    time (hours 0..24, 12 = solar noon)  day_length (seconds a day takes; 0 = stopped; past midnight the day count goes up)
+    day (whole days since the March equinox, default 60; may be negative)   year_length (365.2422)   obliquity (23.44 degrees)
+    latitude (degrees, 45)               the season is not a setting: it follows `day` (declination +23.4 at day ~91 = northern
+                                         midsummer, 0 at day 0 = equinox, -23.4 at day ~274)
+    seed (u64, default 0): makes the sky unique. It sets where the moon is on its orbit at day 0 (so the phase of any day), the
+      orbit's node, the pattern of the stars (seed 0 is the default pattern) and the haze of each day. Same seed + day + time
+      = same sky. SkySettings::seeded(seed) also picks the starting day and turns the day-to-day haze on (0.4).
+    (the moon's phase is held per moon: Moon::phase_override, None = the real orbit; Some(0..1): 0 new, 0.5 full, ...)
+    multiple_scattering (1: all of it, 0: none)   aerosol (haze, 1 = clear standard air, 3 = hazy)   alien / alien_hue (see above)
+    aerosol_variation (0: none; 0.4: the day's haze from about 0.6x to 1.7x `aerosol`, smooth between days, from the seed)
+    Clouds: cloud_layers (Vec<CloudLayer>, up to three used; empty or all with no coverage = no clouds and no cost). A CloudLayer:
+        base / top (metres above the ground), coverage (0 clear .. 1 overcast), kind (0 flat low stratus .. 1 tall puffy cumulus),
+        density (the extinction per metre at full density: darker and more opaque when higher), scale (2 = twice as big features).
+        Presets: CloudLayer::cumulus() (1500-4000 m, coverage 0.4: the default and only layer), ::stratus() (700-1700 m),
+        ::cirrus() (8000-9500 m, thin and wispy); .with_coverage(c).
+      cloud_brightness (1.2: against the sky's brightness)
+      cloud_wind (m/s, 8) / cloud_wind_direction (degrees clockwise from north, 60: where it blows to)
+      cloud_variation (0; seeded() sets 0.4: each layer's coverage varies by plus or minus that from day to day with the seed)
+      cloud_time (seconds the wind has blown; update(dt) advances it, set it to place the clouds)
+      cloud_shadows (true): the clouds cast shadows on the world (see "Cloud shadows" below); the sky's light keeps its full
+        intensity (light_intensity()) and the shadow map dims it where the clouds are. false: the light is dimmed as a whole by the
+        clouds over the observer (cloud_shadow()).
+      cloud_motion_scale (20; 1 = physical): the observer's travel is multiplied by this to scroll the clouds (horizontally) and to
+        climb to them (vertically), so they answer a player's movement: walking at 4 m/s slides the clouds at 80 m/s, and the first
+        layer is within reach of a 75 m climb. observer_xz is the observer's place; call sky.set_observer(camera_position) every
+        frame (it sets observer_xz and observer_height; the weather maps are centred on the observer, so they never run out).
+  The world: +Y up, +X east, -Z north, so the sun crosses the south (+Z) in the northern hemisphere.
+
+  How the sun's look follows its direction/time: its colour and brightness are the sunlight's transmittance through the
+  atmosphere along its direction (a CPU port of the shader's integrator), so a high sun is white-gold, a low one orange then
+  red and dimmer, and a sun below the horizon gives nothing. The light is the sun by day and the moon by night, blended
+  (direction, colour, intensity) while one gives way to the other; the moon's light follows its phase and height. The
+  exposure follows the light's brightness: 0.6 stop more for every halving of the light, from 1 under a high sun up to about
+  12x at night (settings.exposure_bias adds).
+
+  The astronomy (sky.rs): the sun's ecliptic longitude runs 360 degrees in `year_length` days (with Earth's eccentricity), turned
+  to right ascension / declination by the obliquity; the sidereal angle is the sun's hour angle (from `time`) plus its right
+  ascension; a body's direction follows from its hour angle and declination at the latitude. The moon has a sidereal month of
+  27.32166 days, an orbit tilted 5.145 degrees to the ecliptic whose nodes regress in 18.6 years, and an eccentricity of 0.0549;
+  its phase is its longitude minus the sun's, so the 29.53 day synodic month emerges. The stars are fixed to the celestial
+  sphere and turn with the sidereal angle (so each day they are 0.9856 degrees ahead). The sun and moon sit in the sky (and in
+  the cube) at their real places, the moon's light follows its illumination.
+
+  How the sky is drawn (shaders/atmosphere.glsl, sky_procedural.frag, sky_cube.comp, sky_cube_down.comp, sky_ms_lut.comp): an
+  atmosphere (Rayleigh, Mie and ozone, Hillaire's coefficients), ray marched per pixel (24 view steps, 8 sun steps, cubic step
+  spacing), with the planet's shadow, and multiple scattering (Hillaire 2020): a 32x32 RGBA16F table by the sun's cosine zenith
+  and the height, baked once on the GPU when the sky's GPU side is made, gives at each step the light scattered more than once
+  (the single-scattered light of a sphere of directions times 1/(1 - f)); it is added at every step of the sky and cube rays,
+  even in the planet's shadow, so the twilight stays lit and the shadowed sky is not black. SkySettings::multiple_scattering
+  scales it, `aerosol` scales the Mie part. On top: the sun disc (reddened by the air in its way, with limb darkening), the moon (a
+  disc lit by the sun, so it has phases, with dark seas and a glow), and a field of about 9000 stars fixed to the celestial
+  sphere (turning about the celestial pole with the hours; they show only against a dark sky). Below the horizon: the ground
+  (albedo, lit as the surfaces are). The lighting environment is a 64-texel cube (R32G32B32A32F, 7 mips) the GPU remakes each
+  time the sky changes (the base level from the atmosphere without the sun, moon and stars; each lower level an average of the
+  one above), so the diffuse light is the sky's average and the reflections follow it. Cost: the sky draw plus the cube are
+  about 1-2 ms at 1280x720. The sky draws only where no geometry covers the pixel; 2% noise keeps its gradient from banding.
+
+  The clouds (shaders/cloud_*.comp, cloud_march.glsl, render3d/sky_clouds.rs, post/clouds.rs): after Guerrilla's Nubis / Horizon
+  Zero Dawn (Schneider 2015, 2017, 2022) with Frostbite's lighting (Hillaire 2016) and Wrenninge's multiple-scattering octaves, all
+  by compute shaders:
+    cloud_shape.comp / cloud_detail.comp   bake once, tileable: a 128^3 Perlin-Worley + Worley base shape and a 32^3 Worley detail;
+    cloud_weather.comp   every Renderer3d::update_sky: a 512^2 weather map per layer over 128 km of the world (coverage and cloud
+                         type, from a 5-octave value noise moved by the wind, evolving with the day count, offset by the seed);
+    cloud_screen.comp    every frame (the Clouds post effect), at half the picture's size: for each texel the view ray from the
+                         CAMERA is marched through each layer's shell (a spherical shell about the planet) to the scene's depth or
+                         the sky, so the camera can be inside a cloud, between layers or above them, and objects stand in
+                         front of and inside clouds. Layers are marched one by one and composited nearest first. Per step: the
+                         density from the weather, a height profile by type, the base shape and the detail's erosion (only
+                         within 9 km); the light through the cloud toward the sun (6 steps) gives Beer-Lambert with 4 scattering
+                         octaves (a=b=c=0.5) and a dual-lobe Henyey-Greenstein phase (silver lining); the ambient is the clear
+                         sky's (less low in the cloud); the integral is energy conserving. The light is the sun, reddened by
+                         the atmosphere at the cloud's height (and cut by the planet's shadow *there*, so clouds glow after the
+                         ground is dark) or the moon when brighter. The air between the camera and the cloud is added (aerial
+                         perspective). Rays are marched at most 30 km (the density fades out over the last 40% of it, into the haze) in 64 steps
+                         per layer, spaced by a power law (fine near the camera, so a camera inside a cloud has no streaks).
+                         The steps' jitter is interleaved gradient noise shifted by the golden ratio every frame.
+    cloud_temporal.comp  the standard remedy for the march's dither and banding at the clouds' edges (Guerrilla's, Frostbite's,
+                         Unreal's clouds, Playdead's TAA): each texel's light is reprojected into the previous frame at the
+                         clouds' mean distance (or the scene's surface if nearer), the history there is clamped to the spread of
+                         this frame's 3 x 3 neighbourhood (so moving clouds leave no ghost), dropped where the surface differs
+                         (disocclusion) and after a resize, and blended 12% / 88%: about eight jittered frames are averaged.
+    cloud_apply.frag     the picture * transmittance + the (accumulated) clouds' light, upsampled with the depth (joint bilateral).
+    sky_cube.comp        the lighting cube marches the same clouds from the observer, so the ambient light and the reflections
+                         follow the clouds (the sky draw itself draws only the sky).
+  Use: the engine's post stack has a `Clouds` effect (off until prepared). Every frame, in on_post after Renderer3d::update_sky:
+      if let Some(c) = post.get_mut::<Clouds>() { c.prepare(&renderer, camera /* RtCamera */, &sky); }
+  It is off when the sky has no clouds (cost: none). Call sky.set_observer(camera position) every frame (before sky.update): the
+  atmosphere is seen from the camera's height, and the clouds follow its travel (cloud_motion_scale). The weather covers 128 km
+  about the observer (clouds fade out at the window's edge) and the wind carries them. CPU side (sky.rs): the same weather noise (a Rust port
+  of the shader's PCG hash and value noise) gives an optical-depth estimate along the light's direction and in five sky
+  directions, summed over the layers: the sky's light is dimmed by the clouds (cloud_shadow, so shadows, shafts and the exposure
+  follow), and the ambient by cloud_cover. Cost: about 2 ms at 1280x720 on the test machine with three layers, none with no clouds.
+
+  Cloud shadows (cloud_shadow.comp, in render3d/sky_clouds.rs CloudShadowMap): every frame, in Renderer3d::update_directional_shadows
+  (so the sun's shadows must be updated after update_sky), for EACH shadow-casting body's light: a 256^2 map (its own, DirLight::clouds)
+  holds the share of that body's light that gets through the clouds. It is drawn into one scratch map and copied into the light's own
+  map. The map covers CLOUD_SHADOW_SPAN (12) times the far shadow cascade's window, about its centre (clouds cast their shadows hundreds
+  of metres away when the sun is high, far beyond a cascade). The lit shaders (deferred.frag, mesh_pbr.frag) and the volumetric light
+  (volume_march.comp, CLOUD_SPAN) map a point's cascade coordinates into it: cuv = (uv - 0.5) / CLOUD_SPAN + 0.5, so there is no cloud
+  shadow outside that window. A texel is a line of light: its part through the clouds
+  is the same for every point of it below the cloud layers, so one value (exp(-0.07 x optical depth), the density marched along the
+  light through each layer from the line's ground point, in the clouds' scaled space) serves the whole line. The map is bound as
+  binding 5 of the shadow descriptor set (white, no shadow, until the sky exists), and mesh_pbr.frag / deferred.frag multiply the sun's
+  shadow visibility by it, so cloud shadows cross the ground and the objects, softly (the map is bilinear). The volumetric haze
+  (volume_march.comp, binding 15) multiplies the sun's visibility by it too, so the sun shafts fall through the gaps in the clouds and
+  stop under them: the shafts and the surfaces agree. Receivers above the cloud base (a camera up in the clouds) are shadowed as if
+  they were below it. The eye adapts to the clouds' dimming (exposure) either way.
+
+  Limits: no rain, no lightning, cloud shadows only within the enlarged far window (beyond it the light is undimmed); a layer
+  only shades itself (a high layer does not shade a low one: only the sky's light as a whole is dimmed); the weather window is
+  128 km and clouds further than about 60 km are not drawn; the clouds are not seen by the ray tracer or reflections other than the
+  lighting cube; the multiple-scattering table is baked for standard air (a hazier day scales the table's Mie part only
+  through the single-scattering coefficients); the moon's orbit is a simple perturbed ellipse (good to a degree or two, not an
+  ephemeris), time is solar (no equation of time); one sky light; the engine's diffuse environment light is a constant colour (the
+  cube's average), as with any Environment; the ray tracer does not see the sky unless you pass renderer.sky_cube() to
+  RayTracing::set_environment.
+
+14. POST-PROCESSING
+-------------------
+The scene is drawn into an HDR target (linear light, see section 11); the PostStack runs the enabled effects in
+order, then the output pass tone maps a 3D frame with the exposure (post.set_exposure(f32), post.exposure(); 2 is
+one stop brighter) and writes the screen. The UI (overlay) is drawn after, untouched. The engine creates the
+stack in this order (all off until enabled or prepared):
+  1. GlobalIllumination   screen-space bounce light + AO (off)
+  2. Volumetrics          sun shafts / haze (on only while prepare() gets a sun) - section 15
+  3. Clouds               the sky's volumetric clouds from the camera (on only while prepare() gets a sky with clouds) - section 13b
+  4. RayTracing           traced nodes (on only while the scene has traced nodes) - section 16
+  5. Ssr                  screen-space reflections (off) - see below
+  6. Taa                  temporal anti-aliasing (off) - see below
+  7. DepthOfField         (off)
+  8. MotionBlur           (off)
+  9. Bloom                (off)
+Every effect: post.get_mut::<Effect>() -> Option<&mut Effect>; .set_enabled(bool), .enabled()
+(PostProcess trait). Do it in on_post every frame. post.effects() lists names and states.
+  GlobalIllumination: gi.set_camera(node.world(), lens.fov_y, lens.near, lens.far) every frame;
+    gi.set_probes(gfx, &grid) / clear_probes. Only sees what is on screen.
+  DepthOfField: dof.set_camera(&camera_component) every frame (focus_distance, f_stop, sensor,
+    aperture_blades on the CameraComponent drive it). Bokeh with a golden-angle gather.
+  MotionBlur: needs renderer.draw_motion(frame, scene) in on_pre_render on the frames it is on.
+  Bloom: light over 1.0 glows, with a horizontal anamorphic streak. Settings: threshold, knee, intensity, tint.
+  Ssr (screen-space reflections, post/ssr.rs, shader post_ssr.frag): shiny surfaces reflect what is on the screen. Per pixel whose
+    roughness is below roughness_cutoff, the mirror direction is marched (view space, `steps` quadratic steps up to max_distance,
+    jittered, a hit when the ray passes behind the depth buffer within `thickness`, refined by a 6-step binary search) and the picture's
+    colour at the hit is ADDED, times the Fresnel reflectance (0.04 for dielectrics, the surface's own chroma for metals), the
+    smoothness and a confidence (fades at the screen's edge, at the ray's end, and for a hit on a surface's back). A rough surface
+    traces along a ray turned inside a cone (noise: the Taa after it averages it). The surface data comes from the MOTION PASS
+    (Renderer3d::draw_motion): it now writes a second target, SceneInputs::surface (R16G16B16A16F: the world normal in octahedral form
+    in rg, roughness in b, metallic in a; roughness 1 where no mesh is), from the mesh's normal and the MATERIAL'S FACTORS
+    (MaterialFactors.roughness / metallic; a roughness map is not read), plus SceneInputs::depth (the motion pass's depth). To use it, every
+    frame: `renderer.draw_motion(frame, scene)` (on_pre_render) and `ssr.set_camera(node.world(), lens.fov_y, lens.near, lens.far)`
+    (on_post). Settings: intensity (1), max_distance (40), thickness (0.4), steps (48), roughness_cutoff (0.5), debug (Off /
+    Reflection only / Confidence). Limits: only what is on screen (the back of an object, or what is behind the camera, is not
+    reflected); the lit pass's own specular is not removed, so the reflection adds to it; a rough surface is noisy rather than blurred
+    without the Taa. Cost: one full-screen pass (up to `steps` depth reads per shiny pixel).
+  Taa (temporal anti-aliasing, post/taa.rs, shaders post_taa.frag + post_taa_output.frag): each frame is drawn with the camera
+    nudged by a sub-pixel jitter and blended with the last resolved picture, read where each pixel was last frame (the motion pass's
+    velocity), the history clipped to the 3x3 neighbourhood's colour box (YCoCg, tone-compressed) so surfaces that change or move do
+    not ghost. Smooths edges and holds thin detail (fences, wires, specular) still. To use it, every frame:
+      - in on_post: `let j = taa.next_jitter();` (pixels; (0,0) while off) and keep it;
+      - in on_pre_render, before the frame is drawn: `renderer.set_jitter(j[0], j[1])` (Renderer3d; the forward and deferred cameras
+        take it; the motion pass, the shadows and the volumetric light / clouds use the unmoved camera);
+      - `renderer.draw_motion(frame, scene)` every frame it is on (its velocity finds the history; stale otherwise: smear);
+      - after a cut (camera jump, scene change) `taa.reset()`. Switching it on starts a fresh history.
+    Settings (public fields): blend (this frame's weight, 0.1), clip_width (1.25 sigma), jitter_scale (1; 0 = a temporal filter
+    only), pattern (JitterPattern: Halton8 / Halton16 / Rotated4), sharpen (0.25, on the output only, not the history),
+    reject_speed [4, 40] px/frame (a fast pixel trusts its history less), region [0,0,1,1] (the part of the screen it works on: the
+    rest is passed through, for side by side comparison). The depth of field, motion blur and bloom after it work on the resolved
+    picture. Cost: two full-screen passes and two HDR history images.
+Properties (the editor's "reflection by hand", src/properties.rs): an effect lists its settings with
+  `PostProcess::properties(&self) -> Vec<Property>` and applies one with `set_property(&mut self, name, PropertyValue) -> bool`.
+  A Property is a PropertyDesc (name + PropertyKind: Bool, Int{min,max,step}, Float{min,max,step}, Enum{options}, Vector{components
+  2..4, min, max, step}) and a PropertyValue (Bool, Int, Float, Enum(index), Vec2, Vec3, Vec4); build them with Property::boolean /
+  int / float / enumeration / vec2 / vec3 / vec4. PostStack::properties_of(index), set_property_of(index, name, value) and
+  set_enabled_of(index, on) reach an effect by its place in post.effects(). Listed by Taa, Ssr, Bloom, DepthOfField, MotionBlur,
+  GlobalIllumination and Volumetrics (the others list none). The UI side: `property_editor(&properties, width, padding, changed)`
+  (ui/property_editor.rs) returns an IVBox with one row per property in the form widgets (IToggle, IStepper, IDropdown; a vector is
+  one stepper per component, "Tint x", "Tint y", ...); `changed(name, value)` is called on every edit. The editor knows nothing of
+  what the properties belong to. To expose a new effect, implement the two methods; the editor needs nothing else.
+Writing a new effect: implement PostProcess (base, base_mut, as_any_mut, resize, record, destroy),
+  build pipelines in new(setup: &PostSetup) (setup.pipeline(frag_spv, HDR_FORMAT) for a
+  full-screen fragment pass), and in record use cx.begin(dst) / cx.draw(pipeline, &[inputs...],
+  PostPush::for_target(extent, params, tint)) / cx.end(dst), or cx.compute(|cmd, device| ...) for
+  compute work. Up to 5 sampled inputs per draw (INPUTS = 5). scene.scene_depth is the raster depth.
+  Add it in renderer/mod.rs with post.add(&gfx, MyEffect::new).
+
+
+15. VOLUMETRIC LIGHTING (SUN SHAFTS, FOG VOLUMES)
+-------------------------------------------------
+What it is: light scattered by haze, with real shadows in the air (light shafts): the sun (from its cascaded
+shadow maps) and up to 4 point / spot lights (MAX_VOLUME_LIGHTS, from their cube shadow maps). Effect type:
+refugee_engine::Volumetrics (post stack, before ray tracing). It runs with a sun, with local lights, or both.
+
+Requirements:
+  - for the sun: a directional light with casts_shadows = true, and renderer.update_directional_shadows(...)
+    every frame in on_pre_render (section 11);
+  - for point / spot lights: renderer.begin_shadows + scene.render_shadows + finish every frame in on_pre_render
+    (their cube shadows; lights without casts_shadows scatter unshadowed);
+  - the volumetrics prepared every frame in on_post (below): prepare FIRST, then set_local_lights.
+
+Per-light switch: every light has `volumetric: bool` (LightComponent and LightData; true by default): a light with it off still
+lights the surfaces but makes no shafts (the sun: sun_volume returns None; a point or spot light: volume_lights leaves it out).
+  node.light_mut().unwrap().volumetric = false;      The sky's light has it on by default (SkySettings::volumetric).
+
+Point and spot lights, per frame in on_post (after prepare):
+      vol.set_local_lights(renderer.volume_lights(&scene));  // the first 4 drawn point/spot lights + their cubes
+      vol.set_local_scatter_intensity(3.0);                  // optional, default 2.5
+  How they are marched: each view ray is clipped to the light's sphere (its range) and that interval is marched
+  with 32 jittered steps of its own (NVIDIA's GDC 2016 notes and HDRP clamp the march to the light's volume the
+  same way). Each step: the same range falloff the surfaces get ((1 - (d/range)^2)^2; no inverse square, so no
+  singularity at the light), the spot cone, the light's shadow cube and static cube (as the lit pass reads them),
+  the two-lobe phase (a halo when you look at the light), and the transmittance from the camera, read back from
+  the main march's steps. The sun disc, rays and head-on shaft darkening are the sun's only.
+  Hidden lights are not drawn, so they are not given (set_visible(light, false) switches one off).
+  Look: like the sun, a local light's haze reads when its lit air is a small part of the air: a short range or a
+  narrow cone in a dark space. A lamp whose range fills the whole room fogs the room evenly.
+  Cost (lab hall, 1280x720, whole frame): sun 2.7 ms, one point light 3.2 ms, one spot light 2.7 ms.
+
+Per frame, in on_post:
+  let rt_camera = RtCamera {
+      view_proj: lens.projection_matrix(aspect) * CameraComponent::view_matrix(&world),
+      position: world.w_axis.truncate(),
+      forward: world.transform_vector3(-Vec3::Z).normalize_or_zero(),
+      near: lens.near, far: lens.far,
+  };
+  if let Some(vol) = post.get_mut::<Volumetrics>() {
+      vol.prepare(rt_camera, renderer.sun_volume(&scene));   // None = off this frame
+      vol.set_fog_density(0.004);                            // the thin clear air everywhere
+      vol.set_fog_volumes(&[FogVolume {                      // denser air inside a room
+          min: Vec3::new(-3.2, 0.0, -7.25), max: Vec3::new(8.0, 3.4, 7.5),
+          density: 0.07, edge: 0.5 }]);
+      vol.set_fog_noise(Some(FogNoise { scale: 2.5, strength: 1.0,   // optional: uneven, drifting dust in the
+                                        wind: Vec3::new(0.25, 0.05, 0.1) }));   // fog volumes (None = even)
+      vol.set_ambient(Vec3::splat(0.25));    // optional: the environment's average x ambient strength
+      vol.set_shaft_strength(1.0);           // optional: 0 turns the head-on shaft darkening off
+      vol.set_ray_strength(0.15);            // optional: the sun's radial rays (0 off)
+  }
+
+API (Volumetrics):
+  prepare(camera, Option<SunVolume>)  required each frame, first; clears last frame's local lights. The effect is
+                                      on with a sun or with local lights (set_local_lights).
+  set_enabled(bool)                   (the PostProcess method) the GLOBAL switch: off, the volumetric lighting does nothing,
+                                      whatever it is given. is_globally_enabled() reads it.
+  set_sun_disc(bool)                  whether the march draws the sun as a disc where rays reach the sky (default true; turn it
+                                      off when the sky draws its own sun, as the Sky does).
+  set_local_lights(VolumeLights)      this frame's point/spot lights (renderer.volume_lights(&scene), after the
+                                      frame's shadow pass).
+  set_local_scatter_intensity(f32)    how brightly point/spot lights scatter (default 2.5).
+  set_fog_density(per metre)          global haze. Default 0.04 (fine for an outdoor haze); with
+                                      fog volumes use a thin value (0.002-0.005).
+  set_sky_haze(per metre)             the open sky's haze (default 0.0003): a ray that reaches the sky
+                                      is marched out to 3 km through it, lit by the sun where the clouds'
+                                      shadow map lets it through, so the clouds cast god rays (shafts
+                                      through their gaps). Sky pixels keep their background whole (the
+                                      stars stay): the haze only adds light. 0 turns it off.
+  set_fog_volumes(&[FogVolume])       up to MAX_FOG_VOLUMES (8) axis-aligned boxes; each adds
+                                      `density` inside, fading in over `edge` metres from its faces.
+  set_ambient(Vec3)                   ambient radiance the haze scatters, so shadowed air is not
+                                      black. Default 0.25 grey (matches the default environment);
+                                      not set automatically from an Environment - pass its average.
+  set_shaft_strength(0..1)            the screen-space shaft darkening facing the sun (default 1).
+  set_ray_strength(>= 0)              the sun's rays: its bright light blurred radially outwards in screen space
+                                      (Unreal's "bloom" light shafts), cut by occluders (default 0.15; 1 washes
+                                      the frame out).
+  set_fog_noise(Option<FogNoise>)     drifting 3D value noise scaling the fog volumes' density around 1 (same
+                                      average): scale = clump size in metres, strength 0..1, wind in m/s.
+                                      Not applied to the global density. Default None.
+  set_sun_scatter_intensity(f32)      how brightly the sun scatters in the haze (default 2.5; the hall test uses 6).
+                                      Brighter beams; does not change the surfaces.
+
+GETTING STRONG SHAFTS (from any angle) - mostly a matter of the scene and these settings:
+  - Shafts are lit air in DARK air. A space flooded with sun (open sides, wide gaps) is mostly lit air, so the
+    shadows are thin dark lines in bright haze and read faintly from every angle. Enclose the space and let the sun
+    in through narrow openings (slats, windows, a roof gap).
+  - Put a dense fog volume in that space (the hall uses 0.2/m) and keep the global density thin (0.004).
+  - Keep the ambient haze low indoors (set_ambient: the hall uses 0.08; the 0.25 default is for open air): the
+    ambient fill is spread over the whole path and otherwise matches the beams' brightness.
+  - Raise set_sun_scatter_intensity (the hall uses 6) for brighter beams.
+  - Side views show beams as slanted bars; head on, the beams line up with their openings (that is physical), and the
+    sun disc, the rays and the head-on darkening carry the look.
+The sun disc: where a march ray reaches the open sky, the march adds a soft disc of radius
+  SUN_DISC_RADIUS_DEGREES (0.8; the real sun is 0.27) and radiance SUN_DISC_BRIGHTNESS (30) x the sun's light,
+  seen through the haze. It exists only while the volumetrics run (a shadowed sun); the sky itself has no sun.
+
+Why fog volumes matter: shafts show because the air INSIDE (dust) is much denser than the air
+OUTSIDE. With one uniform haze, looking towards the sun through a window, the long stretch of
+sunlit air outside drowns the room's shadows. Put a FogVolume around rooms/areas that should
+show shafts, and keep the global density thin.
+
+How it works (RefugeeEngine/src/post/volume.rs, shaders/volume_*):
+  1. volume_march.comp   per pixel (960x540), the view ray is marched (64 steps, spaced
+                         quadratically: short near the camera) to the scene depth or 80 m. Each
+                         step: sun visibility from the cascades, density from global + fog volumes,
+                         sun scatter (two-lobe phase) + ambient, energy-conserving step integral.
+                         Jitter changes every frame. Also stores each texel's depth and lit fraction.
+  2. volume_temporal.comp  blends with last frame (reprojected; rejected on depth mismatch;
+                         clamped to the neighbourhood) - ~10 frames averaged, no ghosting.
+  3. volume_shafts.comp  facing the sun (within ~60 deg), blurs the lit fraction towards the
+                         sun's screen position (Mitchell, GPU Gems 3 ch.13 / Unreal light shaft
+                         occlusion) and scales the haze, so head-on shadows keep contrast; and blurs the
+                         haze's bright light (sun disc, glow; luminance over RAY_THRESHOLD 1.0) along the same
+                         lines into rays (Unreal's bloom light shafts). Output rgb rays, a multiplier.
+  4. volume_apply.frag   (picture * transmittance + scattering * multiplier + rays), depth-aware upsample.
+  The march also draws the sun disc where rays reach the sky, and scales fog-volume density by the dust noise.
+  Cost: the whole lab frame is about 2.7 ms at 1280x720 with noise and rays (about 1.3 ms without them).
+
+Tuning constants (top of post/volume.rs unless noted):
+  FOG_DENSITY 0.04             default global density.
+  PHASE_G 0.7                  forward lobe anisotropy (the glow towards the sun).
+  FORWARD_WEIGHT 0.15          (volume_march.comp) share of the forward lobe; the rest is isotropic
+                               so shafts show from the side too.
+  SUN_SCATTER_INTENSITY 2.5    sun brightness in the haze (like Unreal's volumetric scattering
+                               intensity; not physical).
+  AMBIENT_SCATTER_INTENSITY 0.35  ambient brightness in the haze.
+  TEMPORAL_WEIGHT 0.1          this frame's weight in the temporal blend.
+  SHAFT_SAMPLES 64, SHAFT_DENSITY 1.0, SHAFT_DECAY 0.97, SHAFT_STRENGTH 1.0   head-on shaft pass.
+  RAY_STRENGTH 0.15            default ray strength; RAY_THRESHOLD 1.0 (volume_shafts.comp) brightness that feeds
+                               the rays.
+  SUN_DISC_RADIUS_DEGREES 0.8, SUN_DISC_BRIGHTNESS 30   the sun disc.
+  MEDIUM [960, 540]            march resolution.
+  STEPS 64, MARCH_FAR 80 m     (volume_march.comp) steps per ray, haze reach.
+Remember to recompile the .spv after editing a shader (section 1).
+
+Limits: sun only (point/spot haze not done); traced (Raytraced) surfaces get no haze; the haze
+beyond the sun's shadow distance is treated as lit; a phase change when turning quickly towards
+the sun can lag a few frames (the history is blended with the phase in).
+
+
+16. RAY TRACING
+---------------
+Uses Vulkan ray queries (needs a GPU that supports them: gfx.supports_ray_tracing(), rt.supports()).
+Mark nodes: scene.set_render_type(id, RenderType::Raytraced or RasterizerRT) (section 8).
+Per frame, in on_post:
+  if let Some(rt) = post.get_mut::<RayTracing>() {
+      rt.set_environment(env.map(|e| e.cube().clone()));   // same environment as the raster frame
+      rt.set_quality(RayTracingQuality::Ultra);             // Low / Medium / High / Ultra
+      rt.set_ambient(ambient);                              // match frame.set_ambient
+      rt.prepare(&scene, rt_camera, &|inst: &SkinInstance| renderer.posed_address(inst))?;
+  }
+  (rt_camera as in section 15.) For skinned traced meshes call renderer.skin_meshes first.
+Features: full PBR materials (all maps, emission), sun + point lights with shadow rays, sphere-light
+soft shadows, alpha masks, glass, one reflection bounce for metals, BLAS built once per mesh
+(compacted, batched), TLAS updated in place, skinned meshes refit each frame. Denoiser: temporal
+accumulation + a-trous filter, with sparse supersampling on flagged edges. Quality presets trade
+cost for shimmer: Ultra is the cleanest, Low the cheapest. Effect order: after Volumetrics.
+
+
+17. RUBY SCRIPTING
+------------------
+let ruby = RubyBridge::start("path/to/refugee_ruby.dll")?;   // one interpreter per process
+ruby.eval("puts 1 + 1")?;  ruby.eval_value("[1, 2].sum")?;  (returns serde_json::Value)
+ruby.call("MyModule", "method", &[json!(1)])?;  ruby.call_handle(&handle, "method", &args)?;
+Ruby calling Rust: register_host_function("name", |args| Ok(json!(...))); in Ruby:
+  Refugee.host("name", *args). Rust classes: Refugee.define_host_class (methods named
+  "Class.new" and "Class#method"). Objects without a JSON form come back as {"$handle": n, "class": ...}.
+Script output: take_script_log().
+
+
+18. DEBUG TOOLS, SCREENSHOTS, VERSION
+-------------------------------------
+DebugTools (Shift+F1): menu bar + scene inspector (node tree, Visible checkboxes, Print transform).
+  DebugTools::new(theme, design_size, RendererChoice) or with_scenes(..., &["Scene A", ...]);
+  each frame tools.update(input, &mut scene) and tools.render(sd) in the overlay;
+  renderer_choice() (shadow quality, forward/deferred), take_scene_request().
+Screenshot: App::wants_screenshot / StateContext::request_screenshot -> on_screenshot(shot);
+  shot.save_png(path), shot.pixel(x, y), shot.rgba().
+Version::from_json(r#"{"major":0,"minor":1,"patch":0}"#).
+
+
+19. REFUGEELAB (THE TEST HARNESS)
+---------------------------------
+Run target\release\refugee_lab.exe and pick a test from the menu, or start one directly with
+LAB_START. Menu tests: GUI test, SmartDraw test, Environment Mapping, Mirror Environment Test,
+Point Light Shadows, Directional Light Shadows, Skybox, Lighting Benchmark, Deferred Profile,
+Raytracing Test, Raytracing Skeletal Test, Raytracing Checks, Raytracing Scale, Raytraced
+Realworld test, Volumetric Lighting Test, Volumetric Lighting Test 2 (holes), Sky System Test, Advanced Point Shadows, Post Processing,
+Post Processing Test 2 (properties editor), Screen Space Reflections Test, Motion Blur
+Test, Depth Of Field Test, Full Scene Test, Global Illumination Test, Skeletal Animation, Ruby
+Scripts, Ruby Integration, Ruby Pong.
+
+Environment variables (PowerShell: $env:NAME="value" before running):
+  LAB_START      dof | full | gi | rt | rtskel | rtcheck | rtreal | rtscale | volume | volume2 | sky | mirror | shadows | post2 | ssr
+                 (mirror: the Mirror Environment Test; shadows: the Point Light Shadows test)
+  SHOT           save a screenshot to this path, then exit
+  SHOT_FRAME     the frame to take it at (default 400)
+  SHOT_COUNT     save this many consecutive frames (path_0.png, path_1.png, ...), for checking motion frame to frame
+  Render tests (mirror, shadows, ...): RENDER_EYE_SCALE=<k> (the camera k times as far from the scene's centre),
+                    RENDER_FIXED_DT=<seconds> (the orbiting lights step by a fixed time each frame: repeatable),
+                    RENDER_SHADOW_QUALITY=ultra|high|mid|low (the starting shadow quality), RENDER_DEFERRED=1 (start deferred).
+  Shadow debugging: SHADOW_VIS=1 (show each point light's visibility), SHADOW_DEBUG=1 (print each light's shadow state and
+                    each frame's face counts), SHADOW_CULL=0, SHADOW_VIEW_CULL=0, SHADOW_FACE_KEYS=0, SHADOW_SLEEP=0 (turn the
+                    shadow savings off, to measure them).
+  VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation   Vulkan validation
+  Ray tracing test: RT_QUALITY=low|medium|high|ultra, RT_OFF=1 (raster only),
+                    LAB_FROZEN_CAMERA=1 (no fly camera movement, for repeatable shots); Q key cycles quality.
+  Volumetric test:  VOL_VIEW=0..5 fixed camera (0 away from the sun, 1 at the sun, 2 side, 3 low,
+                    4 behind the cubes towards the sun, 5 low behind the slats straight at the sun;
+                    freezes the fly camera), VOL_MOVE=1 (with VOL_VIEW: slides the view side to side,
+                    to check the temporal pass), VOL_SHAFTS=0 (head-on shaft pass off),
+                    VOL_FOG_VOLUMES=0 (old uniform haze instead of the room's fog volume),
+                    VOL_NOISE=0 (even dust, no drifting noise), VOL_RAYS=0 (no sun rays).
+  DOF test: POST_DOF, DOF_PRESET, DOF_SCENE, DOF_QUALITY, DOF_AMBIENT, DOF_SUN, DOF_POINTS, GI,
+            DOF_SUN_PITCH, DOF_SUN_YAW, LAMP_RADIUS, LAMP_SHADOWS, DOF_DEFERRED.
+  Others: SHADOW_LOOK_AWAY, SHADOW_STILL, SHADOW_DEFERRED, BENCH_DEFERRED, POST_MOTION, RUBY_BIN.
+Example (one shot of the volumetric test, view 5):
+  $env:LAB_START="volume"; $env:VOL_VIEW="5"; $env:SHOT_FRAME="60"; $env:SHOT="C:\temp\v5.png"; .\target\release\refugee_lab.exe
+Volumetric Lighting Test: an enclosed hall of cubes: a floor-to-ceiling slatted wall on the sun's side (0.34 m
+  slats, 0.16 m gaps), walls on the other sides, a ceiling with a roof gap; a dense dust fog volume (0.2/m) with
+  drifting noise, thin clear air outside (0.004), hall ambient 0.08, sun scatter 6. View 0 / the start camera are
+  inside the hall's south-east corner. UI: Sun / Point / Spot buttons, FPS, Back.
+  Point setup: a warm lamp hanging low in the middle (1.2, 1.9, 0.9), range 5.5, intensity 4, among the central
+  pillar, the metal cube and the crates. Spot setup: a spotlight high on the east wall (7.4, 3.1, 3.5) aimed at
+  (0, 0.2, -1), 14 / 22 degrees, range 14, intensity 10: the metal cube and the pillar stand in its beam. Local
+  scatter intensity 3. VOL_SETUP=sun|point|spot picks the setup at start.
+  WASD + right mouse to fly, Shift to fly faster. Rasterizer only.
+Volumetric Lighting Test 2 (holes) (menu, or LAB_START=volume2): the same Sun / Point / Spot buttons, FPS and fly
+  camera, in a long dusty room (x -7..7, 8 wide, 4 high; open on the south side so the shafts can be seen from outside)
+  with four walls across it, each filling the room's section, each with holes of its own kind, 3.2 m apart:
+    x -5.0  Portholes: 3 x 3 round holes (radius 0.55); the middle one is on the room's axis.
+    x -1.8  Random holes: 6 x 3 cells of random sizes, a hole (random size, place and squash) in 75% of them.
+    x  1.4  Perforated plate: 16 x 8 small round holes (radius 0.15), like a colander: many narrow beams.
+    x  4.6  Slots: five tall elliptical holes of different heights.
+  Sun: low in the west, so its light runs along the room (the west end is open for it). Point lamp (-6.2, 2, 0):
+  fans out through every wall's holes. Spotlight (-6.8, 2, 0) aimed down the axis (20/34 degrees, range 18).
+  The room's west wall is visible only for the lamp and the spotlight (hidden for the sun, which comes in there).
+  Dust 0.09/m (global 0.004), ambient 0.06, sun scatter 6, local scatter 3.5. Cost: 1.7-2.1 ms per frame.
+  VOL_VIEW=0..7: 0 east end looking west; 1 outside, south-east; 2 between walls 1 and 2 looking east; 3 above the
+  north-east corner; 4 low at the floor looking west; 5 west end by the lights looking east; 6 outside the south
+  side facing the middle of the room (the best view of the beams crossing between the walls); 7 the same, west half.
+  VOL_SETUP=sun|point|spot, VOL_SHAFTS / VOL_FOG_VOLUMES / VOL_NOISE / VOL_RAYS as the hall.
+Post Processing Test 2 (menu "Post Processing Test 2 (properties editor)", or LAB_START=post2): six scenes (the Scene dropdown) and a
+  window "Post processing" with the effect selector, an on/off toggle and the chosen effect's properties as form rows (the editor
+  of section 14: toggles, steppers with arrows, dropdowns, vectors as x/y/z/w rows). Scenes: Edges (a picket fence, rails and leaning
+  slats: thin edges that alias), Motion (eight cubes orbiting and spinning, a spinning bar, a sliding slab: the history must follow
+  them without ghosts), Lights (the grid of cubes under coloured lights over 1.0, five cells moving), Depth (a long lens, 24 degrees
+  at f/1.4 focused at 14 m: two pillars in front of the focus, a line of pillars into the distance, and forty small lights over 1.0 at
+  every depth, which the depth of field turns into bokeh), Bounce (a room with a red wall and a green wall, white boxes and a lamp:
+  the indirect light carries the walls' colour onto the white surfaces), Mirror (a polished floor, a chrome pillar, coloured boxes,
+  a gold slab and a spinning cube: what the screen-space reflections reflect). The depth of field takes its lens (focus, f-stop, focal
+  length) from the Depth scene's camera once, when the window is built; after that the editor owns it (a wide lens at 60 degrees
+  is about 21 mm: its blur is under a pixel). The effects the test feeds:
+  temporal anti-aliasing, screen-space reflections, depth of field, motion blur, bloom, indirect light, volumetric light (the sun of
+  the Edges and Motion scenes; the Lights scene has none). The motion pass runs while TAA, the SSR or the motion blur is on.
+  Env: POST2_SCENE=0..5, POST2_ENABLE=taa,ssr,dof,motion,bloom,gi,volume, POST2_EFFECT=0..6 (the effect shown in the editor, in the
+  editor's order: taa, ssr, dof, motion, bloom, gi, volume), POST2_SET="Name=value;Name=value" (properties of that effect, set before the
+  editor is built), POST2_VIEW=<n> (a fixed camera, frozen),
+  POST2_TIME=<s> (a fixed animation clock). Overlay: FPS, scene, effects on, this frame's jitter.
+Scene settings (scene.json "settings", written by Blender's Scene properties > Refugee and each light's Light properties > Refugee):
+  post: one entry per post effect, by the engine's name, its switch and its properties by the engine's property names (typed by the
+  property's kind: bool, int, float, enum by index or option name, vec2/3/4 as arrays). Applied by scene/rfscene.rs
+  apply_post_settings(post, settings) (unknown effects or properties are returned as problems to show).
+  "Volumetric lighting" is one of the effects (its switch is the volumetrics setting).
+  environment: a folder in the export (the scene's environment map, copied in), or null. Load with render3d Environment::load and
+  frame.use_environment (it also draws the environment behind the scene: a grey backdrop for the studio and interior maps).
+  Lights: "volumetric" (per light: scatters in the haze; the engine's LightComponent.volumetric).
+  Animated post settings: scene.json "settings.animation" names a post.rfpanim (magic RFPA, version 1): per channel an effect
+  name, a property name (or "@enabled" for the switch) and a vector component, then one f32 per channel per frame. Read by
+  scene::rfscene::parse_post_anim; SceneInstance::apply_post(post, seconds) writes it each frame (apply_post_animation: a number
+  blends between frames, a switch/bool/int/enum takes the nearer frame), and animates_switch() tells the app whether the motion
+  pass is needed. The duration is the longer of the node and post animations, and both loop.
+  Geometry nodes (RefugeeEngine/src/scene/geonodes/): Blender's node groups, exported as geonodes.json (+ fonts/) and evaluated on the
+  CPU, one animation frame at a time, into a Mesh. A scene node with "geonodes": {"group", "inputs": {socket id: value, or
+  {"frame_start", "values"} when keyed}} gets its mesh from SceneInstance::update_geometry(scene, seconds) (call it after apply; hand
+  take_retired() to Renderer3d::release_mesh, which frees the replaced meshes' GPU buffers after the frames in flight are done).
+  geonodes::evaluate(&Library, group, inputs, frame, fps) gives geometry (a mesh, curves, instances; float attributes on points, curves
+  and instances) and geonodes::to_mesh turns it into flat-shaded triangles with a submesh per material. Fields (Index, Position, scene
+  time, named attributes, Math, Vector Math, Mix, Random Value with Blender's hash, Combine/Separate XYZ) are expression trees
+  evaluated over a domain when a node needs them. A "fade" attribute scales a face's emission, in sixteenths (Blender's shader reads it).
+  Nodes so far (geonodes::SUPPORTED, mirrored in the exporter's geonodes_export.SUPPORTED): String to Curves (ttf-parser outlines;
+  Blender sizes a font by ascender minus descender), Fill Curve (ear clipping with holes), Extrude Mesh (faces), Resample/Trim Curve,
+  Curve Circle, Curve to Mesh, Mesh to Curve, Delete Geometry (points, edges), Transform, Join, Realize/Translate Instances, Instance
+  on Points, Points, Set Position, Set Material, Store Named Attribute, Bounding Box, Ico Sphere, Scene Time, Index, Position,
+  Named Attribute, Math, Vector Math, Mix, Combine/Separate XYZ, Random Value. A group that uses another node is not exported as
+  nodes: the exporter bakes that object (a warning names the node), and the library reports it by name. Add a node by writing it in
+  eval.rs (build) or field.rs (a value), listing it in SUPPORTED on both sides, and testing it against Blender's own result.
+Refugee Scene Test (RefugeeSceneTest/, binary refugee_scene_test, a workspace member): an app, not a lab test. It opens a
+  scene exported from Blender (File > Export > Refugee Scene, see BlenderXPort/README.md) and plays it until its window closes.
+  Run it with the scene folder as the argument, or SCENE_DIR=<folder>; without either it opens the bundled Logo Scene
+  (RefugeeSceneTest/assets/logo). With no environment the scene is lit by nothing (set_ambient(0)): the engine's default flat
+  grey environment lifts any dark surface that is not metallic, so the Logo Scene's backdrop is metallic with a black base
+  and reads as pure emission. SCENE_SPEED=<x>; SCENE_TIME=<s> holds the animation at a time (for stills); SHOT=<png> saves a frame
+  after 200 frames and closes (for checks). The reader is engine scene/rfscene.rs: load_folder, instantiate (a root that converts
+  Blender's Z up to the engine's Y up: Blender (x, y, z) is (x, z, -y)), SceneInstance::apply (loops the animation; transforms, the
+  camera's field of view from its lens, each light's colour and intensity), apply_post_settings (the scene's post-process effects,
+  on or off with their settings, by the engine's names and property kinds). Lamps: a point light's intensity is its watts times 0.01,
+  a sun's is its energy; a point light without a custom distance reaches 60 m. The scene's environment map is both the lighting
+  (frame.use_environment) and the skybox (frame.draw_sky, after the scene). Skeletal nodes are listed, not drawn yet.
+  Scene settings (scene.json "settings", written from Blender's Scene properties > Refugee and each light's Light properties >
+  Refugee): post (each effect by name: switch, properties by the engine's names), environment (a folder in the export) and, per light,
+  volumetric. "Volumetric lighting" is one of the effects.
+Screen Space Reflections Test (menu "Screen Space Reflections Test", or LAB_START=ssr): a large plain floor of polished metal (metallic 1,
+  no texture; a roughness of 0.02 / 0.08 / 0.2 / 0.4 by the Floor dropdown, which rebuilds the scene) with seven coloured pillars in an
+  arc, a white box, a gold metal box, a tall box, three bright bars floating over it (emissive, 9), two spinning cubes and one that
+  circles. Window "Screen-space reflections": the reflections' switch, the temporal anti-aliasing's (which averages a rough floor's
+  noise), the Camera dropdown (low and grazing, mid, high looking down, close among them: reflections are strongest at grazing
+  angles) and the effect's own properties in the editor (intensity, max distance, thickness, steps, roughness cutoff, debug view:
+  off / reflection only / confidence). The motion pass runs while either is on. Env: SSRT_FLOOR=0..3, SSRT_VIEW=0..3 (a fixed,
+  frozen camera), SSRT_OFF=1, SSRT_TAA=1, SSRT_SET="Name=value;Name=value" (an enum by its index), SSRT_TIME=<s> (a fixed clock).
+Sky System Test (menu "Sky System Test", or LAB_START=sky): the procedural sky (section 13b) in three scenes, chosen with the Scene choice:
+  Outdoor (a wide tiled ground, a ring of ten obelisks whose shadows show the sun, two pillars, a monolith, and a pavilion at
+  z = 6 whose slatted roof lets the sun in as shafts through its dust: dust box 0.12/m, clear air 0.0025), Hall (the first
+  volumetric test's room) and Holes (the second's), the last two with their own lights hidden and the sky's sun as the light.
+  UI: one window on the right, "Sky controls" (it scrolls), with every control: Scene (choice: Outdoor / Hall / Holes; the scenes share
+  the time and the settings, copied on a change), Time preset (dropdown: Dawn, Noon, Golden hour, Sunset, Night), Time of day (stepper,
+  0.25 h), Clock (dropdown: stopped, a day in 240 / 60 / 20 s), Day (integer stepper), New seed (button: a whole new sky), Volumetric
+  lighting (toggle: the global switch), Sun shafts (toggle: the sun's own volumetric flag), Multiple scattering (toggle), Moon (dropdown:
+  real orbit, or fixed full / new / first quarter), Cloud layers (dropdown), Cloud cover (stepper, a factor on each layer's coverage),
+  Cloud type (choice: mixed, flat, tall), Wind (stepper, m/s), Height (stepper, metres of cloud space: in and between the layers; the
+  clouds follow the camera's travel), Suns and moons (dropdown), Alien air (dropdown). The status lines show the day and season, the time,
+  the sun's and moon's heights, the moon's phase and how much of it is lit, the light and the exposure, the switches, the multiple
+  scattering, the seed and the day's haze.
+  The test sets the post exposure from the sky, and puts the post settings back (exposure, volumetric fog settings) when you
+  leave. Env: SKY_WORLD=outdoor|hall|holes, SKY_TIME=<hours>, SKY_SPEED=<seconds a day>, SKY_VIEW=<n> (a fixed camera; outdoor:
+  0 south at the pavilion, 1 east (sunrise), 2 west (sunset), 3 north, 4 straight up (stars), 5 under the pavilion, 6 low and far
+  back; hall and holes: 0 to 2), SKY_VOLUMETRICS=0 (global off), SKY_SUN_SHAFTS=0 (the sun's flag off),
+  SKY_ALIEN=<0..6> (the colour of the air: Earth, Saturn gold, Mars butterscotch, Venus yellow-green, purple, green, red worlds),
+  SKY_BODIES=<0..5> (the suns and moons: one sun + one moon; binary suns; three suns; three moons; a blue and a red sun with three
+  moons; no sun and two moons), SKY_SEED=<n> (SkySettings::seeded), SKY_DAY=<n>, SKY_MOON=<0..1> (a fixed phase), SKY_MS=0 (no multiple scattering),
+  SKY_LAYERS=<0..3> (the layer set), SKY_CLOUDS=<factor>, SKY_CLOUD_TYPE=<0..1>, SKY_WIND=<m/s>, SKY_CLOUD_TIME=<seconds the wind has blown>,
+  SKY_HEIGHT=<m> (the camera's height in cloud space), SKY_X=<m>, SKY_Z=<m> (move the cameras on the ground).
+Models with holes (RefugeeLab/src/hole_models.rs, coded, with unit tests): hole_models::grid(widths, heights, f)
+  makes a wall's cells (each Option<Hole { offset, rx, ry }>, an ellipse or circle, anywhere inside its cell);
+  hole_models::wall_mesh(name, &cells, thickness, uv_scale, factors, maps) builds the closed mesh (front, back,
+  the inside of every hole, the outer edge); hole_models::add_wall(scene, root, name, mesh, position, yaw) places
+  it. Each hole cell is triangulated as a ring (32 steps joined to the cell's border), so the holes are clean and
+  round; Lcg is a small deterministic random generator for "random" walls.
+Comparing images: RefugeeLab/tools/compare_checks.py (PNG reader, region stats).
+Test scenes: RefugeeLab/assets/testscenes (classroom2.glb CC0, polypizza_house/house.glb CC BY 3.0 -
+  keep it; see LICENSE-NOTE.txt for attributions). PBR texture sets: RefugeeLab/assets/pbr.
+
+
+20. KNOWN LIMITS / NOT DONE YET
+-------------------------------
+  - Volumetrics: at most 4 point/spot lights (the first drawn ones), and only one sun.
+  - The sky has no rain or lightning; one sky light per scene.
+  - Spot lights use a cube shadow map (6 faces) like point lights: correct, but costlier than a single spot
+    shadow map would be. The ray tracer ignores the cone.
+  - Volumetrics: set_ambient is not fed automatically from an Environment.
+  - The sun disc is drawn by the volumetrics only: a scene without a shadowed sun (or with the effect off) shows no
+    sun in the sky. The environment sky has no sun disc of its own.
+  - Exposure is set by the app (set_exposure); the Sky suggests one from its light (sky.exposure()), but nothing measures the
+    picture (no automatic eye adaptation).
+  - Traced (Raytraced) surfaces get no volumetric haze.
+  - GI is screen-space only (no off-screen bounces); world probes are static (rebake on change).
+  - glTF: no lights/skins/animations/cameras import.
+  - Motion blur: a skinned mesh's previous pose is not kept (only object motion).

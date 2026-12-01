@@ -8,10 +8,14 @@
 //! Add one with [`PostStack::add`]; get it back to change it with [`PostStack::get_mut`].
 
 mod bloom;
+mod clouds;
 mod gi;
 mod depth_of_field;
 mod motion_blur;
 mod raytrace;
+mod ssr;
+mod taa;
+mod volume;
 
 use std::any::Any;
 
@@ -20,13 +24,28 @@ use gpu_allocator::MemoryLocation;
 use gpu_allocator::vulkan::Allocation;
 
 pub use bloom::Bloom;
+
+/// The tone curve at the end of the chain, for a frame the 3D renderer drew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ToneCurve {
+    /// Extended Reinhard: light at 4 and above is white.
+    #[default]
+    Reinhard,
+    /// AgX, as Blender's AgX view transform (Medium High Contrast look): highlights roll off to white without hard clipping.
+    AgX,
+}
 pub use gi::GlobalIllumination;
 pub use depth_of_field::DepthOfField;
 pub use motion_blur::MotionBlur;
 pub use raytrace::{RayTracing, RayTracingQuality, RtCamera};
+pub use clouds::Clouds;
+pub use ssr::{Ssr, SsrDebug};
+pub use taa::{JitterPattern, Taa};
+pub use volume::{FogNoise, FogVolume, MAX_FOG_VOLUMES, Volumetrics};
 
 use crate::renderer::{DEPTH_FORMAT, FRAMES_IN_FLIGHT};
 use crate::Graphics;
+use crate::properties::{Property, PropertyValue};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -44,6 +63,8 @@ const INPUTS: usize = 5;
 // 32-bit: a slow surface moves a tiny fraction of a pixel per frame, which 16-bit floats cannot
 // hold steadily (they flicker between zero and their smallest steps).
 pub const VELOCITY_FORMAT: vk::Format = vk::Format::R32G32_SFLOAT;
+/// The format of the motion pass's surface target: the world normal (octahedral, in rg), the roughness (b) and the metallic factor (a).
+pub const SURFACE_FORMAT: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
 
 /// The push constants every post pass takes (see `shaders/post_common.glsl`).
 #[repr(C)]
@@ -117,6 +138,18 @@ pub trait PostProcess: Any {
 
     /// Frees everything the effect made.
     fn destroy(&mut self, gfx: &Graphics);
+
+    /// The settings the effect offers to an editor, with their current values (none by default). The list is written by hand by
+    /// each effect (see [`crate::properties`]).
+    fn properties(&self) -> Vec<Property> {
+        Vec::new()
+    }
+
+    /// Writes one of its properties by name; returns whether it was applied (a name it does not have, or a value of the wrong
+    /// kind, is not).
+    fn set_property(&mut self, _name: &str, _value: PropertyValue) -> bool {
+        false
+    }
 }
 
 /// A colour image a post pass renders into and then samples.
@@ -244,6 +277,9 @@ pub(crate) struct MotionTargets {
     pub(crate) velocity_view: vk::ImageView,
     pub(crate) depth: vk::Image,
     pub(crate) depth_view: vk::ImageView,
+    /// The surface target (see [`SURFACE_FORMAT`]).
+    pub(crate) surface: vk::Image,
+    pub(crate) surface_view: vk::ImageView,
     pub(crate) extent: vk::Extent2D,
 }
 
@@ -254,6 +290,9 @@ pub struct SceneInputs {
     /// The motion pass's velocity and depth (valid only in frames the motion pass drew).
     pub velocity: vk::ImageView,
     pub depth: vk::ImageView,
+    /// The motion pass's surface target: each pixel's world normal (octahedral, in rg), roughness (b) and metallic factor (a), from the
+    /// materials' factors (roughness 1 where no mesh is). Valid only in frames the motion pass drew.
+    pub surface: vk::ImageView,
     /// The scene's own depth, from the frame's main pass (always valid).
     pub scene_depth: vk::ImageView,
 }
@@ -386,9 +425,12 @@ pub struct PostStack {
     scene: Vec<PostImage>,
     /// Two HDR pictures per frame, that the effects take turns writing.
     pong: Vec<[PostImage; 2]>,
-    /// Per frame: the velocity target and its depth, drawn by the motion pass.
-    motion: Vec<(PostImage, PostImage)>,
+    /// Per frame: the velocity target, its depth and the surface target, drawn by the motion pass.
+    motion: Vec<(PostImage, PostImage, PostImage)>,
     extent: vk::Extent2D,
+    /// The exposure the tone curve applies to a 3D frame (see [`set_exposure`](Self::set_exposure)).
+    exposure: f32,
+    tone_curve: ToneCurve,
 }
 
 impl PostStack {
@@ -448,7 +490,29 @@ impl PostStack {
             pong: Vec::new(),
             motion: Vec::new(),
             extent: vk::Extent2D::default(),
+            exposure: 1.0,
+            tone_curve: ToneCurve::default(),
         })
+    }
+
+    /// The curve that turns a 3D frame's light into the picture (see [`ToneCurve`]).
+    pub fn set_tone_curve(&mut self, curve: ToneCurve) {
+        self.tone_curve = curve;
+    }
+
+    pub fn tone_curve(&self) -> ToneCurve {
+        self.tone_curve
+    }
+
+    /// The exposure of 3D frames: the light is multiplied by it before the tone curve, at the end of the chain (1 by
+    /// default; 2 is one stop brighter). The lit passes write linear HDR light, so every effect works on real light
+    /// values and the curve runs once. Frames of 2D drawing only are not tone mapped.
+    pub fn set_exposure(&mut self, exposure: f32) {
+        self.exposure = exposure.max(0.0);
+    }
+
+    pub fn exposure(&self) -> f32 {
+        self.exposure
     }
 
     /// Adds an effect to the end of the chain. `make` builds it from the shared setup.
@@ -474,6 +538,23 @@ impl PostStack {
         self.processes.iter().map(|p| (p.name(), p.enabled())).collect()
     }
 
+    /// The properties of the `index`th effect (in the order of [`effects`](Self::effects)), with their current values.
+    pub fn properties_of(&self, index: usize) -> Vec<Property> {
+        self.processes.get(index).map(|p| p.properties()).unwrap_or_default()
+    }
+
+    /// Writes a property of the `index`th effect by name; returns whether it was applied.
+    pub fn set_property_of(&mut self, index: usize, name: &str, value: PropertyValue) -> bool {
+        self.processes.get_mut(index).is_some_and(|p| p.set_property(name, value))
+    }
+
+    /// Switches the `index`th effect on or off.
+    pub fn set_enabled_of(&mut self, index: usize, on: bool) {
+        if let Some(process) = self.processes.get_mut(index) {
+            process.set_enabled(on);
+        }
+    }
+
     /// Makes the targets for a picture of `extent`. Call after the GPU is idle.
     pub(crate) fn resize(&mut self, gfx: &Graphics, extent: vk::Extent2D) -> Result<()> {
         if extent == self.extent && !self.scene.is_empty() {
@@ -483,7 +564,11 @@ impl PostStack {
         for _ in 0..FRAMES_IN_FLIGHT {
             self.scene.push(PostImage::new(gfx, extent, HDR_FORMAT, "scene")?);
             self.pong.push([PostImage::new(gfx, extent, HDR_FORMAT, "post a")?, PostImage::new(gfx, extent, HDR_FORMAT, "post b")?]);
-            self.motion.push((PostImage::new(gfx, extent, VELOCITY_FORMAT, "velocity")?, PostImage::new_depth(gfx, extent, "motion depth")?));
+            self.motion.push((
+                PostImage::new(gfx, extent, VELOCITY_FORMAT, "velocity")?,
+                PostImage::new_depth(gfx, extent, "motion depth")?,
+                PostImage::new(gfx, extent, SURFACE_FORMAT, "motion surface")?,
+            ));
         }
         for process in &mut self.processes {
             process.resize(gfx, extent)?;
@@ -494,12 +579,14 @@ impl PostStack {
 
     /// This frame's motion targets (the motion pass draws into them).
     pub(crate) fn motion_targets(&self, frame: usize) -> MotionTargets {
-        let (velocity, depth) = &self.motion[frame];
+        let (velocity, depth, surface) = &self.motion[frame];
         MotionTargets {
             velocity: velocity.image,
             velocity_view: velocity.view,
             depth: depth.image,
             depth_view: depth.view,
+            surface: surface.image,
+            surface_view: surface.view,
             extent: self.extent,
         }
     }
@@ -521,7 +608,7 @@ impl PostStack {
         }
         let cx = PostContext { device, cmd, pool: self.pools[frame], set_layout: self.set_layout, layout: self.layout, sampler: self.sampler };
         let mut src = self.scene[frame].view;
-        let scene = SceneInputs { velocity: self.motion[frame].0.view(), depth: self.motion[frame].1.view(), scene_depth };
+        let scene = SceneInputs { velocity: self.motion[frame].0.view(), depth: self.motion[frame].1.view(), surface: self.motion[frame].2.view(), scene_depth };
         let mut last = None;
         for process in self.processes.iter_mut().filter(|p| p.enabled()) {
             // Write the picture not being read: the scene, or the other pong.
@@ -532,8 +619,10 @@ impl PostStack {
             last = Some(k);
         }
         let extent = self.extent;
+        // A frame the 3D renderer drew is tone mapped here, once, with the exposure (see post_output.frag).
+        let tone_map = if gfx.take_3d_frame() { 1.0 } else { 0.0 };
         cx.begin_output(target, extent);
-        cx.draw(self.output, &[src], PostPush::for_target(extent, [0.0; 4], [0.0; 3]))?;
+        cx.draw(self.output, &[src], PostPush::for_target(extent, [tone_map, self.exposure, if self.tone_curve == ToneCurve::AgX { 1.0 } else { 0.0 }, 0.0], [0.0; 3]))?;
         cx.end_output();
         Ok(())
     }
@@ -542,9 +631,10 @@ impl PostStack {
         for image in self.scene.iter_mut().chain(self.pong.iter_mut().flat_map(|p| p.iter_mut())) {
             image.destroy(gfx);
         }
-        for (velocity, depth) in self.motion.iter_mut() {
+        for (velocity, depth, surface) in self.motion.iter_mut() {
             velocity.destroy(gfx);
             depth.destroy(gfx);
+            surface.destroy(gfx);
         }
         self.motion.clear();
         self.scene.clear();

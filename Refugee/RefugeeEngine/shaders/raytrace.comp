@@ -251,13 +251,11 @@ Surface surface_at(Hit h) {
     return s;
 }
 
-// Parity with mesh_pbr.frag: the same tone curve, BRDF, falloff, and environment terms, so a surface
-// lit by the rasteriser and by this pass looks the same. The only differences are the shadows (traced
-// here, filtered there) and the reflections, which this pass traces.
-const float WHITE_POINT = 4.0;
-vec3 tonemap(vec3 x) {
-    return x * (1.0 + x / (WHITE_POINT * WHITE_POINT)) / (1.0 + x);
-}
+// Parity with mesh_pbr.frag: the same BRDF, falloff, and environment terms, so a surface lit by the
+// rasteriser and by this pass looks the same. The only differences are the shadows (traced here,
+// filtered there) and the reflections, which this pass traces.
+// Output is linear HDR light (no tone curve here): the post effects work on real light values, and the
+// tone curve runs once, at the end of the post chain (post_output.frag), with the exposure.
 
 // Karis's analytic environment BRDF fit (as mesh_pbr.frag).
 vec2 env_brdf_approx(float roughness, float ndotv) {
@@ -363,7 +361,7 @@ vec3 shade(Surface s, vec3 V) {
     vec3 prefiltered = env_radiance(r, roughness);
     vec2 ab = env_brdf_approx(roughness, ndotv);
     vec3 specular_ibl = prefiltered * (f0 * ab.x + ab.y);
-    vec3 col = tonemap((diffuse_ibl + specular_ibl) * s.occlusion * pc.env.y + s.emissive);
+    vec3 col = ((diffuse_ibl + specular_ibl) * s.occlusion * pc.env.y + s.emissive);
 
     vec3 n_offset = s.N * 0.01;
     float a = roughness * roughness;
@@ -384,7 +382,7 @@ vec3 shade(Surface s, vec3 V) {
             vec3 diffuse = kdl * albedo / PI;
             float visible = blocked(s.P + n_offset, sun_direction(l, sun_seed()), 1.0e4) ? 0.0 : 1.0;
             vec3 radiance = pc.sun_color.rgb * pc.sun_color.w * visible;
-            col += tonemap((diffuse + specular) * radiance * ndotl);
+            col += ((diffuse + specular) * radiance * ndotl);
         }
     }
     // The point lights: inverse-range falloff as the rasteriser has it, with a shadow ray.
@@ -424,14 +422,14 @@ vec3 shade(Surface s, vec3 V) {
         vec3 kdl = (vec3(1.0) - fl) * (1.0 - metallic);
         vec3 diffuse = kdl * albedo / PI;
         vec3 radiance = li.color.rgb * li.color.w * attenuation * visible;
-        col += tonemap((diffuse + specular) * radiance * ndotl);
+        col += ((diffuse + specular) * radiance * ndotl);
     }
     return col;
 }
 
 // What the sky shows along d: the skybox the rasteriser draws behind the scene, tone-mapped as it is (sky.frag).
 vec3 sky_radiance(vec3 d) {
-    return pc.dims.z != 0u ? tonemap(textureLod(sky, d, 0.0).rgb) : vec3(0.0);
+    return pc.dims.z != 0u ? (textureLod(sky, d, 0.0).rgb) : vec3(0.0);
 }
 
 // A metal's reflection: one bounce, shaded the same way (no further bounces). A ray that misses is the

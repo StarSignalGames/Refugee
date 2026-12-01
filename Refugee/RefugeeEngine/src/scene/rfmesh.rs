@@ -14,10 +14,13 @@ use glam::Mat4;
 use super::components::StaticMeshComponent;
 use super::graph::{NodeId, SceneGraph, Transform};
 use super::mesh::{Mesh, Submesh, Vertex};
-use super::textures;
+use super::textures::{self, MaterialFactors};
 
 const MAGIC: &[u8; 4] = b"RFMS";
-const FORMAT_VERSION: u32 = 1;
+/// Version 2 adds ten material factors after each submesh's index count; version 1 has none.
+const FORMAT_VERSION: u32 = 2;
+const FORMAT_VERSION_NO_FACTORS: u32 = 1;
+const FACTOR_FLOATS: usize = 10;
 const NO_PARENT: i32 = -1;
 const FLOATS_PER_VERTEX: usize = 8;
 
@@ -83,9 +86,10 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
         return Err(RfMeshError::Format("bad magic, not an RFMS file".into()));
     }
     let version = r.u32()?;
-    if version != FORMAT_VERSION {
+    if version != FORMAT_VERSION && version != FORMAT_VERSION_NO_FACTORS {
         return Err(RfMeshError::Format(format!("unsupported version {version}")));
     }
+    let has_factors = version == FORMAT_VERSION;
     let count = r.u32()? as usize;
 
     let mut nodes: Vec<RfMeshNode> = Vec::new();
@@ -113,7 +117,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
         for _ in 0..submesh_count {
             let texture = r.string()?;
             let index_count = r.u32()?;
-            submeshes_raw.push((texture, index_count));
+            let factors = if has_factors { Some(read_factors(&mut r)?) } else { None };
+            submeshes_raw.push((texture, index_count, factors));
         }
 
         let vertex_count = r.u32()? as usize;
@@ -143,8 +148,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
         let mut first = 0u32;
         let submeshes = submeshes_raw
             .into_iter()
-            .map(|(texture, index_count)| {
-                let sub = Submesh { texture, first_index: first, index_count, maps: None, alpha_mask: None, factors: None };
+            .map(|(texture, index_count, factors)| {
+                let sub = Submesh { texture, first_index: first, index_count, maps: None, alpha_mask: None, factors };
                 first = first.saturating_add(index_count);
                 sub
             })
@@ -182,6 +187,23 @@ pub fn instantiate(scene: &mut SceneGraph, nodes: Vec<RfMeshNode>, parent: Optio
         ids.push(id);
     }
     Some(ids)
+}
+
+/// The ten factor floats of a version 2 submesh: base colour rgba, emission rgb, emission strength,
+/// metallic, roughness (the order `format.py` writes them in).
+fn read_factors(r: &mut Reader<'_>) -> Result<MaterialFactors, RfMeshError> {
+    let mut f = [0.0f32; FACTOR_FLOATS];
+    for value in f.iter_mut() {
+        *value = r.f32()?;
+    }
+    Ok(MaterialFactors {
+        base_color: [f[0], f[1], f[2], f[3]],
+        emissive: [f[4], f[5], f[6]],
+        emissive_strength: f[7],
+        metallic: f[8],
+        roughness: f[9],
+        transmission: 0.0,
+    })
 }
 
 struct Reader<'a> {
@@ -228,6 +250,9 @@ impl<'a> Reader<'a> {
 mod tests {
     use super::*;
 
+    /// The factors `triangle` writes: base colour rgba, emission rgb, emission strength, metallic, roughness.
+    const FACTORS: [f32; FACTOR_FLOATS] = [0.8, 0.2, 0.1, 1.0, 0.0, 0.5, 1.0, 2.0, 1.0, 0.25];
+
     /// Builds a file in the documented layout, so tests can make valid and broken input.
     struct Writer(Vec<u8>);
 
@@ -272,6 +297,9 @@ mod tests {
             w.f32(v);
         }
         w.u32(1).string(texture).u32(3);
+        for v in FACTORS {
+            w.f32(v);
+        }
         w.u32(3);
         let verts = [
             [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0],
@@ -299,7 +327,12 @@ mod tests {
         assert_eq!((t.x, t.y, t.z), (1.0, 2.0, 3.0));
         assert_eq!(nodes[0].mesh.vertices.len(), 3);
         assert_eq!(nodes[0].mesh.indices, vec![0, 1, 2]);
-        assert_eq!(nodes[0].mesh.submeshes, vec![Submesh { texture: "brick.png".into(), first_index: 0, index_count: 3, maps: None, alpha_mask: None, factors: None }]);
+        let sub = &nodes[0].mesh.submeshes[0];
+        assert_eq!((sub.texture.as_str(), sub.first_index, sub.index_count), ("brick.png", 0, 3));
+        let f = sub.factors.as_ref().expect("version 2 carries factors");
+        assert_eq!(f.base_color, [0.8, 0.2, 0.1, 1.0]);
+        assert_eq!(f.emissive, [0.0, 0.5, 1.0]);
+        assert_eq!((f.emissive_strength, f.metallic, f.roughness), (2.0, 1.0, 0.25));
         assert_eq!(nodes[1].mesh.submeshes[0].texture, "");
         assert_eq!(nodes[0].mesh.vertices[1].position, [1.0, 0.0, 0.0]);
         assert_eq!(nodes[0].mesh.vertices[2].uv, [0.0, 1.0]);
@@ -333,6 +366,9 @@ mod tests {
             w.f32(0.0);
         }
         w.u32(1).string("").u32(3);
+        for _ in 0..FACTOR_FLOATS {
+            w.f32(0.0);
+        }
         w.u32(3);
         for _ in 0..24 {
             w.f32(0.0);
@@ -347,6 +383,9 @@ mod tests {
             w.f32(0.0);
         }
         w.u32(1).string("").u32(6);
+        for _ in 0..FACTOR_FLOATS {
+            w.f32(0.0);
+        }
         w.u32(3);
         for _ in 0..24 {
             w.f32(0.0);
@@ -364,6 +403,24 @@ mod tests {
         }
         w.u32(0).u32(u32::MAX); // no submeshes, then an absurd vertex count
         assert!(parse(&w.0).is_err());
+    }
+
+    #[test]
+    fn version_1_files_have_no_factors() {
+        let mut w = Writer::new(1);
+        w.0[4] = 1; // version 1: no factors after each submesh's index count
+        w.string("Old").i32(NO_PARENT);
+        for _ in 0..16 {
+            w.f32(0.0);
+        }
+        w.u32(1).string("").u32(3);
+        w.u32(3);
+        for _ in 0..24 {
+            w.f32(0.0);
+        }
+        w.u32(3).u32(0).u32(1).u32(2);
+        let nodes = parse(&w.0).expect("a version 1 file");
+        assert!(nodes[0].mesh.submeshes[0].factors.is_none());
     }
 
     #[test]

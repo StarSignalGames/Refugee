@@ -2,6 +2,7 @@
 //! (textures, buffers, ...) keep so they can clean themselves up.
 
 use std::mem::ManuallyDrop;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ash::{Device, khr, vk};
@@ -19,6 +20,9 @@ pub(crate) struct GpuShared {
     upload_pool: vk::CommandPool,
     /// The acceleration structure loader, when the GPU can ray trace.
     pub accel: Option<khr::acceleration_structure::Device>,
+    /// Whether the 3D renderer drew into this frame (set by `Renderer3d::begin`, read once by the post chain):
+    /// such a frame holds linear HDR light and is tone mapped at the end.
+    drew_3d: AtomicBool,
 }
 
 impl Drop for GpuShared {
@@ -65,6 +69,7 @@ impl Graphics {
                 allocator: ManuallyDrop::new(Mutex::new(allocator)),
                 upload_pool,
                 accel,
+                drew_3d: AtomicBool::new(false),
             }),
         })
     }
@@ -77,6 +82,16 @@ impl Graphics {
     /// Whether the GPU can ray trace.
     pub fn supports_ray_tracing(&self) -> bool {
         self.shared.accel.is_some()
+    }
+
+    /// Marks this frame as drawn by the 3D renderer (linear HDR light): the post chain tone maps it.
+    pub(crate) fn mark_3d_frame(&self) {
+        self.shared.drew_3d.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the 3D renderer drew into this frame, clearing the mark for the next.
+    pub(crate) fn take_3d_frame(&self) -> bool {
+        self.shared.drew_3d.swap(false, Ordering::Relaxed)
     }
 
     pub(crate) fn device(&self) -> &Device {

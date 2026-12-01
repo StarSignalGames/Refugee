@@ -8,6 +8,7 @@ mod audio;
 mod console;
 mod font;
 mod input;
+pub mod properties;
 mod renderer;
 pub mod debug;
 pub mod post;
@@ -33,7 +34,8 @@ use winit::window::{Fullscreen, Window, WindowId};
 
 pub use app::{App, AppConfig, WindowMode};
 pub use renderer::PreFrame;
-pub use post::{Bloom, DepthOfField, GlobalIllumination, MotionBlur, PostBase, PostContext, PostImage, PostPush, PostProcess, PostStack, PostSetup, RayTracing, RayTracingQuality, RtCamera, SceneInputs};
+pub use properties::{Property, PropertyDesc, PropertyKind, PropertyValue};
+pub use post::{JitterPattern, Ssr, SsrDebug, Taa, Bloom, Clouds, DepthOfField, GlobalIllumination, MotionBlur, PostBase, PostContext, PostImage, PostPush, PostProcess, PostStack, PostSetup, RayTracing, RayTracingQuality, RtCamera, SceneInputs, Volumetrics, FogNoise, FogVolume, MAX_FOG_VOLUMES};
 pub use audio::{GameAudio, Music, PlaybackState, Sound, Voice};
 pub use font::Font;
 pub use screenshot::Screenshot;
@@ -44,9 +46,9 @@ pub use debug::{DebugTools, RendererChoice};
 pub use state::{AppState, StateContext, StateStack};
 pub use transform::Camera;
 pub use ui::{
-    AppTheme, DefaultTheme, FontRole, IButton, IHBox, ISlider, IVBox, IWindow, ThemeColor, ThemeMetrics, WidgetState,
+    AppTheme, DefaultTheme, FontRole, IButton, IChoice, IDropdown, IHBox, IStepper, IToggle, ISlider, IVBox, IWindow, ThemeColor, ThemeMetrics, WidgetState,
     draw_outline,
-    ControlBase, ControlId, GameUI, IControl, IImage, IPanel, IMenuBar, IVerticalMenu, ImageFit, MENU_BAR_HEIGHT, MENU_CATEGORY_WIDTH, MenuBarState, MouseEvent, TDRotation,
+    ControlBase, ControlId, GameUI, PropertyChanged, property_editor, IControl, IImage, IPanel, IMenuBar, IVerticalMenu, ImageFit, MENU_BAR_HEIGHT, MENU_CATEGORY_WIDTH, MenuBarState, MouseEvent, TDRotation,
 };
 
 /// Math types used by the transform API (`SmartDraw::set_transform`, ...).

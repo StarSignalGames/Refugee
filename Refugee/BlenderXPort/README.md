@@ -28,6 +28,55 @@ one in the scene) with:
   frame rate over the action's frame range (its manual range if set). Constraints, IK and drivers
   are baked into the samples.
 
+**File > Export > Refugee Scene (folder)** exports the whole scene into a folder, which must be empty
+(it is created if missing; choose the folder in the file browser):
+
+- `scene.json`: the scene graph. Every object becomes a node with its name, type (`empty`, `mesh`,
+  `skeletal`, `camera` or `light`), parent, and local transform (translation, quaternion, scale; a
+  node without an exported parent holds its world transform). Cameras carry their field of view and
+  clip planes; lights carry kind, colour, energy, radius, spot angle and range. Blender's own
+  coordinates (Z up, metres).
+- `<name>.rfmesh`: one file per unique mesh (a mesh shared by several objects is one file, and each
+  object is a node that places it). Format version 2: each submesh also carries its material's
+  factors from the Principled BSDF (base colour, emission colour and strength, metallic, roughness),
+  so colours and glow come through. Version 1 files still load.
+- `<name>.rfskel`: one file per armature that deforms meshes (the same as Refugee Skeletal).
+- `scene.rfanim`: every node that has keyframes (its own action, or its camera or light data's),
+  sampled at every frame of the scene's range (widened to any action that runs past it), so all the
+  tracks are in sync: translation, rotation, scale, and for cameras the lens and sensor, for lights
+  the colour and energy. Skeletal bones are not in here (they are in each `.rfskel`).
+
+The scene must have exactly one camera: the scene's camera (Scene properties) is used when there
+are several. Without one the export stops. Format details: `addons
+efugee_xport\scenefmt.py`.
+
+Logo test scene: `scenes\make_logo_scene.py` builds "Star Signal presents Antony Wells" (each word a
+separate mesh, one animated camera moving from word to word, animated lights) and exports it:
+
+```
+"C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python BlenderXPort/scenes/make_logo_scene.py -- RefugeeSceneTest/assets/logo
+```
+
+Scene settings are set in Blender: **Scene properties > Refugee post processing** (the environment map folder, volumetric
+lighting, and each post effect on or off with its settings) and, for each light, **Light properties > Refugee** (volumetric on or
+off). The export writes them into `scene.json`, and copies the environment map into the folder under `environment\`.
+
+**Geometry nodes** on a mesh object are exported as node graphs, not baked: `geonodes.json` holds each group (its nodes, settings,
+values and links), the object's input values (a keyed input is sampled at every frame from its first key to its last), the fonts the
+graphs use (`fonts\`) and the factors of the materials they set; the engine builds the mesh each frame. Only the nodes the engine has
+are exported (see `geonodes_export.SUPPORTED`); an object whose group uses another node is baked instead, with a warning naming it.
+The Python side needs the add-on reloaded after an edit (`refugee_xport.reload_plugin()`); a new module must also be added to
+`_RELOADED` in `__init__.py`, which takes a Blender restart.
+
+**Animating post effects:** right-click any value in that panel (for example Bloom > Intensity) and choose **Insert Keyframe**,
+then key it at other frames as usual. A switch (an effect's on/off box) can be keyed too. The export samples every keyed value at each
+frame of the scene and writes the ones that change into `post.rfpanim` (named in `scene.json` under `settings.animation`). The
+engine applies them as the scene plays: a number is blended between frames, while a switch, an int, an enum or a bool takes the
+nearer frame. Values that are never keyed stay as the panel has them.
+
+The live scene is built through Blender MCP and saved as `scenes\Logo Scene.blend` at the repository root; that is the one to edit.
+The Refugee Scene Test app (`cargo run -p refugee_scene_test`) opens the export in `RefugeeSceneTest\assets\logo`.
+
 A scene can mix both: export the static set as `.rfmesh` and each character as its own `.rfskel`.
 For a clip that loops, make its last frame match its first.
 
@@ -59,3 +108,6 @@ See the docstrings at the top of `addons\refugee_xport\format.py` (`.rfmesh`, ma
 ```
 python -m unittest discover -s tests -v
 ```
+
+`test_format.py` and `test_skeletal.py` cover the mesh and skeletal files; `test_scene_format.py` covers scene.json and
+`scene.rfanim`.

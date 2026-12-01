@@ -25,6 +25,8 @@ pub struct TexCube {
     allocation: Option<Allocation>,
     size: u32,
     mip_levels: u32,
+    /// For a cube the GPU writes ([`dynamic`](Self::dynamic)): a view of each mip level's six faces, for storage writes.
+    storage_views: Vec<vk::ImageView>,
 }
 
 impl TexCube {
@@ -184,7 +186,77 @@ impl TexCube {
             allocation: Some(allocation),
             size,
             mip_levels,
+            storage_views: Vec::new(),
         })
+    }
+
+    /// A cube map the GPU writes (for example the sky's environment): `size` texels square, with a full mip chain, and
+    /// no contents until a pass has written it (it is then in the layout the shaders read it in).
+    pub(crate) fn dynamic(gfx: &Graphics, size: u32) -> Result<Self> {
+        if size == 0 || !size.is_power_of_two() {
+            return Err("a dynamic cube's size must be a power of two".into());
+        }
+        let mip_levels = size.ilog2() + 1;
+        let device = gfx.device();
+        let image = unsafe {
+            device.create_image(
+                &vk::ImageCreateInfo::default()
+                    .flags(vk::ImageCreateFlags::CUBE_COMPATIBLE)
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(CUBE_FORMAT)
+                    .extent(vk::Extent3D { width: size, height: size, depth: 1 })
+                    .mip_levels(mip_levels)
+                    .array_layers(6)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .tiling(vk::ImageTiling::OPTIMAL)
+                    .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE)
+                    .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                    .initial_layout(vk::ImageLayout::UNDEFINED),
+                None,
+            )?
+        };
+        let reqs = unsafe { device.get_image_memory_requirements(image) };
+        let allocation = gfx.allocate("dynamic cube map", reqs, MemoryLocation::GpuOnly, false)?;
+        unsafe { device.bind_image_memory(image, allocation.memory(), allocation.offset())? };
+        let range = |base_mip: u32, level_count: u32| vk::ImageSubresourceRange {
+            aspect_mask: vk::ImageAspectFlags::COLOR,
+            base_mip_level: base_mip,
+            level_count,
+            base_array_layer: 0,
+            layer_count: 6,
+        };
+        let view = unsafe {
+            device.create_image_view(&vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::CUBE).format(CUBE_FORMAT).subresource_range(range(0, mip_levels)), None)?
+        };
+        let storage_views = (0..mip_levels)
+            .map(|level| unsafe {
+                device.create_image_view(&vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::TYPE_2D_ARRAY).format(CUBE_FORMAT).subresource_range(range(level, 1)), None)
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let sampler = unsafe {
+            device.create_sampler(
+                &vk::SamplerCreateInfo::default()
+                    .mag_filter(vk::Filter::LINEAR)
+                    .min_filter(vk::Filter::LINEAR)
+                    .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+                    .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .min_lod(0.0)
+                    .max_lod(mip_levels as f32),
+                None,
+            )?
+        };
+        Ok(Self { gfx: gfx.clone(), image, view, sampler, allocation: Some(allocation), size, mip_levels, storage_views })
+    }
+
+    pub(crate) fn image(&self) -> vk::Image {
+        self.image
+    }
+
+    /// The storage view of one mip level's six faces (a dynamic cube only).
+    pub(crate) fn storage_view(&self, level: u32) -> vk::ImageView {
+        self.storage_views[level as usize]
     }
 
     pub fn size(&self) -> u32 {
@@ -209,6 +281,9 @@ impl Drop for TexCube {
     fn drop(&mut self) {
         let device = self.gfx.device();
         unsafe {
+            for &view in &self.storage_views {
+                device.destroy_image_view(view, None);
+            }
             device.destroy_sampler(self.sampler, None);
             device.destroy_image_view(self.view, None);
             device.destroy_image(self.image, None);

@@ -4,12 +4,13 @@ import os
 import sys
 
 import bpy
-from bpy.props import StringProperty
+from bpy.props import BoolProperty, StringProperty
 from bpy.types import Operator
 from bpy_extras.io_utils import ExportHelper
 
-from . import collect, collect_skeletal, skeletal
+from . import collect, collect_scene, collect_skeletal, settings, skeletal
 from . import format as rfmt
+from . import scenefmt as sf
 
 
 class EXPORT_OT_refugee_mesh(Operator, ExportHelper):
@@ -84,6 +85,61 @@ class EXPORT_OT_refugee_skeletal(Operator, ExportHelper):
         return {"FINISHED"}
 
 
+class EXPORT_OT_refugee_scene(Operator):
+    """Export the whole scene to an empty folder: scene.json (every node, the camera, the lights), one .rfmesh per unique mesh, one
+    .rfskel per armature that deforms meshes, and scene.rfanim (every animated node, sampled in sync)"""
+
+    bl_idname = "export_scene.refugee_scene"
+    bl_label = "Export Refugee Scene"
+
+    directory: StringProperty(subtype="DIR_PATH")
+    filter_folder: BoolProperty(default=True, options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        folder = os.path.abspath(bpy.path.abspath(self.directory))
+        if not folder or folder == os.path.abspath(os.sep):
+            self.report({"ERROR"}, "Choose a folder for the scene export")
+            return {"CANCELLED"}
+        if os.path.isfile(folder):
+            folder = os.path.dirname(folder)  # a file was chosen: export into the folder it is in
+        if os.path.isdir(folder) and os.listdir(folder):
+            self.report({"ERROR"}, f"The folder is not empty: {folder}. Choose an empty folder for the scene export")
+            return {"CANCELLED"}
+        try:
+            export = collect_scene.collect_scene(context, folder)  # everything is built first, so a failure writes no files
+        except sf.SceneError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        except (rfmt.FormatError, skeletal.FormatError, ValueError) as error:
+            self.report({"ERROR"}, f"Could not export the scene: {error}")
+            return {"CANCELLED"}
+        except Exception as error:  # report anything unexpected instead of failing silently
+            self.report({"ERROR"}, f"Could not read the scene: {error}")
+            return {"CANCELLED"}
+        for warning in export.warnings:
+            self.report({"WARNING"}, warning)
+        try:
+            os.makedirs(folder, exist_ok=True)
+            for name, data in export.files.items():
+                path = os.path.join(folder, name)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as out:
+                    out.write(data)
+        except OSError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        self.report(
+            {"INFO"},
+            f"Exported {export.node_count} nodes, {export.mesh_count} meshes, {export.skeletal_count} skeletal, "
+            f"{export.track_count} animated nodes to {folder}",
+        )
+        return {"FINISHED"}
+
+
 class REFUGEE_OT_reload(Operator):
     """Reload the Refugee exporter's code from disk, without restarting Blender"""
 
@@ -100,12 +156,14 @@ class REFUGEE_OT_reload(Operator):
 def _menu_draw(self, context):
     self.layout.operator(EXPORT_OT_refugee_mesh.bl_idname, text="Refugee Mesh (.rfmesh)")
     self.layout.operator(EXPORT_OT_refugee_skeletal.bl_idname, text="Refugee Skeletal (.rfskel)")
+    self.layout.operator(EXPORT_OT_refugee_scene.bl_idname, text="Refugee Scene (folder)")
 
 
-_classes = (EXPORT_OT_refugee_mesh, EXPORT_OT_refugee_skeletal, REFUGEE_OT_reload)
+_classes = (EXPORT_OT_refugee_mesh, EXPORT_OT_refugee_skeletal, EXPORT_OT_refugee_scene, REFUGEE_OT_reload)
 
 
 def register():
+    settings.register()
     for cls in _classes:
         bpy.utils.register_class(cls)
     bpy.types.TOPBAR_MT_file_export.append(_menu_draw)
@@ -119,3 +177,4 @@ def unregister():
     for cls in reversed(_classes):
         if cls.is_registered:
             bpy.utils.unregister_class(cls)
+    settings.unregister()

@@ -6,6 +6,9 @@ mod bench_test;
 mod common;
 mod dof_test;
 mod raytrace_test;
+mod volume_test;
+mod hole_models;
+mod sky_test;
 mod drawing_test;
 mod gui_test;
 mod menu;
@@ -14,6 +17,8 @@ mod render_test;
 mod ruby_test;
 mod ruby_integration_test;
 mod post_test;
+mod post_test2;
+mod ssr_test;
 mod profile_test;
 mod ruby_pong_test;
 mod simple3d_test;
@@ -33,6 +38,8 @@ struct Lab {
     /// Frames drawn so far, and the screenshot state (see `wants_screenshot`).
     frames: u32,
     shot_taken: bool,
+    /// Shots saved so far (SHOT_COUNT takes several consecutive frames).
+    shots: u32,
     close_after_shot: bool,
 }
 
@@ -45,6 +52,17 @@ impl App for Lab {
 
     fn on_screenshot(&mut self, shot: &refugee_engine::Screenshot) {
         if let Ok(path) = std::env::var("SHOT") {
+            // SHOT_COUNT=N saves N consecutive frames: path_0.png, path_1.png, ... (for checking motion frame to frame).
+            let count = shot_count();
+            let path = if count > 1 { format!("{}_{}.png", path.trim_end_matches(".png"), self.shots) } else { path };
+            self.shots += 1;
+            if self.shots < count {
+                match shot.save_png(&path) {
+                    Ok(()) => println!("[shot] saved {path}"),
+                    Err(e) => println!("[shot] could not save: {e}"),
+                }
+                return;
+            }
             match shot.save_png(&path) {
                 Ok(()) => println!("[shot] saved {path}"),
                 Err(e) => println!("[shot] could not save: {e}"),
@@ -81,6 +99,13 @@ impl App for Lab {
             Ok("rtskel") => states.push(raytrace_test::StateRaytrace::with_character()),
             Ok("rtcheck") => states.push(raytrace_test::StateRaytrace::with_checks()),
             Ok("rtreal") => states.push(raytrace_test::StateRaytrace::with_realworld()),
+            Ok("volume") => states.push(volume_test::StateVolume::new()),
+            Ok("volume2") => states.push(volume_test::StateVolume::holes()),
+            Ok("sky") => states.push(sky_test::StateSky::new()),
+            Ok("shadows") => states.push(render_test::StateRender3d::new(render_test::Mode::Shadows)),
+            Ok("ssr") => states.push(ssr_test::StateSsrTest::new()),
+            Ok("post2") => states.push(post_test2::StatePostProcess2::new()),
+            Ok("mirror") => states.push(render_test::StateRender3d::new(render_test::Mode::Mirror)),
             Ok("rtscale") => states.push(raytrace_test::StateRaytrace::with_scale()),
             _ => {}
         }
@@ -106,6 +131,37 @@ impl App for Lab {
 
     fn post_process(&mut self, post: &mut refugee_engine::PostStack) {
         if let Some(states) = &mut self.states {
+            // Only the menu is left: no test is there to switch its effects off, and an effect keeps the state of the last frame
+            // it was prepared in (ray tracing, volumetrics, clouds, ...), so it would go on drawing over the menu. The tests set
+            // theirs again every frame, so they start from here.
+            if states.len() <= 1 {
+                use refugee_engine::{Bloom, Clouds, DepthOfField, GlobalIllumination, MotionBlur, PostProcess, RayTracing, Volumetrics};
+                // The global switches of the volumetric light and the clouds stay on (a test then only prepares them); the effects are off.
+                if let Some(effect) = post.get_mut::<Volumetrics>() {
+                    effect.set_enabled(false);
+                    effect.set_enabled(true);
+                }
+                if let Some(effect) = post.get_mut::<Clouds>() {
+                    effect.set_enabled(false);
+                    effect.set_enabled(true);
+                }
+                if let Some(effect) = post.get_mut::<RayTracing>() {
+                    effect.set_enabled(false);
+                }
+                if let Some(effect) = post.get_mut::<GlobalIllumination>() {
+                    effect.set_enabled(false);
+                }
+                if let Some(effect) = post.get_mut::<DepthOfField>() {
+                    effect.set_enabled(false);
+                }
+                if let Some(effect) = post.get_mut::<MotionBlur>() {
+                    effect.set_enabled(false);
+                }
+                if let Some(effect) = post.get_mut::<Bloom>() {
+                    effect.set_enabled(false);
+                }
+                post.set_exposure(1.0);
+            }
             states.post_process(post);
         }
     }
@@ -134,10 +190,15 @@ impl App for Lab {
 }
 
 fn main() {
-    refugee_engine::run(Lab { states: None, frames: 0, shot_taken: false, close_after_shot: false });
+    refugee_engine::run(Lab { states: None, frames: 0, shot_taken: false, shots: 0, close_after_shot: false });
 }
 
 /// The frame a SHOT is saved at: 400 by default, SHOT_FRAME=N to choose (for comparing consecutive frames).
+/// How many consecutive frames a SHOT saves (SHOT_COUNT, 1 by default).
+fn shot_count() -> u32 {
+    std::env::var("SHOT_COUNT").ok().and_then(|v| v.parse().ok()).unwrap_or(1).max(1)
+}
+
 fn shot_frame() -> u32 {
     std::env::var("SHOT_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or(400)
 }

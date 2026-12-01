@@ -1,0 +1,25 @@
+#version 450
+#include "cloud_common.glsl"
+// The weather maps, remade every time the sky is updated (the wind moves them, the days evolve them): per cloud layer, over a
+// square of 2 x CLOUD_WINDOW metres of the world, x the cloud coverage and y the cloud type (see cloud_common.glsl). One layer
+// of the array per cloud layer.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image2DArray weather;
+
+layout(push_constant) uniform Push {
+    vec4 a;          // wind offset x, wind offset z, evolution
+    vec4 coverage;   // each layer's coverage setting (of the day)
+    vec4 type;       // each layer's type setting
+    vec4 seed;       // the seed's noise offset xyz; w: the number of layers
+} pc;
+
+void main() {
+    ivec3 id = ivec3(gl_GlobalInvocationID);
+    ivec3 size = imageSize(weather);
+    if (any(greaterThanEqual(id, size)) || float(id.z) >= pc.seed.w) {
+        return;
+    }
+    vec2 xz = ((vec2(id.xy) + 0.5) / vec2(size.xy) - 0.5) * 2.0 * CLOUD_WINDOW;
+    imageStore(weather, id, vec4(weather_at(xz, id.z, pc.a, pc.coverage, pc.type, pc.seed), 0.0, 1.0));
+}

@@ -676,7 +676,8 @@ impl RayTracing {
         self.sun = lights.iter().find(|l| l.kind == LightKind::Directional).map(|l| (l.position_or_direction, l.color * l.intensity));
         self.points = lights
             .iter()
-            .filter(|l| l.kind == LightKind::Point)
+            // Spot lights are traced as point lights (no cone in the traced pass yet).
+            .filter(|l| l.kind.is_local())
             .map(|l| {
                 let p = l.position_or_direction;
                 PointLight { position: [p.x, p.y, p.z, 1.0], color: [l.color.x, l.color.y, l.color.z, l.intensity], range: [l.range, l.radius, 0.0, 0.0] }

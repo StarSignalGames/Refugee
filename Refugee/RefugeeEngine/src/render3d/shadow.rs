@@ -196,7 +196,7 @@ impl ShadowCube {
                 None,
             )?
         };
-        let set = super::write_shadow_set(&device, pool, layout, (cube_view, sampler), [default_flat; super::dirshadow::CASCADES], static_view)?;
+        let set = super::write_shadow_set(&device, pool, layout, (cube_view, sampler), [default_flat; super::dirshadow::CASCADES], static_view, default_flat)?;
         Ok(Self {
             gfx: gfx.clone(),
             pool,

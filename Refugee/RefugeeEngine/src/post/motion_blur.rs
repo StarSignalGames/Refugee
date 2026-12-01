@@ -14,6 +14,7 @@ use ash::vk;
 
 use super::{HDR_FORMAT, PostBase, PostContext, PostImage, PostProcess, PostPush, PostSetup, Result, SceneInputs, VELOCITY_FORMAT};
 use crate::Graphics;
+use crate::properties::{Property, PropertyValue};
 
 const TILE_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_tile_max.frag.spv");
 const NEIGHBOUR_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_neighbor_max.frag.spv");
@@ -129,6 +130,24 @@ impl PostProcess for MotionBlur {
         )?;
         cx.end(dst);
         Ok(())
+    }
+
+    fn properties(&self) -> Vec<Property> {
+        vec![
+            Property::float("Shutter", 0.0, 2.0, 0.05, self.shutter),
+            Property::float("Near", 0.01, 5.0, 0.01, self.near),
+            Property::float("Far", 10.0, 2000.0, 10.0, self.far),
+        ]
+    }
+
+    fn set_property(&mut self, name: &str, value: PropertyValue) -> bool {
+        match (name, value) {
+            ("Shutter", PropertyValue::Float(v)) => self.shutter = v,
+            ("Near", PropertyValue::Float(v)) => self.near = v,
+            ("Far", PropertyValue::Float(v)) => self.far = v,
+            _ => return false,
+        }
+        true
     }
 
     fn destroy(&mut self, gfx: &Graphics) {

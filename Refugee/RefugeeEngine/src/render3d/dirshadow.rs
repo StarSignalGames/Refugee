@@ -392,6 +392,8 @@ pub(crate) struct DirLight {
     pool: vk::DescriptorPool,
     pub(crate) cascades: Vec<DirShadowMap>,
     pub(crate) lit_set: vk::DescriptorSet,
+    /// The clouds' shadows in this light's plane (white until the sky's clouds fill it in; see `CloudShadowMap`).
+    pub(crate) clouds: super::sky_clouds::CloudShadowMap,
 }
 
 impl DirLight {
@@ -404,8 +406,9 @@ impl DirLight {
     ) -> Result<Self> {
         let cascades = (0..CASCADES).map(|i| DirShadowMap::new(gfx, cascade_resolution(i, resolution))).collect::<Result<Vec<_>>>()?;
         let flats = [cascades[0].depth_for_lighting(), cascades[1].depth_for_lighting(), cascades[2].depth_for_lighting()];
-        let lit_set = super::write_shadow_set(&gfx.device(), pool, shadow_layout, default_cube, flats, default_cube)?;
-        Ok(Self { gfx: gfx.clone(), pool, cascades, lit_set })
+        let clouds = super::sky_clouds::CloudShadowMap::new(gfx)?;
+        let lit_set = super::write_shadow_set(&gfx.device(), pool, shadow_layout, default_cube, flats, default_cube, clouds.view_and_sampler())?;
+        Ok(Self { gfx: gfx.clone(), pool, cascades, lit_set, clouds })
     }
 
     pub(crate) fn resolution(&self) -> u32 {

@@ -14,12 +14,15 @@ const VELOCITY_FRAG_SPV: &[u8] = include_bytes!("../../shaders/velocity.frag.spv
 const BACKGROUND_VERT_SPV: &[u8] = include_bytes!("../../shaders/motion_background.vert.spv");
 const BACKGROUND_FRAG_SPV: &[u8] = include_bytes!("../../shaders/motion_background.frag.spv");
 
-/// Two matrices pushed to the motion shaders: the mesh's clip transform now, and last frame.
+/// What is pushed to the motion shaders: the mesh's clip transform now, and last frame; the model's transform (for the normal); and the
+/// material's roughness and metallic factors (x, y). The background pass uses the first two only.
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct MotionPush {
     now: [f32; 16],
     prev: [f32; 16],
+    model: [f32; 16],
+    material: [f32; 4],
 }
 
 /// The motion pass's pipelines: meshes, and the background (the camera's motion).
@@ -46,7 +49,7 @@ impl MotionPipelines {
             vert,
             Some(frag),
             true,
-            &[crate::post::VELOCITY_FORMAT],
+            &[crate::post::VELOCITY_FORMAT, crate::post::SURFACE_FORMAT],
             Some((vk::CompareOp::LESS, true)),
             false,
             vk::SampleCountFlags::TYPE_1,
@@ -60,7 +63,7 @@ impl MotionPipelines {
             bg_vert,
             Some(bg_frag),
             false,
-            &[crate::post::VELOCITY_FORMAT],
+            &[crate::post::VELOCITY_FORMAT, crate::post::SURFACE_FORMAT],
             Some((vk::CompareOp::LESS_OR_EQUAL, false)),
             false,
             vk::SampleCountFlags::TYPE_1,
@@ -98,22 +101,26 @@ impl MotionSink<'_> {
         let (vertices, indices, submeshes) = self.renderer.buffers(mesh, skin, self.frame)?;
         let gfx = self.renderer.gfx.clone();
         let device = gfx.device();
-        let push = MotionPush {
+        let mut push = MotionPush {
             now: (self.view_proj * world).to_cols_array(),
             prev: (self.prev_view_proj * self.prior).to_cols_array(),
+            model: world.to_cols_array(),
+            material: [1.0, 0.0, 0.0, 0.0],
         };
         unsafe {
             device.cmd_bind_vertex_buffers(self.cmd, 0, &[vertices], &[0]);
             device.cmd_bind_index_buffer(self.cmd, indices, 0, vk::IndexType::UINT32);
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.motion.mesh);
-            device.cmd_push_constants(
-                self.cmd,
-                self.renderer.motion.layout,
-                vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
-                0,
-                push_bytes_motion(&push),
-            );
-            for (first, count, _) in submeshes {
+            for (first, count, material) in submeshes {
+                // Each material's roughness and metallic (the factors that scale its maps, or stand in for them).
+                push.material = [material.factors.roughness, material.factors.metallic, 0.0, 0.0];
+                device.cmd_push_constants(
+                    self.cmd,
+                    self.renderer.motion.layout,
+                    vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    push_bytes_motion(&push),
+                );
                 device.cmd_draw_indexed(self.cmd, count, 1, first, 0, 0);
             }
         }
@@ -127,6 +134,8 @@ impl MotionSink<'_> {
         let push = MotionPush {
             now: self.inverse_view_proj.to_cols_array(),
             prev: self.prev_view_proj.to_cols_array(),
+            model: [0.0; 16],
+            material: [0.0; 4],
         };
         unsafe {
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::GRAPHICS, self.renderer.motion.background);
@@ -216,13 +225,23 @@ impl Renderer3d {
         let aspect = extent.width as f32 / extent.height.max(1) as f32;
         unsafe {
             to_attachment(device, cmd, targets.velocity);
+            to_attachment(device, cmd, targets.surface);
             depth_to_attachment(device, cmd, targets.depth);
-            let color = [vk::RenderingAttachmentInfo::default()
-                .image_view(targets.velocity_view)
-                .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                .load_op(vk::AttachmentLoadOp::CLEAR)
-                .store_op(vk::AttachmentStoreOp::STORE)
-                .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: [0.0; 4] } })];
+            let color = [
+                vk::RenderingAttachmentInfo::default()
+                    .image_view(targets.velocity_view)
+                    .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                    .load_op(vk::AttachmentLoadOp::CLEAR)
+                    .store_op(vk::AttachmentStoreOp::STORE)
+                    .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: [0.0; 4] } }),
+                // No surface (roughness 1) where no mesh is drawn.
+                vk::RenderingAttachmentInfo::default()
+                    .image_view(targets.surface_view)
+                    .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                    .load_op(vk::AttachmentLoadOp::CLEAR)
+                    .store_op(vk::AttachmentStoreOp::STORE)
+                    .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: [0.0, 0.0, 1.0, 0.0] } }),
+            ];
             let depth = vk::RenderingAttachmentInfo::default()
                 .image_view(targets.depth_view)
                 .image_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
@@ -258,6 +277,7 @@ impl Renderer3d {
         unsafe {
             device.cmd_end_rendering(cmd);
             to_sampled(device, cmd, targets.velocity);
+            to_sampled(device, cmd, targets.surface);
             depth_to_sampled(device, cmd, targets.depth);
         }
         self.prev_view_proj = Some(view_proj);

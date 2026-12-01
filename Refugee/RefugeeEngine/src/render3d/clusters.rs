@@ -25,8 +25,10 @@ pub const TILES: (u32, u32) = (16, 9);
 pub const SLICES: u32 = 8;
 /// The farthest the grid reaches, in scene units: shadows past it are not clustered.
 pub const MAX_DISTANCE: f32 = 200.0;
-/// The smallest cube face a light is given (the paper uses physical memory below 64 texels).
-pub const MIN_FACE: u32 = 64;
+/// The smallest cube face a light is given. The soft-shadow filter and the surface offset are a texel wide, so a coarse face makes
+/// the shadow's edge wider and its tip shorter: as the camera moved the face size changed and the shadow with it. 256 keeps the
+/// shadow's look the same across the sizes the view asks for.
+pub const MIN_FACE: u32 = 256;
 
 /// A cluster's bounding sphere.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -146,6 +148,14 @@ pub fn light_resolution(grid: &ClusterGrid, position: Vec3, range: f32) -> f32 {
     largest
 }
 
+/// How many times the cluster rule's face size a light is given. The rule matches one texel to one screen pixel on a surface facing
+/// the light; a floor seen at a grazing angle, far from the occluder, stretches each texel over several pixels. As a light moves its
+/// occluder's edge snaps a texel at a time in the map, so the far edge of a long shadow jumped several pixels every few frames
+/// (and shadow acne banded). The jumps shrink with the face size: a light lighting the view needs the shadow quality's full size
+/// (Mid 1024, High 2048, Ultra 4096), which sixty-four times the rule's size (six powers of two, never past the cap) gives it, so the
+/// quality setting is what decides. Lights far from the view, or whose reach covers little of it, still get small maps.
+pub const FACE_OVERSAMPLE: f32 = 64.0;
+
 /// A cube-face size: the raw resolution rounded up to a power of two, at least [`MIN_FACE`] and at
 /// most `cap`.
 pub fn face_resolution(raw: f32, cap: u32) -> u32 {
@@ -195,8 +205,9 @@ mod tests {
     #[test]
     fn faces_are_powers_of_two_within_the_bounds() {
         assert_eq!(face_resolution(0.0, 4096), MIN_FACE);
-        assert_eq!(face_resolution(100.0, 4096), 128);
-        assert_eq!(face_resolution(128.0, 4096), 128);
+        assert_eq!(face_resolution(100.0, 4096), MIN_FACE);
+        assert_eq!(face_resolution(300.0, 4096), 512);
+        assert_eq!(face_resolution(512.0, 4096), 512);
         assert_eq!(face_resolution(9000.0, 4096), 4096);
         assert_eq!(face_resolution(900.0, 512), 512);
     }

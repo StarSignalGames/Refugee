@@ -64,7 +64,7 @@ const MIRROR_SCENE_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/env
 pub(crate) struct FlyCamera {
     pub(crate) position: Vec3,
     yaw: f32,
-    pitch: f32,
+    pub(crate) pitch: f32,
 }
 
 impl FlyCamera {
@@ -173,7 +173,17 @@ impl StateRender3d {
             env_index: 0,
             e_was_down: false,
             g_was_down: false,
-            quality: RenderQuality::default(),
+            quality: {
+                // RENDER_SHADOW_QUALITY=ultra|high|mid|low starts the shadow tests at that quality (Q still cycles it).
+                let mut quality = RenderQuality::default();
+                quality.shadows = match std::env::var("RENDER_SHADOW_QUALITY").as_deref() {
+                    Ok("ultra") => refugee_engine::ShadowQuality::Ultra,
+                    Ok("high") => refugee_engine::ShadowQuality::High,
+                    Ok("low") => refugee_engine::ShadowQuality::Low,
+                    _ => quality.shadows,
+                };
+                quality
+            },
             q_was_down: false,
             renderer: None,
             report: Vec::new(),
@@ -282,7 +292,9 @@ impl AppState for StateRender3d {
                 if let Some((min, max)) = bounds {
                     let center = (min + max) * 0.5;
                     let radius = ((max - min).length() * 0.5).max(0.5);
-                    let eye = center + Vec3::new(radius * 1.2, radius * 0.9, radius * 1.9);
+                    // RENDER_EYE_SCALE=<k> moves the camera k times as far from the centre (to compare views at two distances).
+                    let scale = std::env::var("RENDER_EYE_SCALE").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
+                    let eye = center + Vec3::new(radius * 1.2, radius * 0.9, radius * 1.9) * scale;
                     let fly = FlyCamera::look_at(eye, center);
                     self.scene_radius = radius;
                     let camera = scene.add("Camera", None).expect("root");
@@ -455,7 +467,9 @@ impl AppState for StateRender3d {
         }
         if let Some(scene) = &mut self.scene {
             for orbit in &mut self.orbits {
-                orbit.angle = (orbit.angle + orbit.speed * input.delta_time()) % std::f32::consts::TAU;
+                // RENDER_FIXED_DT=<seconds> makes the orbits step by a fixed time each frame (so two runs can be compared).
+                let dt = std::env::var("RENDER_FIXED_DT").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(input.delta_time());
+                orbit.angle = (orbit.angle + orbit.speed * dt) % std::f32::consts::TAU;
                 let position = orbit.position();
                 if let Some(node) = scene.get_mut(orbit.node) {
                     node.transform.translation = position;
@@ -476,7 +490,13 @@ impl AppState for StateRender3d {
         }
         if self.renderer.is_none() {
             match Renderer3d::new(frame) {
-                Ok(renderer) => self.renderer = Some(renderer),
+                Ok(mut renderer) => {
+                    // RENDER_DEFERRED=1 starts in the deferred renderer (G still switches).
+                    if std::env::var("RENDER_DEFERRED").is_ok_and(|v| v != "0") {
+                        renderer.set_deferred(true);
+                    }
+                    self.renderer = Some(renderer)
+                }
                 Err(error) => {
                     self.report.push(format!("Renderer could not be created: {error}"));
                     return;

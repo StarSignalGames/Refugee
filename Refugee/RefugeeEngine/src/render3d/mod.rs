@@ -21,9 +21,13 @@ pub mod probes;
 mod gpu_cull;
 mod shadow;
 mod skin;
+mod sky;
+pub(crate) mod sky_clouds;
+mod sky_render;
 
 pub use environment::Environment;
 pub use gpu_cull::CullStats;
+pub use sky::{CloudLayer, MAX_MOONS, MAX_SUNS, Moon, Sky, SkySettings, Sun};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -253,6 +257,8 @@ pub struct Renderer3d {
     motion: motion::MotionPipelines,
     /// The camera's view-projection last frame's motion pass drew from.
     prev_view_proj: Option<Mat4>,
+    /// The sub-pixel jitter of the camera, in pixels (see `set_jitter`).
+    jitter: [f32; 2],
     defaults: DefaultTextures,
     set_layout: vk::DescriptorSetLayout,
     env_layout: vk::DescriptorSetLayout,
@@ -288,12 +294,20 @@ pub struct Renderer3d {
     /// The factors buffer of each material set (kept alive with the set).
     material_buffers: Vec<GpuBuffer>,
     meshes: HashMap<usize, GpuMesh>,
+    /// Meshes released by the scene (replaced by new ones, as geometry nodes do each frame), kept until the frames in flight that
+    /// may still read them are done.
+    retired_meshes: Vec<(std::time::Instant, GpuMesh)>,
     /// The environment used when a frame does not choose one: a flat grey.
     default_env: Rc<TexCube>,
     default_env_set: vk::DescriptorSet,
     /// Descriptor sets for environments in use, keyed by the cube's address (the entry keeps the
     /// cube alive, so the address stays unique).
     env_sets: HashMap<usize, (Rc<TexCube>, vk::DescriptorSet)>,
+    /// The procedural sky's GPU side (made by the first `update_sky`), and the revision of the sky it last drew.
+    sky_gpu: Option<sky_render::SkyGpu>,
+    sky_revision: u64,
+    /// What the clouds were last updated for (see `update_sky`).
+    cloud_frame: u32,
     /// The baked world probes the ambient light reads (a zero-spacing texture when there are none).
     world_probes: probes::ProbeTexture,
     /// The shadow used by lights that have none: fully lit. Kept alive for its descriptor set.
@@ -304,6 +318,8 @@ pub struct Renderer3d {
     default_flat: Tex2D,
     quality: RenderQuality,
     shadow_frames: Vec<ShadowFrame>,
+    /// The frame in flight whose shadow maps were drawn last (by `begin_shadows`): the volumetrics read its cubes.
+    shadow_frame: usize,
     /// Directional shadows: the depth-only pipeline that draws light-space depth into the maps.
     depth_pipeline: vk::Pipeline,
     /// Each shadow-casting directional light's map, by light index. Kept between frames.
@@ -376,7 +392,7 @@ impl Renderer3d {
         let env_layout = unsafe {
             device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&env_bindings), None)?
         };
-        let shadow_bindings = [sampler_binding(0), sampler_binding(1), sampler_binding(2), sampler_binding(3), sampler_binding(4)];
+        let shadow_bindings = [sampler_binding(0), sampler_binding(1), sampler_binding(2), sampler_binding(3), sampler_binding(4), sampler_binding(5)];
         let shadow_layout = unsafe {
             device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&shadow_bindings), None)?
         };
@@ -436,6 +452,7 @@ impl Renderer3d {
             (default_shadow.view(), default_shadow.sampler()),
             [(default_flat.view(), default_flat.sampler()); CASCADES],
             (default_shadow.view(), default_shadow.sampler()),
+            (default_flat.view(), default_flat.sampler()),
         )?;
 
         let vert = create_shader(&device, VERT_SPV)?;
@@ -519,6 +536,7 @@ impl Renderer3d {
             gfx,
             motion,
             prev_view_proj: None,
+            jitter: [0.0, 0.0],
             defaults,
             set_layout,
             env_layout,
@@ -546,15 +564,20 @@ impl Renderer3d {
             materials: HashMap::new(),
             material_buffers: Vec::new(),
             meshes: HashMap::new(),
+            retired_meshes: Vec::new(),
             default_env,
             default_env_set,
             env_sets: HashMap::new(),
+            sky_gpu: None,
+            sky_revision: 0,
+            cloud_frame: 0,
             world_probes,
             default_shadow,
             default_shadow_set,
             default_flat,
             quality: RenderQuality::default(),
             shadow_frames: (0..FRAMES_IN_FLIGHT).map(|_| ShadowFrame::default()).collect(),
+            shadow_frame: 0,
             depth_pipeline,
             dir_maps: HashMap::new(),
             static_maps: Vec::new(),
@@ -569,6 +592,24 @@ impl Renderer3d {
             skinner,
             skin_frame: 0,
         })
+    }
+
+    /// Nudges the camera of the frames drawn from now on by `x`, `y` pixels (within -0.5..0.5): the jitter of the temporal
+    /// anti-aliasing, which gives each frame different samples inside the pixels (see `post::Taa::next_jitter`). Call it before
+    /// the frame is drawn (in `on_pre_render`, before `render_gbuffer`). (0, 0) draws the unmoved camera. The motion pass, the
+    /// shadows and the volumetric light and clouds use the unmoved camera.
+    pub fn set_jitter(&mut self, x: f32, y: f32) {
+        self.jitter = [x, y];
+    }
+
+    /// `projection` with the jitter in it, for a picture of `extent`.
+    pub(crate) fn jittered(&self, mut projection: Mat4, extent: vk::Extent2D) -> Mat4 {
+        if self.jitter != [0.0, 0.0] {
+            // A shift of the picture by j pixels is 2 j / size in clip space; the perspective divide takes the clip x by -z.
+            projection.z_axis.x -= 2.0 * self.jitter[0] / extent.width.max(1) as f32;
+            projection.z_axis.y -= 2.0 * self.jitter[1] / extent.height.max(1) as f32;
+        }
+        projection
     }
 
     /// What the point-shadow passes did last frame: mesh draws considered, and skipped by culling.
@@ -710,6 +751,23 @@ impl Renderer3d {
                         extent: map.extent,
                     });
                 }
+            }
+            // The clouds' shadows, in the plane of this light's far cascade (the first light is the sky's).
+            // The clouds' shadows, in this light's plane (its own map, which its lit passes and volumetric light read).
+            if let Some(sky) = &self.sky_gpu {
+                let window = light.lit_params();
+                sky.update_cloud_shadow(
+                    frame.cmd,
+                    frame.frame_index,
+                    sky_clouds::CloudShadowPush {
+                        right: [right.x, right.y, right.z, window[10] * sky_clouds::CLOUD_SHADOW_SPAN],
+                        up: [up.x, up.y, up.z, 0.0],
+                        to_light: [to_light.x, to_light.y, to_light.z, 0.0],
+                        // The map's window: the far cascade's, enlarged about its centre (see CLOUD_SHADOW_SPAN).
+                        window: [window[8] - 0.5 * (sky_clouds::CLOUD_SHADOW_SPAN - 1.0) * window[10], window[9] - 0.5 * (sky_clouds::CLOUD_SHADOW_SPAN - 1.0) * window[10], view.position.x, view.position.z],
+                    },
+                    &light.clouds,
+                );
             }
             self.dir_maps.insert(index, light);
         }
@@ -871,6 +929,7 @@ impl Renderer3d {
         }
         state.written.clear();
         state.static_used.clear();
+        self.shadow_frame = index;
         Ok(ShadowPass {
             renderer: self,
             cmd: frame.cmd,
@@ -900,6 +959,8 @@ impl Renderer3d {
     /// Starts 3D drawing in the frame that is being drawn. Finishes pending 2D batches first.
     pub fn begin<'a>(&'a mut self, sd: &mut SmartDraw) -> Frame3d<'a> {
         let (cmd, extent, frame) = sd.frame_target();
+        // The frame now holds linear HDR light: the post chain tone maps it at the end.
+        self.gfx.mark_3d_frame();
         {
             let gfx = self.gfx.clone();
             let device = gfx.device();
@@ -923,6 +984,7 @@ impl Renderer3d {
         Frame3d {
             renderer: self,
             cmd,
+            extent,
             frame,
             pass: Pass::Unlit,
             view_proj: Mat4::IDENTITY,
@@ -937,6 +999,7 @@ impl Renderer3d {
             sky: false,
             sky_set: env,
             glass: Vec::new(),
+            procedural: None,
         }
     }
 
@@ -974,6 +1037,31 @@ impl Renderer3d {
     /// [`skin_meshes`](Self::skin_meshes), if it has been posed.
     pub fn posed_address(&self, instance: &SkinInstance) -> Option<u64> {
         self.skinner.posed_address(instance, self.skin_frame)
+    }
+
+    /// Lets go of `mesh`'s GPU buffers: for a mesh the scene no longer draws (one replaced by a new evaluation each frame). The
+    /// buffers are freed once the frames in flight that may still read them are done; a mesh that was never drawn is just forgotten.
+    pub fn release_mesh(&mut self, mesh: &Rc<Mesh>) {
+        if let Some(gpu) = self.meshes.remove(&(Rc::as_ptr(mesh) as usize)) {
+            self.retired_meshes.push((std::time::Instant::now(), gpu));
+        }
+        self.free_retired_meshes();
+    }
+
+    fn free_retired_meshes(&mut self) {
+        const WAIT: std::time::Duration = std::time::Duration::from_millis(600);
+        if self.retired_meshes.iter().all(|(at, _)| at.elapsed() < WAIT) {
+            return;
+        }
+        let gfx = self.gfx.clone();
+        for (at, gpu) in std::mem::take(&mut self.retired_meshes) {
+            if at.elapsed() < WAIT {
+                self.retired_meshes.push((at, gpu));
+            } else {
+                free_buffer(&gfx, gpu.vertices);
+                free_buffer(&gfx, gpu.indices);
+            }
+        }
     }
 
     /// The GPU buffers and per-submesh materials for `mesh`, uploading it on first use.
@@ -1141,6 +1229,38 @@ impl Renderer3d {
         Ok(set)
     }
 
+    /// Remakes the procedural sky's environment from `sky`, when the sky has changed (see [`Sky`]). Call it every frame
+    /// from `on_pre_render` (the command buffer is open, outside the frame's pass), before the frame that calls
+    /// [`Frame3d::use_sky`].
+    pub fn update_sky(&mut self, frame: &PreFrame, sky: &Sky) -> Result<()> {
+        if self.sky_gpu.is_none() {
+            self.sky_gpu = Some(sky_render::SkyGpu::new(&self.gfx, frame.color_format)?);
+            self.sky_revision = 0;
+        }
+        if self.sky_revision != sky.revision() {
+            // The sky and its clouds (as seen from the observer): the lighting cube, and the weather maps.
+            self.cloud_frame = self.cloud_frame.wrapping_add(1);
+            let (block, weather) = sky.cloud_frame(self.cloud_frame);
+            if let Some(gpu) = &mut self.sky_gpu {
+                gpu.update(frame.cmd, frame.frame_index, &block, weather);
+            }
+            self.sky_revision = sky.revision();
+        }
+        Ok(())
+    }
+
+    /// What the clouds' passes read (once `update_sky` has made it): the noise, the weather maps and the table. For
+    /// [`Clouds`](crate::Clouds).
+    pub(crate) fn cloud_resources(&self) -> Option<Rc<sky_clouds::CloudResources>> {
+        self.sky_gpu.as_ref().map(|gpu| gpu.resources.clone())
+    }
+
+    /// The procedural sky's environment cube (once `update_sky` has made it): what lights the scene when
+    /// [`Frame3d::use_sky`] is used. For passes of your own that read the environment, such as `RayTracing`.
+    pub fn sky_cube(&self) -> Option<Rc<TexCube>> {
+        self.sky_gpu.as_ref().map(|gpu| gpu.cube.clone())
+    }
+
     /// Uploads the world probes the scene's ambient light reads (see [`probes::ProbeGrid`]). `None`
     /// lights the scene without them. Every environment's descriptor set is pointed at the new ones.
     pub fn set_world_probes(&mut self, grid: Option<&probes::ProbeGrid>) -> Result<()> {
@@ -1208,6 +1328,10 @@ impl Drop for Renderer3d {
         self.world_probes.destroy(&gfx);
         for buffer in self.material_buffers.drain(..) {
             free_buffer(&gfx, buffer);
+        }
+        for (_, mesh) in self.retired_meshes.drain(..) {
+            free_buffer(&gfx, mesh.vertices);
+            free_buffer(&gfx, mesh.indices);
         }
         for (_, mesh) in self.meshes.drain() {
             free_buffer(&gfx, mesh.vertices);
@@ -1485,6 +1609,9 @@ impl ShadowPass<'_> {
             faces_kept: self.faces_kept,
             faces_hidden: self.faces_hidden,
         };
+        if std::env::var("SHADOW_DEBUG").is_ok_and(|v| v != "0") {
+            println!("[shadow pass] frame slot {} drawn {} kept {} hidden {} culled {}/{}", self.frame, self.faces_drawn, self.faces_kept, self.faces_hidden, self.culled, self.tested);
+        }
         let valid = std::mem::take(&mut self.valid);
         self.renderer.shadow_frames[self.frame].written = valid;
     }
@@ -1612,6 +1739,8 @@ impl RenderSink for ShadowPass<'_> {
 pub struct Frame3d<'a> {
     renderer: &'a mut Renderer3d,
     cmd: vk::CommandBuffer,
+    /// The size of the picture drawn (the jitter is in its pixels).
+    extent: vk::Extent2D,
     frame: usize,
     pass: Pass,
     view_proj: Mat4,
@@ -1638,6 +1767,8 @@ pub struct Frame3d<'a> {
     glass: Vec<GlassDraw>,
     /// The environment the sky is drawn from: the lighting's, or one set with `show_sky`.
     sky_set: vk::DescriptorSet,
+    /// The procedural sky of `use_sky`, drawn by `draw_sky` in place of the environment's.
+    procedural: Option<sky::SkyParams>,
 }
 
 impl Frame3d<'_> {
@@ -1706,7 +1837,7 @@ impl Frame3d<'_> {
         };
         if let Some(data) = light {
             let p = data.position_or_direction;
-            let kind = if data.kind == LightKind::Point { 1.0 } else { 0.0 };
+            let kind = if data.kind.is_local() { 1.0 } else { 0.0 };
             push.light = [p.x, p.y, p.z, kind];
             push.light_color = [data.color.x, data.color.y, data.color.z, data.intensity];
             push.params = [1.0, data.range.min(1.0e6), self.env_lod, 0.0];
@@ -1719,10 +1850,17 @@ impl Frame3d<'_> {
                 push.light = [p[14], p[15], p[16], 0.0];
                 push.cascade_mid = [p[4], p[5], p[6], p[7]];
                 push.cascade_far = [p[8], p[9], p[10], p[11]];
-            } else if data.kind == LightKind::Point {
+            } else if data.kind.is_local() {
                 // cascade_mid.x: 1 when the static cube map is read for this point light (see the shaders).
                 push.cascade_mid[0] = if self.static_shadow { 1.0 } else { 0.0 };
                 push.cascade_mid[1] = data.radius;
+                // Spot lights: cascade_mid.z the cosine of the inner angle, .w 1; cascade_far the direction it shines
+                // and the cosine of the outer angle (see the cone in the shaders).
+                if data.kind == LightKind::Spot {
+                    push.cascade_mid[2] = data.cone[0];
+                    push.cascade_mid[3] = 1.0;
+                    push.cascade_far = [data.direction.x, data.direction.y, data.direction.z, data.cone[1]];
+                }
             }
         }
         push
@@ -1743,6 +1881,18 @@ impl Frame3d<'_> {
         self.env_lod = cube.mip_levels().saturating_sub(1) as f32;
         self.sky = true;
         self.sky_set = self.env;
+        Ok(())
+    }
+
+    /// Lights this frame with the procedural sky (see [`Sky`]) and sets it to be drawn by [`draw_sky`](Self::draw_sky):
+    /// the ambient light and the reflections come from the sky's environment cube, which follows the sun. Call
+    /// [`Renderer3d::update_sky`] first in the frame (from `on_pre_render`).
+    pub fn use_sky(&mut self, sky: &Sky) -> Result<()> {
+        let cube = self.renderer.sky_gpu.as_ref().ok_or("call Renderer3d::update_sky before use_sky")?.cube.clone();
+        self.env = self.renderer.env_set(&cube)?;
+        self.env_lod = cube.mip_levels().saturating_sub(1) as f32;
+        self.sky = false;
+        self.procedural = Some(sky.params());
         Ok(())
     }
 
@@ -1799,6 +1949,20 @@ impl Frame3d<'_> {
     /// which sets the camera: the sky only fills the pixels that no mesh covers. Draws nothing when
     /// no environment is set.
     pub fn draw_sky(&mut self) -> Result<()> {
+        if self.procedural.is_some() {
+            // The procedural sky: the atmosphere, suns, moons and stars, from the frame's block (made by `update_sky`).
+            let Some(gpu) = self.renderer.sky_gpu.as_ref() else { return Ok(()) };
+            let gfx = self.renderer.gfx.clone();
+            let device = gfx.device();
+            let push = sky_render::DrawPush { inverse_view_proj: self.view_proj.inverse().to_cols_array() };
+            unsafe {
+                device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::GRAPHICS, gpu.draw);
+                device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::GRAPHICS, gpu.draw_layout, 0, &[gpu.draw_sets[self.frame % gpu.draw_sets.len()]], &[]);
+                device.cmd_push_constants(self.cmd, gpu.draw_layout, vk::ShaderStageFlags::FRAGMENT, 0, sky_clouds::as_bytes(&push));
+                device.cmd_draw(self.cmd, 3, 1, 0, 0);
+            }
+            return Ok(());
+        }
         if !self.sky {
             return Ok(());
         }
@@ -1862,7 +2026,7 @@ impl Frame3d<'_> {
         };
         if let Some(data) = light {
             let p = data.position_or_direction;
-            let kind = if data.kind == LightKind::Point { 1.0 } else { 0.0 };
+            let kind = if data.kind.is_local() { 1.0 } else { 0.0 };
             push.light = [p.x, p.y, p.z, kind];
             // rgb: diffuse colour; a: intensity.
             push.light_color = [data.color.x, data.color.y, data.color.z, data.intensity];
@@ -1883,11 +2047,18 @@ impl Frame3d<'_> {
                 push.light = [p[14], p[15], p[16], 0.0];
                 push.cascade_mid = [p[4], p[5], p[6], p[7]];
                 push.cascade_far = [p[8], p[9], p[10], p[11]];
-            } else if data.kind == LightKind::Point {
+            } else if data.kind.is_local() {
                 // cascade_mid.x: 1 when the static cube map is read for this point light (see the shaders);
                 // cascade_mid.y: the light's radius (0 for a point; see shadow_visibility).
                 push.cascade_mid[0] = if self.static_shadow { 1.0 } else { 0.0 };
                 push.cascade_mid[1] = data.radius;
+                // Spot lights: cascade_mid.z the cosine of the inner angle, .w 1; cascade_far the direction it shines
+                // and the cosine of the outer angle (see the cone in the shaders).
+                if data.kind == LightKind::Spot {
+                    push.cascade_mid[2] = data.cone[0];
+                    push.cascade_mid[3] = 1.0;
+                    push.cascade_far = [data.direction.x, data.direction.y, data.direction.z, data.cone[1]];
+                }
             }
         }
 
@@ -1932,6 +2103,8 @@ impl Frame3d<'_> {
 
 impl RenderSink for Frame3d<'_> {
     fn set_camera(&mut self, view: Mat4, projection: Mat4) {
+        // The camera is nudged by the sub-pixel jitter (the temporal anti-aliasing's).
+        let projection = self.renderer.jittered(projection, self.extent);
         self.view_proj = projection * view;
         self.camera = view.inverse().w_axis.truncate();
     }
@@ -1942,7 +2115,7 @@ impl RenderSink for Frame3d<'_> {
         // directional lights their (kept) variance map.
         let state = &self.renderer.shadow_frames[self.frame];
         let (set, dir_params) = match pass {
-            Pass::Light(data) if data.kind == LightKind::Point => (
+            Pass::Light(data) if data.kind.is_local() => (
                 data.shadow_index
                     .filter(|i| state.written.contains(i))
                     .and_then(|i| state.maps.get(i))
@@ -1960,19 +2133,19 @@ impl RenderSink for Frame3d<'_> {
         self.shadowed = set.is_some();
         self.dir_params = dir_params;
         self.static_shadow = match pass {
-            Pass::Light(data) if data.kind == LightKind::Point => {
+            Pass::Light(data) if data.kind.is_local() => {
                 data.shadow_index.and_then(|i| state.static_used.get(i).copied()).unwrap_or(false)
             }
             _ => false,
         };
         // SHADOW_DEBUG=1: once per light, what its point shadow is (for finding lamps that are occluded).
         if let Pass::Light(data) = pass {
-            if data.kind == LightKind::Point && std::env::var("SHADOW_DEBUG").is_ok_and(|v| v != "0") {
+            if data.kind.is_local() && std::env::var("SHADOW_DEBUG").is_ok_and(|v| v != "0") {
                 let written = data.shadow_index.is_some_and(|i| state.written.contains(&i));
                 let static_used = self.static_shadow;
                 let pos = data.position_or_direction;
                 println!(
-                    "[shadow] light index {:?} at ({:.1},{:.1},{:.1}) range {:.1}: shadowed {} written {} static {}",
+                    "[shadow] light index {:?} at ({:.4},{:.4},{:.4}) range {:.1}: shadowed {} written {} static {}",
                     data.shadow_index, pos.x, pos.y, pos.z, data.range, self.shadowed, written, static_used
                 );
             }
@@ -2054,6 +2227,7 @@ pub(super) fn write_shadow_set(
     cube: (vk::ImageView, vk::Sampler),
     flats: [(vk::ImageView, vk::Sampler); CASCADES],
     static_cube: (vk::ImageView, vk::Sampler),
+    clouds: (vk::ImageView, vk::Sampler),
 ) -> Result<vk::DescriptorSet> {
     let layouts = [layout];
     let sets = unsafe {
@@ -2066,7 +2240,8 @@ pub(super) fn write_shadow_set(
             .image_view(view)
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]
     };
-    let infos: Vec<_> = std::iter::once(image(cube)).chain(flats.into_iter().map(image)).chain(std::iter::once(image(static_cube))).collect();
+    // (Binding 5: the clouds' shadows; a white texture where there is nothing to shadow.)
+    let infos: Vec<_> = std::iter::once(image(cube)).chain(flats.into_iter().map(image)).chain(std::iter::once(image(static_cube))).chain(std::iter::once(image(clouds))).collect();
     let writes: Vec<_> = infos
         .iter()
         .enumerate()
@@ -2342,10 +2517,11 @@ impl ShadowPass<'_> {
     fn point_resolution(&self, light: usize, desired: u32) -> u32 {
         let wanted = if desired == 0 { self.cap } else { clusters::face_resolution(desired as f32, self.cap) };
         let current = self.renderer.static_maps.get(light).and_then(|m| m.as_ref()).map(|m| m.resolution);
-        match current {
+        let result = match current {
             Some(c) if c >= wanted && c < wanted * 2 => c,
             _ => wanted,
-        }
+        };
+        result
     }
 }
 
@@ -2357,5 +2533,104 @@ impl Frame3d<'_> {
             .and_then(|m| m.as_ref())
             .map(|m| m.resolution);
         built.unwrap_or_else(|| self.renderer.quality.shadows.resolution()) as f32
+    }
+}
+
+/// The sun's shadow data for volumetric lighting (see `post::Volumetrics`): its cascades' depth maps, the lit pass's
+/// parameters (each cascade's window, then the depth range and the direction towards the light), and its radiance.
+pub struct SunVolume {
+    pub(crate) depth: [(vk::ImageView, vk::Sampler); CASCADES],
+    pub(crate) params: [f32; 4 * CASCADES + 5],
+    pub(crate) colour: glam::Vec3,
+    pub(crate) to_light: glam::Vec3,
+    /// The clouds' shadows in the plane of the far cascade (white where there are none).
+    pub(crate) cloud_shadow: (vk::ImageView, vk::Sampler),
+}
+
+impl Renderer3d {
+    /// The sun's shadow data, if the scene's directional light has cascades ready (see
+    /// [`update_directional_shadows`](Self::update_directional_shadows)). `None` when the scene has no sun with shadows.
+    pub fn sun_volume(&self, scene: &SceneGraph) -> Option<SunVolume> {
+        let light = scene.shadowed_sun()?;
+        if !light.volumetric {
+            return None;
+        }
+        let index = light.shadow_index?;
+        let sun = self.dir_maps.get(&index).filter(|l| l.ready())?;
+        Some(SunVolume {
+            depth: std::array::from_fn(|i| sun.cascades[i].depth_for_lighting()),
+            params: sun.lit_params(),
+            colour: light.color * light.intensity,
+            to_light: light.position_or_direction.normalize_or_zero(),
+            cloud_shadow: sun.clouds.view_and_sampler(),
+        })
+    }
+}
+
+/// The most point and spot lights the volumetric haze takes (see [`Renderer3d::volume_lights`]).
+pub const MAX_VOLUME_LIGHTS: usize = 4;
+
+/// One point or spot light for the volumetric haze: where it is, what it emits, its cone, and its shadow cubes.
+#[derive(Clone, Copy)]
+pub(crate) struct LocalVolume {
+    pub(crate) position: glam::Vec3,
+    /// Colour times intensity.
+    pub(crate) colour: glam::Vec3,
+    pub(crate) range: f32,
+    /// A spot light's direction and cone (cosines of the inner and outer angles).
+    pub(crate) spot: Option<(glam::Vec3, [f32; 2])>,
+    /// This frame's cube of the light's shadows (all the nodes, or only the dynamic ones when `static_shadow` is set).
+    pub(crate) shadow: Option<(vk::ImageView, vk::Sampler)>,
+    /// The light's static cube, when this frame's lighting reads it.
+    pub(crate) static_shadow: Option<(vk::ImageView, vk::Sampler)>,
+}
+
+/// The scene's point and spot lights for volumetric lighting (see `post::Volumetrics::set_local_lights`).
+pub struct VolumeLights {
+    pub(crate) lights: Vec<LocalVolume>,
+}
+
+impl VolumeLights {
+    /// How many lights there are (at most [`MAX_VOLUME_LIGHTS`]).
+    pub fn len(&self) -> usize {
+        self.lights.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lights.is_empty()
+    }
+}
+
+impl Renderer3d {
+    /// The scene's point and spot lights for the volumetric haze (the first [`MAX_VOLUME_LIGHTS`] that are drawn),
+    /// with the shadow cubes this frame's shadow pass drew for them. Call after `begin_shadows` and the scene's
+    /// `render_shadows` in this frame, then pass the result to `Volumetrics::set_local_lights`.
+    pub fn volume_lights(&self, scene: &SceneGraph) -> VolumeLights {
+        let state = &self.shadow_frames[self.shadow_frame];
+        let lights = scene
+            .drawn_lights()
+            .into_iter()
+            .enumerate()
+            .filter(|(_, light)| light.kind.is_local() && light.volumetric)
+            .take(MAX_VOLUME_LIGHTS)
+            .map(|(index, light)| {
+                // The light's index in the scene's light list is its shadow index (see SceneGraph::render_shadows).
+                let shadow = if state.written.contains(&index) { state.maps.get(index).and_then(|m| m.as_ref()).map(|m| m.sampled()) } else { None };
+                let static_shadow = if state.static_used.get(index).copied().unwrap_or(false) {
+                    self.static_maps.get(index).and_then(|m| m.as_ref()).map(|m| m.sampled())
+                } else {
+                    None
+                };
+                LocalVolume {
+                    position: light.position_or_direction,
+                    colour: light.color * light.intensity,
+                    range: light.range,
+                    spot: (light.kind == LightKind::Spot).then_some((light.direction, light.cone)),
+                    shadow,
+                    static_shadow,
+                }
+            })
+            .collect();
+        VolumeLights { lights }
     }
 }

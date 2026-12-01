@@ -32,6 +32,87 @@ def _texture_path(material, warnings):
     return os.path.normpath(path)
 
 
+def _socket_value(principled, name, default):
+    socket = principled.inputs.get(name) if principled is not None else None
+    if socket is None or not hasattr(socket, "default_value"):
+        return default
+    value = socket.default_value
+    try:
+        return tuple(float(v) for v in value)
+    except TypeError:
+        return float(value)
+
+
+def _upstream_ramp(socket, depth=0):
+    """The first colour ramp node feeding `socket` (through any chain of nodes), or None."""
+    if depth > 8 or not socket.is_linked:
+        return None
+    for link in socket.links:
+        node = link.from_node
+        if node.bl_idname == "ShaderNodeValToRGB":
+            return node
+        for upstream in node.inputs:
+            found = _upstream_ramp(upstream, depth + 1)
+            if found is not None:
+                return found
+    return None
+
+
+def _emission_factors(nodes):
+    """Factors for a material made of an Emission shader (optionally mixed with a transparent one): black base, the emission colour
+    and strength. A colour driven by a ramp takes the ramp's colour a little above its middle. A mix weights the strength."""
+    emission = next((n for n in nodes if n.bl_idname == "ShaderNodeEmission"), None)
+    if emission is None:
+        return None
+    color_socket = emission.inputs["Color"]
+    ramp = _upstream_ramp(color_socket)
+    if ramp is not None:
+        color = tuple(ramp.color_ramp.evaluate(0.5))[:3]
+    else:
+        color = tuple(color_socket.default_value)[:3]
+    strength_socket = emission.inputs["Strength"]
+    strength = float(strength_socket.default_value)
+    if strength_socket.is_linked:
+        # A strength driven by an attribute times a constant gain: the engine scales by the attribute itself (a "fade" on the
+        # geometry), so the strength it needs here is the gain.
+        source = strength_socket.links[0].from_node
+        if source.bl_idname == "ShaderNodeMath" and source.operation == "MULTIPLY":
+            gains = [float(i.default_value) for i in source.inputs[:2] if not i.is_linked]
+            if gains:
+                strength = gains[0]
+    mix = next((n for n in nodes if n.bl_idname == "ShaderNodeMixShader"), None)
+    if mix is not None:
+        factor = float(mix.inputs[0].default_value)
+        for slot in (1, 2):
+            links = mix.inputs[slot].links
+            if links and links[0].from_node == emission:
+                strength *= factor if slot == 2 else 1.0 - factor
+    # Metallic with a black base reflects nothing, so a light or the environment does not grey a pure emitter.
+    return (0.0, 0.0, 0.0, 1.0, color[0], color[1], color[2], strength, 1.0, 0.5)
+
+
+def material_factors(material):
+    """The material's factors for the engine (see format.FACTOR_COUNT): from the Principled BSDF (base colour, emission, metallic,
+    roughness), or from an Emission shader. A texture on an input is not read here (the colour texture is stored separately); its
+    input's value stands in, and an emission strength driven by a node chain counts as a gentle glow."""
+    if material is None or not material.use_nodes or material.node_tree is None:
+        return rfmt.DEFAULT_FACTORS
+    nodes = material.node_tree.nodes
+    principled = next((n for n in nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+    if principled is None:
+        return _emission_factors(nodes) or rfmt.DEFAULT_FACTORS
+    base = _socket_value(principled, "Base Color", (1.0, 1.0, 1.0, 1.0))
+    base = tuple(base) + (1.0,) * (4 - len(base))
+    emission = tuple(_socket_value(principled, "Emission Color", (0.0, 0.0, 0.0, 1.0)))[:3]
+    strength = float(_socket_value(principled, "Emission Strength", 1.0))
+    strength_socket = principled.inputs.get("Emission Strength")
+    if strength_socket is not None and strength_socket.is_linked and any(emission):
+        strength = max(strength, 0.4)
+    metallic = float(_socket_value(principled, "Metallic", 0.0))
+    roughness = float(_socket_value(principled, "Roughness", 0.5))
+    return (base[0], base[1], base[2], base[3], emission[0], emission[1], emission[2], strength, metallic, roughness)
+
+
 def _store_path(absolute, output_dir):
     """Relative to the output file's folder when the file is under it, otherwise absolute."""
     try:
@@ -161,7 +242,7 @@ def collect_scene(context, output_dir):
                 continue
             material = slot.material if slot is not None else None
             texture = _store_path(_texture_path(material, warnings), output_dir) if material else ""
-            submeshes.append(rfmt.Submesh(texture, len(triangle_indices)))
+            submeshes.append(rfmt.Submesh(texture, len(triangle_indices), material_factors(material)))
             indices.extend(triangle_indices)
 
         index_of[obj.as_pointer()] = len(meshes)

@@ -169,6 +169,8 @@ impl Renderer3d {
             eprintln!("[render3d] the scene has no camera");
             return Ok(());
         };
+        // The camera nudged by the temporal anti-aliasing's jitter (the lit pass reads the G-buffer back with the same camera).
+        let projection = self.jittered(projection, extent);
         let view_proj = projection * view;
         let mut list = DrawList::default();
         scene.draw_meshes(&mut list);

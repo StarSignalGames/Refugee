@@ -1,0 +1,88 @@
+#version 460
+// The clouds' temporal accumulation (see post/clouds.rs). The march's jitter changes every frame (interleaved gradient noise,
+// shifted by the golden ratio), so blending each frame with the history averages many sample offsets: the dither at the clouds'
+// edges and the banding of the steps settle out over a few frames. This is the standard remedy of the real-time cloud renderers
+// (Guerrilla's Horizon Zero Dawn clouds, Frostbite's, Unreal's, Playdead's TAA): a jittered march, reprojected history, and a
+// clamp of the history to this frame's neighbourhood so moving clouds leave no ghost.
+//
+// For each texel, the point its light comes from (the clouds' mean distance along the view ray, or the scene's surface if it is
+// nearer) is reprojected into the previous frame; the history there is clamped to the spread of this frame's 3 x 3 neighbourhood
+// and blended with this frame's march. Where the scene's surface differs from the one the history saw (a disocclusion), the
+// history is dropped.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform readonly image2D current;       // this frame's march
+layout(set = 0, binding = 1, rg32f) uniform readonly image2D current_depth;   // r: the scene's view depth; g: the clouds' mean distance
+layout(set = 0, binding = 2) uniform sampler2D history;                       // last frame's result (bilinear)
+layout(set = 0, binding = 3) uniform sampler2D history_depth;                 // last frame's depths (nearest)
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D resolved;     // this frame's result
+
+layout(push_constant) uniform Push {
+    mat4 inv_view_proj;
+    mat4 prev_view_proj;
+    vec4 camera;   // xyz: the camera's position
+    vec4 forward;  // xyz: the camera's forward direction
+    vec4 params;   // x: this frame's weight; y: 1 when the history is valid; z: the far plane
+    uvec4 size;    // x, y: the medium's size in pixels
+} pc;
+
+// How far the history may lie outside this frame's neighbourhood, in standard deviations.
+const float CLAMP_SIGMAS = 1.5;
+// The relative depth difference beyond which the history is a different surface.
+const float DEPTH_TOLERANCE = 0.05;
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = ivec2(pc.size.xy);
+    if (any(greaterThanEqual(px, size))) {
+        return;
+    }
+    vec4 cur = imageLoad(current, px);
+
+    // This frame's neighbourhood: its mean and spread bound what the history may be.
+    vec4 m1 = vec4(0.0);
+    vec4 m2 = vec4(0.0);
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            vec4 c = imageLoad(current, clamp(px + ivec2(dx, dy), ivec2(0), size - 1));
+            m1 += c;
+            m2 += c * c;
+        }
+    }
+    vec4 mean = m1 / 9.0;
+    vec4 sigma = sqrt(max(m2 / 9.0 - mean * mean, vec4(0.0)));
+
+    vec4 result = cur;
+    if (pc.params.y > 0.5) {
+        vec2 uv = (vec2(px) + 0.5) / vec2(size);
+        vec4 far4 = pc.inv_view_proj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+        vec3 dir = normalize(far4.xyz / far4.w - pc.camera.xyz);
+        vec2 depths = imageLoad(current_depth, px).rg;
+        float cos_forward = max(dot(dir, pc.forward.xyz), 1e-4);
+        bool surface = depths.r < 0.98 * pc.params.z;
+        float distance_to_surface = depths.r / cos_forward;
+        // Where the light came from: the clouds' mean distance, or the surface if that is nearer.
+        float reach = surface ? min(depths.g, distance_to_surface) : depths.g;
+        vec3 P = pc.camera.xyz + dir * reach;
+        vec4 clip = pc.prev_view_proj * vec4(P, 1.0);
+        if (clip.w > 1e-4) {
+            vec2 prev_uv = clip.xy / clip.w * 0.5 + 0.5;
+            if (all(greaterThanEqual(prev_uv, vec2(0.0))) && all(lessThanEqual(prev_uv, vec2(1.0)))) {
+                bool same_surface = true;
+                if (surface) {
+                    // The surface this texel sees, and the one the history saw there.
+                    vec4 clip_surface = pc.prev_view_proj * vec4(pc.camera.xyz + dir * distance_to_surface, 1.0);
+                    vec2 surface_uv = clip_surface.xy / max(clip_surface.w, 1e-4) * 0.5 + 0.5;
+                    float prev_z = texture(history_depth, surface_uv).r;
+                    same_surface = abs(prev_z - clip_surface.w) <= DEPTH_TOLERANCE * clip_surface.w;
+                }
+                if (same_surface) {
+                    vec4 h = texture(history, prev_uv);
+                    h = clamp(h, mean - CLAMP_SIGMAS * sigma, mean + CLAMP_SIGMAS * sigma);
+                    result = mix(h, cur, pc.params.x);
+                }
+            }
+        }
+    }
+    imageStore(resolved, px, result);
+}

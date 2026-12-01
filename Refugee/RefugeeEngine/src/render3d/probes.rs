@@ -668,7 +668,7 @@ fn bake_probe(geometry: &Geometry, lights: &[LightData], p: Vec3, directions: &[
 fn lit_by(geometry: &Geometry, light: &LightData, hp: Vec3, n: Vec3) -> Vec3 {
     let (to, tmax, falloff) = match light.kind {
         LightKind::Directional => (light.position_or_direction.normalize_or_zero(), f32::INFINITY, 1.0),
-        LightKind::Point => {
+        LightKind::Point | LightKind::Spot => {
             let delta = light.position_or_direction - hp;
             let dist = delta.length();
             if dist <= 1e-4 || dist >= light.range {
@@ -676,7 +676,16 @@ fn lit_by(geometry: &Geometry, light: &LightData, hp: Vec3, n: Vec3) -> Vec3 {
             }
             let ratio = (dist / light.range).powi(4);
             let window = (1.0 - ratio).max(0.0);
-            (delta / dist, dist, window * window / dist.max(1.0).powi(2))
+            // A spot light lights only inside its cone (as the lit passes: full within the inner angle).
+            let cone = if light.kind == LightKind::Spot {
+                let (inner, outer) = (light.cone[0], light.cone[1]);
+                let t = ((-delta / dist).dot(light.direction) - outer) / (inner - outer).max(1e-4);
+                let t = t.clamp(0.0, 1.0);
+                t * t * (3.0 - 2.0 * t)
+            } else {
+                1.0
+            };
+            (delta / dist, dist, cone * window * window / dist.max(1.0).powi(2))
         }
     };
     let cos = n.dot(to).max(0.0);

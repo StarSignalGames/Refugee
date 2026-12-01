@@ -9,9 +9,9 @@
 //!   texture each. On first import they are split into `refugee_cache/` beside the glTF file, and
 //!   used from there on later imports.
 //!
-//! Not imported: skins and animations, cameras and lights, vertex colours, texture transforms,
-//! material factors (a material's colour comes from its textures), and alpha cut-outs (a masked
-//! surface such as a leaf draws as a solid quad).
+//! - Material factors (colour, opacity, emission, metallic, roughness) and alpha cut-outs are kept.
+//!
+//! Not imported: skins and animations, cameras and lights, vertex colours, texture transforms.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -1,0 +1,22 @@
+#version 450
+// One level of the sky's environment cube from the level above: each texel is the average of the four texels of the same
+// face it covers (so the chain blurs towards the single texel that holds the sky's average, which the diffuse light reads).
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba32f) uniform readonly image2DArray source;
+layout(set = 0, binding = 1, rgba32f) uniform writeonly image2DArray level;
+
+layout(push_constant) uniform Push {
+    uvec4 size;   // x: this level's face size in texels
+} pc;
+
+void main() {
+    uvec3 id = gl_GlobalInvocationID;
+    uint size = pc.size.x;
+    if (id.x >= size || id.y >= size || id.z >= 6u) {
+        return;
+    }
+    ivec3 s = ivec3(id.xy * 2u, id.z);
+    vec4 sum = imageLoad(source, s) + imageLoad(source, s + ivec3(1, 0, 0)) + imageLoad(source, s + ivec3(0, 1, 0)) + imageLoad(source, s + ivec3(1, 1, 0));
+    imageStore(level, ivec3(id), sum * 0.25);
+}

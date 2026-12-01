@@ -8,10 +8,15 @@ use ash::vk;
 
 use super::{HDR_FORMAT, PostBase, PostContext, PostImage, PostProcess, PostPush, PostSetup, Result, SceneInputs};
 use crate::Graphics;
+use crate::properties::{Property, PropertyValue};
 
 const BRIGHT_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_bright.frag.spv");
 const BLUR_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_blur.frag.spv");
 const BLOOM_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_bloom.frag.spv");
+const MIX_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_mix.frag.spv");
+
+/// The brightest a pixel counts for in the stable prefilter (a single pixel brighter than this adds no more light).
+const FIREFLY_LIMIT: f32 = 24.0;
 
 /// Blur steps, in texels of the level being blurred. The glow is tight; the streak is long.
 const GLOW_STEP: f32 = 1.5;
@@ -34,7 +39,17 @@ pub struct Bloom {
     pub intensity: f32,
     /// The colour of the bloom. Blue for the streaks.
     pub tint: [f32; 3],
+    /// 0 to 1: how much of the last frame's bloom is kept (0 none). It damps the flare of a line that appears or moves, which a
+    /// single frame's bright pass cannot tell from light that is really brighter.
+    pub smoothing: f32,
+    /// 0 or 1: the stable prefilter (see `post_bright.frag`): a thin bright line blooms the same wherever it falls on the pixels.
+    pub stability: f32,
     bright: vk::Pipeline,
+    mix: vk::Pipeline,
+    /// The bloom of the last frame, kept for the smoothing: two pairs (half-size glow, quarter-size streak), flipped each frame.
+    history: Vec<PostImage>,
+    flip: bool,
+    history_valid: bool,
     blur: vk::Pipeline,
     combine: vk::Pipeline,
     /// Per frame: the half-size pair (glow, scratch) and the quarter-size pair (streak, scratch).
@@ -50,6 +65,12 @@ impl Bloom {
             knee: 0.5,
             intensity: 1.4,
             tint: [0.3, 0.6, 1.0],
+            smoothing: 0.0,
+            stability: 0.0,
+            mix: setup.pipeline(MIX_FRAG_SPV, HDR_FORMAT)?,
+            history: Vec::new(),
+            flip: false,
+            history_valid: false,
             bright: setup.pipeline(BRIGHT_FRAG_SPV, HDR_FORMAT)?,
             blur: setup.pipeline(BLUR_FRAG_SPV, HDR_FORMAT)?,
             combine: setup.pipeline(BLOOM_FRAG_SPV, HDR_FORMAT)?,
@@ -96,7 +117,17 @@ impl PostProcess for Bloom {
                 image.destroy(gfx);
             }
         }
+        for mut image in self.history.drain(..) {
+            image.destroy(gfx);
+        }
         let (h, q) = (half(extent), quarter(extent));
+        self.history = vec![
+            PostImage::new(gfx, h, HDR_FORMAT, "bloom glow history a")?,
+            PostImage::new(gfx, h, HDR_FORMAT, "bloom glow history b")?,
+            PostImage::new(gfx, q, HDR_FORMAT, "bloom streak history a")?,
+            PostImage::new(gfx, q, HDR_FORMAT, "bloom streak history b")?,
+        ];
+        self.history_valid = false;
         for _ in 0..crate::renderer::FRAMES_IN_FLIGHT {
             self.targets.push([
                 PostImage::new(gfx, h, HDR_FORMAT, "bloom glow")?,
@@ -114,7 +145,7 @@ impl PostProcess for Bloom {
 
         // 1. The bright parts of the scene, at half size.
         cx.begin(glow);
-        cx.draw(self.bright, &[src, src, src], PostPush::for_target(h, [self.threshold, self.knee, 0.0, 0.0], [0.0; 3]))?;
+        cx.draw(self.bright, &[src, src, src], PostPush::for_target(h, [self.threshold, self.knee, FIREFLY_LIMIT, if self.stability > 0.5 { 1.0 } else { 0.0 }], [0.0; 3]))?;
         cx.end(glow);
 
         // 2. A tight glow: blur across, then up and down.
@@ -142,15 +173,61 @@ impl PostProcess for Bloom {
         cx.draw(self.blur, &[streak.view(); 3], PostPush::for_target(q, step_uv(q, GLOW_STEP, false), [0.0; 3]))?;
         cx.end(streak_scratch);
 
+        // 3b. Smoothing: this frame's glow and streak are let into the last frame's by (1 - smoothing), and the blend is what is drawn
+        // and what the next frame blends into.
+        let (glow_view, streak_view) = if self.smoothing > 0.0 && self.history.len() == 4 {
+            let flip = usize::from(self.flip);
+            let weight = if self.history_valid { 1.0 - self.smoothing.clamp(0.0, 0.95) } else { 1.0 };
+            let (glow_before, glow_after) = (&self.history[flip], &self.history[1 - flip]);
+            let (streak_before, streak_after) = (&self.history[2 + flip], &self.history[3 - flip]);
+            cx.begin(glow_after);
+            cx.draw(self.mix, &[glow_before.view(), glow.view(), glow.view()], PostPush::for_target(h, [weight, 0.0, 0.0, 0.0], [0.0; 3]))?;
+            cx.end(glow_after);
+            cx.begin(streak_after);
+            cx.draw(self.mix, &[streak_before.view(), streak_scratch.view(), streak_scratch.view()], PostPush::for_target(q, [weight, 0.0, 0.0, 0.0], [0.0; 3]))?;
+            cx.end(streak_after);
+            let views = (glow_after.view(), streak_after.view());
+            self.flip = !self.flip;
+            self.history_valid = true;
+            views
+        } else {
+            self.history_valid = false;
+            (glow.view(), streak_scratch.view())
+        };
+
         // 4. The picture plus the tinted bloom, into the destination.
         cx.begin(dst);
         cx.draw(
             self.combine,
-            &[src, glow.view(), streak_scratch.view()],
+            &[src, glow_view, streak_view],
             PostPush::for_target(dst.extent(), [self.intensity, 0.0, GLOW_WEIGHT, STREAK_WEIGHT], self.tint),
         )?;
         cx.end(dst);
         Ok(())
+    }
+
+    fn properties(&self) -> Vec<Property> {
+        vec![
+            Property::float("Threshold", 0.0, 8.0, 0.1, self.threshold),
+            Property::float("Knee", 0.0, 2.0, 0.05, self.knee),
+            Property::float("Intensity", 0.0, 6.0, 0.1, self.intensity),
+            Property::vec3("Tint", 0.0, 2.0, 0.05, self.tint),
+            Property::float("Smoothing", 0.0, 0.95, 0.05, self.smoothing),
+            Property::float("Stability", 0.0, 1.0, 1.0, self.stability),
+        ]
+    }
+
+    fn set_property(&mut self, name: &str, value: PropertyValue) -> bool {
+        match (name, value) {
+            ("Threshold", PropertyValue::Float(v)) => self.threshold = v,
+            ("Knee", PropertyValue::Float(v)) => self.knee = v,
+            ("Intensity", PropertyValue::Float(v)) => self.intensity = v,
+            ("Tint", PropertyValue::Vec3(v)) => self.tint = v,
+            ("Smoothing", PropertyValue::Float(v)) => self.smoothing = v.clamp(0.0, 0.95),
+            ("Stability", PropertyValue::Float(v)) => self.stability = v,
+            _ => return false,
+        }
+        true
     }
 
     fn destroy(&mut self, gfx: &Graphics) {
@@ -159,6 +236,10 @@ impl PostProcess for Bloom {
             device.destroy_pipeline(self.bright, None);
             device.destroy_pipeline(self.blur, None);
             device.destroy_pipeline(self.combine, None);
+            device.destroy_pipeline(self.mix, None);
+        }
+        for mut image in self.history.drain(..) {
+            image.destroy(gfx);
         }
         for mut frame in self.targets.drain(..) {
             for image in &mut frame {

@@ -51,6 +51,11 @@ pub trait Component {
         None
     }
 
+    /// The static mesh, if this component is one, to swap its mesh (geometry nodes evaluate a new one each frame).
+    fn as_static_mesh_mut(&mut self) -> Option<&mut StaticMeshComponent> {
+        None
+    }
+
     /// Whether this component changes what it draws without moving its node (an animated mesh).
     /// Such a node never counts as still.
     fn is_animated(&self) -> bool {
@@ -65,6 +70,16 @@ pub enum LightKind {
     Directional,
     /// Light radiating from the node's position.
     Point,
+    /// Light radiating from the node's position in a cone along the node's local `-Z` (see
+    /// [`LightComponent::spot`]). Lit and shadowed as a point light (its cube map), masked by the cone.
+    Spot,
+}
+
+impl LightKind {
+    /// A light at a position, with a range (point and spot lights), as opposed to the sun.
+    pub fn is_local(self) -> bool {
+        matches!(self, LightKind::Point | LightKind::Spot)
+    }
 }
 
 /// A light as the renderer needs it: where it is, and what it emits. Built from a
@@ -87,6 +102,13 @@ pub struct LightData {
     /// The light's radius (a sphere light, scene units); 0 for a point. A radius softens the shadows:
     /// the penumbra widens with the distance from the occluder to the surface.
     pub radius: f32,
+    /// A spot light's direction (world, unit, the way it shines); zero for other lights.
+    pub direction: glam::Vec3,
+    /// A spot light's cone: the cosines of its inner angle (full light inside) and its outer angle (no light
+    /// outside), measured from `direction`. [-1, -1] for other lights (no cone).
+    pub cone: [f32; 2],
+    /// Whether the light scatters in the volumetric haze (see `post::Volumetrics`).
+    pub volumetric: bool,
 }
 
 /// A light source. Its direction (directional) or position (point) comes from the node.
@@ -104,17 +126,24 @@ pub struct LightComponent {
     pub casts_shadows: bool,
     /// The radius of a sphere light (scene units): its shadows are soft, in proportion. 0 is a point.
     pub radius: f32,
+    /// A spot light's cone half-angles (radians, from its axis): full light inside `inner_angle`, fading to none
+    /// at `outer_angle`. 0 for other lights.
+    pub inner_angle: f32,
+    pub outer_angle: f32,
+    /// Whether the light scatters in the volumetric haze (see `post::Volumetrics`): on by default. A light with it
+    /// off still lights the surfaces; it just makes no shafts. (The haze as a whole has its own switch.)
+    pub volumetric: bool,
 }
 
 impl LightComponent {
     /// A directional light (the sun): no range, it reaches every surface.
     pub fn directional(color: glam::Vec3, intensity: f32) -> Self {
-        Self { kind: LightKind::Directional, color, intensity, range: f32::INFINITY, casts_shadows: false, radius: 0.0 }
+        Self { kind: LightKind::Directional, color, intensity, range: f32::INFINITY, casts_shadows: false, radius: 0.0, inner_angle: 0.0, outer_angle: 0.0, volumetric: true }
     }
 
     /// A point light that fades to nothing at `range`.
     pub fn point(color: glam::Vec3, intensity: f32, range: f32) -> Self {
-        Self { kind: LightKind::Point, color, intensity, range, casts_shadows: true, radius: 0.0 }
+        Self { kind: LightKind::Point, color, intensity, range, casts_shadows: true, radius: 0.0, inner_angle: 0.0, outer_angle: 0.0, volumetric: true }
     }
 
     /// A sphere light: a point light of `radius` (its shadows are soft).
@@ -122,12 +151,24 @@ impl LightComponent {
         Self { radius, ..Self::point(color, intensity, range) }
     }
 
+    /// A spot light: shines along the node's `-Z` in a cone, full strength within `inner_degrees` of the axis, fading
+    /// to nothing at `outer_degrees`, and to nothing at `range`. Casts shadows (through a cube map, as a point light).
+    pub fn spot(color: glam::Vec3, intensity: f32, range: f32, inner_degrees: f32, outer_degrees: f32) -> Self {
+        let outer = outer_degrees.clamp(0.5, 89.0);
+        let inner = inner_degrees.clamp(0.0, outer - 0.25);
+        Self { kind: LightKind::Spot, inner_angle: inner.to_radians(), outer_angle: outer.to_radians(), ..Self::point(color, intensity, range) }
+    }
+
     /// The light as the renderer uses it, placed by the node's world transform.
     pub fn light_data(&self, world: &Mat4) -> LightData {
         let position_or_direction = match self.kind {
             // The light shines along the node's -Z, so towards the light is its +Z.
             LightKind::Directional => world.transform_vector3(glam::Vec3::Z).normalize_or_zero(),
-            LightKind::Point => world.w_axis.truncate(),
+            LightKind::Point | LightKind::Spot => world.w_axis.truncate(),
+        };
+        let (direction, cone) = match self.kind {
+            LightKind::Spot => (world.transform_vector3(-glam::Vec3::Z).normalize_or_zero(), [self.inner_angle.cos(), self.outer_angle.cos()]),
+            _ => (glam::Vec3::ZERO, [-1.0, -1.0]),
         };
         LightData {
             kind: self.kind,
@@ -137,6 +178,9 @@ impl LightComponent {
             range: self.range,
             shadow_index: None,
             radius: self.radius,
+            direction,
+            cone,
+            volumetric: self.volumetric,
         }
     }
 }
@@ -225,14 +269,27 @@ impl Component for CameraComponent {
 #[derive(Debug, Clone)]
 pub struct StaticMeshComponent {
     pub mesh: Rc<Mesh>,
-    /// The mesh's bounds, worked out once (meshes do not change once shared).
+    /// The mesh's bounds, worked out once (meshes do not change once shared, unless it is swapped with `set_mesh`).
     bounds: Option<(glam::Vec3, glam::Vec3)>,
+    /// The mesh is replaced from time to time (evaluated geometry nodes): the node never counts as still.
+    dynamic: bool,
 }
 
 impl StaticMeshComponent {
     pub fn new(mesh: Rc<Mesh>) -> Self {
         let bounds = mesh.bounds();
-        Self { mesh, bounds }
+        Self { mesh, bounds, dynamic: false }
+    }
+
+    /// A mesh that is replaced as the scene plays (see `set_mesh`).
+    pub fn dynamic(mesh: Rc<Mesh>) -> Self {
+        Self { dynamic: true, ..Self::new(mesh) }
+    }
+
+    /// Draws `mesh` from now on. Returns the mesh it replaced, so the renderer can release it.
+    pub fn set_mesh(&mut self, mesh: Rc<Mesh>) -> Rc<Mesh> {
+        self.bounds = mesh.bounds();
+        std::mem::replace(&mut self.mesh, mesh)
     }
 }
 
@@ -243,6 +300,14 @@ impl Component for StaticMeshComponent {
 
     fn bounds(&self) -> Option<(glam::Vec3, glam::Vec3)> {
         self.bounds
+    }
+
+    fn as_static_mesh_mut(&mut self) -> Option<&mut StaticMeshComponent> {
+        Some(self)
+    }
+
+    fn is_animated(&self) -> bool {
+        self.dynamic
     }
 
     fn render(&self, world: &Mat4, sink: &mut dyn RenderSink) {

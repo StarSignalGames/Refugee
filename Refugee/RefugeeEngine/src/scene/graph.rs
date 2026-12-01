@@ -183,6 +183,16 @@ impl GraphNode {
         &mut self.components
     }
 
+    /// The node's static mesh, if it has one, to swap it.
+    pub fn static_mesh_mut(&mut self) -> Option<&mut super::components::StaticMeshComponent> {
+        self.components.iter_mut().find_map(|c| c.as_static_mesh_mut())
+    }
+
+    /// Takes the node's static mesh off it (it draws nothing until it gets another).
+    pub fn remove_static_mesh(&mut self) {
+        self.components.retain(|c| c.name() != "StaticMesh");
+    }
+
     /// The node's skeletal mesh, if it has one: to choose which animation it plays.
     pub fn skeletal_mut(&mut self) -> Option<&mut super::skeletal::SkeletalMeshComponent> {
         self.components.iter_mut().find_map(|c| c.as_skeletal_mut())
@@ -677,7 +687,14 @@ impl SceneGraph {
         let Some(node) = self.get_mut(id) else { return };
         let world = parent_world * node.transform.to_matrix();
         // The world transform before this update (the motion pass needs last frame's).
-        node.prior_world = if node.updated { node.world } else { world };
+        let mut prior = if node.updated { node.world } else { world };
+        // A node that appears or vanishes by changing scale (a hidden mesh is drawn at a vanishing scale) did not move: its motion
+        // vector would smear it across the picture in the motion blur and the temporal anti-aliasing.
+        let (before, after) = (prior.determinant().abs().cbrt(), world.determinant().abs().cbrt());
+        if before.max(after) > 100.0 * before.min(after) {
+            prior = world;
+        }
+        node.prior_world = prior;
         node.updated = true;
         node.world = world;
         // A dynamic node that holds still long enough sleeps: its shadow joins the static layer.
@@ -736,7 +753,7 @@ impl SceneGraph {
             let view = self.camera_frustum(aspect);
             self.draw_pass(sink, Pass::Ambient);
             for light in lights {
-                if let (Some(view), LightKind::Point) = (&view, light.kind) {
+                if let (Some(view), true) = (&view, light.kind.is_local()) {
                     let p = light.position_or_direction;
                     if !sphere_in_planes(&view.planes, [p.x, p.y, p.z, light.range]) {
                         continue;
@@ -813,13 +830,13 @@ impl SceneGraph {
         let view = if view_cull_enabled() { sink.view_aspect().and_then(|aspect| self.camera_frustum(aspect)) } else { None };
         let grid = self.cluster_grid(sink);
         for (index, (light, world)) in self.light_list().iter().enumerate() {
-            if !light.casts_shadows || light.kind != LightKind::Point {
+            if !light.casts_shadows || !light.kind.is_local() {
                 continue;
             }
             let position = world.w_axis.truncate();
             let range = light.range;
             // The face size the view's clusters ask for (0 when the scene cannot tell: the quality's).
-            let resolution = grid.as_ref().map_or(0, |g| clusters::face_resolution(clusters::light_resolution(g, position, range), 4096));
+            let resolution = grid.as_ref().map_or(0, |g| clusters::face_resolution(clusters::light_resolution(g, position, range) * clusters::FACE_OVERSAMPLE, 4096));
             // A light whose range does not reach the camera's view lights nothing on screen.
             let light_seen = view.as_ref().is_none_or(|v| sphere_in_planes(&v.planes, [position.x, position.y, position.z, range]));
             for face in 0..SHADOW_FACES.len() {
@@ -1059,6 +1076,19 @@ impl SceneGraph {
 
     /// Every drawn light with its node's world transform applied, in the order the renderer
     /// indexes them.
+    /// The first directional light that casts shadows, with the shadow index the render walk gives it (see
+    /// [`render`](Self::render)): the index its cascades are kept under.
+    pub fn shadowed_sun(&self) -> Option<LightData> {
+        // The volumetric light follows the one light that scatters (the sky's shadow caster): the others cast shadows only.
+        self.light_list().iter().enumerate().find_map(|(index, (light, world))| {
+            let mut data = light.light_data(world);
+            (data.kind == LightKind::Directional && light.casts_shadows && light.volumetric).then(|| {
+                data.shadow_index = Some(index);
+                data
+            })
+        })
+    }
+
     pub fn drawn_lights(&self) -> Vec<LightData> {
         self.light_list().iter().map(|(light, world)| light.light_data(world)).collect()
     }

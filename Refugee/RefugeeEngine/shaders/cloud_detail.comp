@@ -1,0 +1,17 @@
+#version 450
+#include "cloud_noise.glsl"
+// The clouds' fine detail, baked once (32^3, tileable): Worley noise at 4, 8 and 16 cells in R, G and B. It erodes the base
+// shape's edges into wisps (more at the top of a cloud than at its base).
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image3D detail;
+
+void main() {
+    ivec3 id = ivec3(gl_GlobalInvocationID);
+    ivec3 size = imageSize(detail);
+    if (any(greaterThanEqual(id, size))) {
+        return;
+    }
+    vec3 p = (vec3(id) + 0.5) / vec3(size);
+    imageStore(detail, id, vec4(tileable_worley(p, 4), tileable_worley(p, 8), tileable_worley(p, 16), 1.0));
+}

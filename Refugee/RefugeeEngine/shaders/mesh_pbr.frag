@@ -40,6 +40,9 @@ layout(set = 2, binding = 4) uniform samplerCube static_shadow_map;
 layout(set = 2, binding = 1) uniform sampler2D dir_shadow_near;
 layout(set = 2, binding = 2) uniform sampler2D dir_shadow_mid;
 layout(set = 2, binding = 3) uniform sampler2D dir_shadow_far;
+// The clouds' shadows on the world, in the far cascade's window (see cloud_shadow.comp): the share of the sun's light that gets
+// through the clouds (white, 1, where there are none).
+layout(set = 2, binding = 5) uniform sampler2D cloud_shadow_map;
 
 layout(push_constant) uniform Push {
     mat4 model;
@@ -55,13 +58,11 @@ layout(push_constant) uniform Push {
 } pc;
 
 const float PI = 3.14159265359;
+// The clouds' shadow map covers this many times the far cascade's window, about its centre (sky_clouds.rs: CLOUD_SHADOW_SPAN).
+const float CLOUD_SPAN = 12.0;
 
-// Tone curve (extended Reinhard, white point 4): soft shoulder for bright values, so highlights
-// roll off instead of clipping. Applied to each pass's contribution; the passes add up on screen.
-const float WHITE_POINT = 4.0;
-vec3 tonemap(vec3 x) {
-    return x * (1.0 + x / (WHITE_POINT * WHITE_POINT)) / (1.0 + x);
-}
+// Output is linear HDR light (no tone curve here): the post effects work on real light values, and the
+// tone curve runs once, at the end of the post chain (post_output.frag), with the exposure.
 
 float distribution_ggx(float ndoth, float a) {
     float a2 = a * a;
@@ -99,8 +100,31 @@ vec2 env_brdf_approx(float roughness, float ndotv) {
 // How many shadow texels wide (in radius) the soft shadow filter is at least.
 const float FILTER_TEXELS = 1.5;
 
-// One tap of the point light's filter: the fraction of the four texels around the tap that are lit.
-float point_tap(int i, float n, float disk, float turn, vec3 receiver, vec3 t, vec3 b, vec3 light_pos, float range, float bias) {
+// The bilinear weights of the four texels textureGather returns for direction `d` on a cube map of `res` texels a side (in the
+// gather's order: (0, 1), (1, 1), (1, 0), (0, 0) of the 2x2 footprint). The face and its coordinates follow Vulkan's cube map
+// selection; the weights are the tap's place between the texel centres, so the lit fraction slides smoothly as the tap moves
+// (an equal-weight average jumps a quarter at a time as the tap crosses a texel, which made a long shadow's far edge step).
+vec4 gather_weights(vec3 d, float res) {
+    vec3 a = abs(d);
+    vec2 st;
+    float ma;
+    if (a.x >= a.y && a.x >= a.z) {
+        ma = a.x;
+        st = d.x > 0.0 ? vec2(-d.z, -d.y) : vec2(d.z, -d.y);
+    } else if (a.y >= a.z) {
+        ma = a.y;
+        st = d.y > 0.0 ? vec2(d.x, d.z) : vec2(d.x, -d.z);
+    } else {
+        ma = a.z;
+        st = d.z > 0.0 ? vec2(d.x, -d.y) : vec2(-d.x, -d.y);
+    }
+    vec2 uv = 0.5 * (st / max(ma, 1e-6) + 1.0);
+    vec2 f = fract(uv * res - 0.5);
+    return vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+}
+
+// One tap of the point light's filter: the lit share of the four texels around the tap, weighted by the tap's place between them.
+float point_tap(int i, float n, float disk, float turn, vec3 receiver, vec3 t, vec3 b, vec3 light_pos, float range, float bias, float res) {
     float r = sqrt((float(i) + 0.5) / n) * disk;
     float a = float(i) * 2.39996323 + turn;
     vec3 p = receiver + (t * cos(a) + b * sin(a)) * r;
@@ -110,7 +134,7 @@ float point_tap(int i, float n, float disk, float turn, vec3 receiver, vec3 t, v
     if (pc.cascade_mid.x > 0.5) {
         stored = min(stored, textureGather(static_shadow_map, d, 0));
     }
-    return dot(step(vec4(depth - bias), stored), vec4(0.25));
+    return dot(step(vec4(depth - bias), stored), gather_weights(d, res));
 }
 
 // Blocker search (percentage-closer soft shadows): the mean distance of the occluders that the
@@ -145,10 +169,17 @@ float shadow_visibility(vec3 frag, vec3 normal, vec3 light_pos, float range, flo
     float footprint = texel * dist;
     // Slope-scaled normal offset: a texel covers more of the surface at grazing angles.
     vec3 receiver = frag + n * footprint * min(1.0 / cos_t, 4.0);
-    float bias = footprint * 4.0 / max(range, 1e-4); // EXPERIMENT: bias x8
+    float bias = footprint * 0.5 / max(range, 1e-4);
 
-    vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+    // The filter's disk lies in the surface. Along the light's direction in the surface (t) a grazing surface is foreshortened
+    // in the map by cos_t, so the disk is stretched by 1 / cos_t there: it covers as many shadow texels that way as across (b).
+    // Without it a long shadow's far edge (which runs across t) was filtered over a fraction of a texel and stepped as the light
+    // moved, while its side edges stayed smooth.
+    vec3 along = to_light - n * dot(n, to_light);
+    float along_len = length(along);
+    vec3 t = along_len > 1e-4 ? along / along_len : normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
     vec3 b = cross(n, t);
+    t *= min(1.0 / cos_t, 4.0);
     float disk = max(radius * dist, FILTER_TEXELS * footprint);
     // A sphere light: the penumbra is the light's size seen through the gap to the occluder.
     float light_radius = pc.cascade_mid.y;
@@ -168,7 +199,7 @@ float shadow_visibility(vec3 frag, vec3 normal, vec3 light_pos, float range, flo
         float lowest = 1.0;
         float highest = 0.0;
         for (int k = 0; k < 4; k++) {
-            float v = point_tap((k * count) / 4, samples, disk, turn, receiver, t, b, light_pos, range, bias);
+            float v = point_tap((k * count) / 4, samples, disk, turn, receiver, t, b, light_pos, range, bias, 2.0 / max(texel, 1e-6));
             lowest = min(lowest, v);
             highest = max(highest, v);
         }
@@ -178,7 +209,7 @@ float shadow_visibility(vec3 frag, vec3 normal, vec3 light_pos, float range, flo
     float visible = 0.0;
     for (int i = 0; i < 64; i++) {
         if (i >= count) break;
-        visible += point_tap(i, samples, disk, turn, receiver, t, b, light_pos, range, bias);
+        visible += point_tap(i, samples, disk, turn, receiver, t, b, light_pos, range, bias, 2.0 / max(texel, 1e-6));
     }
     return visible / max(samples, 1.0);
 }
@@ -249,7 +280,7 @@ float cascade_visibility(sampler2D map, vec2 light_xy, float depth, float slope,
     return visible / float(count);
 }
 
-float dir_shadow_visibility(vec3 frag, vec3 normal, vec3 to_light) {
+float dir_shadow_geometry(vec3 frag, vec3 normal, vec3 to_light) {
     // The light's basis: the same construction as the renderer's.
     vec3 forward = -to_light;
     vec3 hint = abs(forward.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -281,6 +312,24 @@ float dir_shadow_visibility(vec3 frag, vec3 normal, vec3 to_light) {
         mid = mid_edge <= 0.0 ? far : mix(far, mid, smoothstep(0.0, CASCADE_BLEND, mid_edge));
     }
     return near_edge <= 0.0 ? mid : mix(mid, near, smoothstep(0.0, CASCADE_BLEND, near_edge));
+}
+
+// The sun's visibility: the cascaded shadow maps' (geometry), and the clouds' shadow (read in the far cascade's window, which the
+// compute pass of the clouds fills in the same light-plane coordinates). Outside the window there is no cloud shadow.
+float dir_shadow_visibility(vec3 frag, vec3 normal, vec3 to_light) {
+    float geometry = dir_shadow_geometry(frag, normal, to_light);
+    vec3 forward = -to_light;
+    vec3 hint = abs(forward.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 right = normalize(cross(forward, hint));
+    vec3 up = cross(right, forward);
+    vec2 uv = (vec2(dot(frag, right), dot(frag, up)) - pc.cascade_far.xy) / max(pc.cascade_far.z, 1e-4);
+    // The clouds' map covers CLOUD_SPAN times the far window, about its centre (see sky_clouds.rs: CLOUD_SHADOW_SPAN).
+    vec2 cuv = (uv - 0.5) / CLOUD_SPAN + 0.5;
+    float clouds = 1.0;
+    if (all(greaterThanEqual(cuv, vec2(0.0))) && all(lessThanEqual(cuv, vec2(1.0)))) {
+        clouds = texture(cloud_shadow_map, cuv).r;
+    }
+    return geometry * clouds;
 }
 
 float geometry_schlick(float ndot, float k) {
@@ -342,7 +391,7 @@ void main() {
             out_color = vec4(0.0, 0.0, 0.0, 1.0);
             return;
         }
-        out_color = vec4(tonemap((diffuse_ibl + specular_ibl) * occlusion * pc.params.w + emitted), 1.0);
+        out_color = vec4(((diffuse_ibl + specular_ibl) * occlusion * pc.params.w + emitted), 1.0);
         return;
     }
 
@@ -364,6 +413,11 @@ void main() {
         float ratio = dist / max(pc.params.y, 1e-3);
         float window = clamp(1.0 - ratio * ratio, 0.0, 1.0);
         attenuation = window * window;
+        // A spot light (cascade_mid.w 1): masked by its cone, full within the inner angle (cascade_mid.z its cosine),
+        // none outside the outer angle (cascade_far.w), along the direction it shines (cascade_far.xyz).
+        if (pc.cascade_mid.w > 0.5) {
+            attenuation *= smoothstep(pc.cascade_far.w, pc.cascade_mid.z, dot(-l, pc.cascade_far.xyz));
+        }
         if (pc.shadow.x > 0.5) {
             // The geometric normal (not the normal map): the offsets must follow the real surface.
             attenuation *= shadow_visibility(v_world, normalize(v_normal), pc.light.xyz, pc.params.y, pc.shadow.y, pc.shadow.z, pc.shadow.w);
@@ -391,5 +445,5 @@ void main() {
         out_color = vec4(attenuation, 0.0, 0.0, 1.0);
         return;
     }
-    out_color = vec4(tonemap((diffuse + specular) * radiance * ndotl), 1.0);
+    out_color = vec4(((diffuse + specular) * radiance * ndotl), 1.0);
 }

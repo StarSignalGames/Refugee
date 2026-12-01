@@ -18,6 +18,8 @@ Layout (all values little-endian):
         per submesh
             texture     string   colour texture path, or "" for none
             index_count u32      number of indices in this submesh
+            factors     10 x f32 the material's factors: base colour rgba (4), emissive rgb (3), emissive strength (1),
+                                 metallic (1), roughness (1). Without them the engine would draw every surface grey.
         vertex_count    u32
         vertices        vertex_count x 8 x f32   position xyz, normal xyz, uv xy
         index_count     u32      total of the submesh index counts
@@ -37,8 +39,10 @@ from dataclasses import dataclass, field
 from typing import BinaryIO
 
 MAGIC = b"RFMS"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2 adds each submesh's material factors (version 1 files have none; the engine still reads them)
 NO_PARENT = -1
+FACTOR_COUNT = 10
+DEFAULT_FACTORS = (1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.0)
 FLOATS_PER_VERTEX = 8  # position xyz, normal xyz, uv xy
 MATRIX_SIZE = 16
 
@@ -47,6 +51,8 @@ MATRIX_SIZE = 16
 class Submesh:
     texture: str  # colour texture path, "" for none
     index_count: int
+    # base colour rgba, emissive rgb, emissive strength, metallic, roughness (see FACTOR_COUNT)
+    factors: tuple = DEFAULT_FACTORS
 
 
 @dataclass
@@ -80,6 +86,9 @@ def validate(meshes: list[MeshData]) -> None:
         if len(mesh.indices) % 3:
             raise FormatError(f"{where}: index count {len(mesh.indices)} is not a multiple of 3")
         total = sum(sub.index_count for sub in mesh.submeshes)
+        for sub in mesh.submeshes:
+            if len(sub.factors) != FACTOR_COUNT:
+                raise FormatError(f"{where}: a submesh's factors need {FACTOR_COUNT} numbers")
         if total != len(mesh.indices):
             raise FormatError(f"{where}: submeshes cover {total} indices, mesh has {len(mesh.indices)}")
         count = mesh.vertex_count
@@ -119,6 +128,7 @@ def write_rfmesh(out: BinaryIO, meshes: list[MeshData]) -> None:
         for sub in mesh.submeshes:
             _write_string(out, sub.texture)
             out.write(struct.pack("<I", sub.index_count))
+            _write_floats(out, list(sub.factors))
         out.write(struct.pack("<I", mesh.vertex_count))
         _write_floats(out, mesh.vertices)
         out.write(struct.pack("<I", len(mesh.indices)))
@@ -172,7 +182,8 @@ def read_rfmesh(src: BinaryIO) -> list[MeshData]:
         for _ in range(submesh_count):
             texture = _read_string(src)
             (index_count,) = _read_struct(src, "<I")
-            submeshes.append(Submesh(texture, index_count))
+            factors = tuple(_read_array(src, "f", FACTOR_COUNT))
+            submeshes.append(Submesh(texture, index_count, factors))
         (vertex_count,) = _read_struct(src, "<I")
         vertices = _read_array(src, "f", vertex_count * FLOATS_PER_VERTEX)
         (index_count,) = _read_struct(src, "<I")

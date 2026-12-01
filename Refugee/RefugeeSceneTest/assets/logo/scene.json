@@ -1,0 +1,569 @@
+{
+  "format": "RFSCENE",
+  "version": 1,
+  "name": "Logo Scene",
+  "units": "blender",
+  "fps": 24.0,
+  "frame_start": 1,
+  "frame_end": 240,
+  "camera": 1,
+  "animation": "scene.rfanim",
+  "settings": {
+    "post": [
+      {
+        "effect": "Volumetric lighting",
+        "enabled": true,
+        "properties": {}
+      },
+      {
+        "effect": "Temporal anti-aliasing",
+        "enabled": true,
+        "properties": {
+          "Blend": 0.10000000149011612,
+          "Clip width": 1.25,
+          "Jitter scale": 1.0,
+          "Jitter pattern": 0,
+          "Sharpen": 0.25
+        }
+      },
+      {
+        "effect": "Screen-space reflections",
+        "enabled": true,
+        "properties": {
+          "Intensity": 1.0,
+          "Max distance": 40.0,
+          "Thickness": 0.4000000059604645,
+          "Steps": 48,
+          "Roughness cutoff": 0.5
+        }
+      },
+      {
+        "effect": "Bloom",
+        "enabled": true,
+        "properties": {
+          "Threshold": 0.8500000238418579,
+          "Knee": 0.5,
+          "Intensity": 0.6000000238418579,
+          "Tint": [
+            0.30000001192092896,
+            0.6000000238418579,
+            1.0
+          ]
+        }
+      },
+      {
+        "effect": "Motion blur",
+        "enabled": true,
+        "properties": {
+          "Shutter": 0.5
+        }
+      },
+      {
+        "effect": "Depth of field",
+        "enabled": false,
+        "properties": {
+          "Focus distance": 10.0,
+          "F-stop": 2.799999952316284,
+          "Focal length (mm)": 50.0,
+          "Sensor height (mm)": 24.0,
+          "Aperture blades": 0,
+          "Highlight boost": 2.0,
+          "Highlight threshold": 1.0
+        }
+      },
+      {
+        "effect": "Indirect light",
+        "enabled": false,
+        "properties": {
+          "Intensity": 1.0,
+          "Albedo": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929
+          ],
+          "Reach": 1.0
+        }
+      }
+    ],
+    "environment": null,
+    "animation": "post.rfpanim"
+  },
+  "nodes": [
+    {
+      "name": "Focus",
+      "type": "empty",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        5.400000095367432
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Camera",
+      "type": "camera",
+      "parent": -1,
+      "translation": [
+        0.0,
+        -13.0,
+        6.0
+      ],
+      "rotation": [
+        0.6906139850616455,
+        0.0,
+        0.0,
+        0.7232235670089722
+      ],
+      "scale": [
+        1.0,
+        0.9999998807907104,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": {
+        "fov_y_deg": 26.99146642997552,
+        "lens_mm": 50.0,
+        "sensor_mm": 36.0,
+        "near": 0.10000000149011612,
+        "far": 300.0
+      },
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Key",
+      "type": "light",
+      "parent": -1,
+      "translation": [
+        4.0,
+        -7.0,
+        7.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": {
+        "kind": "point",
+        "color": [
+          1.0,
+          0.9200000166893005,
+          0.800000011920929
+        ],
+        "energy": 0.0,
+        "radius": 0.4000000059604645,
+        "spot_angle_deg": 0.0,
+        "spot_blend": 0.0,
+        "range": null,
+        "shadows": true,
+        "volumetric": false
+      },
+      "animated": true
+    },
+    {
+      "name": "Sun",
+      "type": "light",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        -0.4126005470752716,
+        -0.09147133678197861,
+        0.1961609274148941,
+        0.8848246932029724
+      ],
+      "scale": [
+        0.9999999403953552,
+        0.9999999403953552,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": {
+        "kind": "sun",
+        "color": [
+          1.0,
+          0.9700000286102295,
+          0.9200000166893005
+        ],
+        "energy": 2.0,
+        "radius": 0.0,
+        "spot_angle_deg": 0.0,
+        "spot_blend": 0.0,
+        "range": null,
+        "shadows": true,
+        "volumetric": false
+      },
+      "animated": false
+    },
+    {
+      "name": "STAR",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -2.5999999046325684,
+        0.0,
+        3.5999999046325684
+      ],
+      "rotation": [
+        0.7071067690849304,
+        0.0,
+        0.0,
+        0.7071067690849304
+      ],
+      "scale": [
+        0.0010000000474974513,
+        0.0010000000474974513,
+        0.0010000000474974513
+      ],
+      "mesh": "STAR.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "SIGNAL",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        3.0,
+        0.0,
+        3.5999999046325684
+      ],
+      "rotation": [
+        0.7071067690849304,
+        0.0,
+        0.0,
+        0.7071067690849304
+      ],
+      "scale": [
+        0.0010000000474974513,
+        0.0010000000474974513,
+        0.0010000000474974513
+      ],
+      "mesh": "SIGNAL.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "PRESENTS",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        1.399999976158142
+      ],
+      "rotation": [
+        0.7071067690849304,
+        0.0,
+        0.0,
+        0.7071067690849304
+      ],
+      "scale": [
+        0.0010000000474974513,
+        0.0010000000474974513,
+        0.0010000000474974513
+      ],
+      "mesh": "PRESENTS.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "ANTONY",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        -0.800000011920929
+      ],
+      "rotation": [
+        0.7071067690849304,
+        0.0,
+        0.0,
+        0.7071067690849304
+      ],
+      "scale": [
+        0.0010000000474974513,
+        0.0010000000474974513,
+        0.0010000000474974513
+      ],
+      "mesh": "ANTONY.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "WELLS",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        -3.200000047683716
+      ],
+      "rotation": [
+        0.7071067690849304,
+        0.0,
+        0.0,
+        0.7071067690849304
+      ],
+      "scale": [
+        0.0010000000474974513,
+        0.0010000000474974513,
+        0.0010000000474974513
+      ],
+      "mesh": "WELLS.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Floor",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        -5.400000095367432
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        0.0010000000474974513,
+        0.0010000000474974513,
+        0.0010000000474974513
+      ],
+      "mesh": "Floor.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "FX_Spikes",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        6.599999904632568
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "FX_Spikes.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": false
+    },
+    {
+      "name": "FX_Core",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        6.599999904632568
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "FX_Core.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": false
+    },
+    {
+      "name": "FX_Rings",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        6.599999904632568
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "FX_Rings.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": false
+    },
+    {
+      "name": "FX_Bars",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -1.5,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "FX_Bars.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "FX_Lines",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        1.5,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "FX_Lines.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "FX_Stars",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "FX_Stars.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "FX_Backdrop",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "FX_Backdrop.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": false
+    }
+  ]
+}

@@ -19,6 +19,7 @@ use glam::Mat4;
 
 use super::{HDR_FORMAT, PostBase, PostContext, PostImage, PostProcess, PostPush, PostSetup, Result, SceneInputs};
 use crate::Graphics;
+use crate::properties::{Property, PropertyValue};
 use crate::render3d::probes::{ProbeGrid, ProbeTexture};
 
 const TRACE_FRAG_SPV: &[u8] = include_bytes!("../../shaders/post_gi_trace.frag.spv");
@@ -235,6 +236,26 @@ impl PostProcess for GlobalIllumination {
         self.age = self.age.saturating_add(1);
         self.counter += 1;
         Ok(())
+    }
+
+    fn properties(&self) -> Vec<Property> {
+        vec![
+            Property::float("Intensity", 0.0, 8.0, 0.1, self.intensity),
+            Property::vec3("Albedo", 0.0, 1.0, 0.05, self.albedo),
+            Property::float("Reach", 0.05, 4.0, 0.05, self.reach),
+            Property::boolean("Use probes", self.use_probes),
+        ]
+    }
+
+    fn set_property(&mut self, name: &str, value: PropertyValue) -> bool {
+        match (name, value) {
+            ("Intensity", PropertyValue::Float(v)) => self.intensity = v,
+            ("Albedo", PropertyValue::Vec3(v)) => self.albedo = v,
+            ("Reach", PropertyValue::Float(v)) => self.reach = v,
+            ("Use probes", PropertyValue::Bool(v)) => self.use_probes = v,
+            _ => return false,
+        }
+        true
     }
 
     fn destroy(&mut self, gfx: &Graphics) {
