@@ -9,11 +9,11 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use refugee_engine::{
+use nano_engine::{
     AppState, ControlId, FontRole, GameUI, Input, PreFrame, Rect, RubyBridge, SmartDraw, StateContext, ThemeColor,
     register_host_function,
 };
-use refugee_engine::serde_json::{Value, json};
+use nano_engine::serde_json::{Value, json};
 
 use crate::common::{DESIGN, back_button, new_ui, place_back};
 

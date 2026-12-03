@@ -1,0 +1,6713 @@
+{
+  "format": "RFSCENE",
+  "version": 1,
+  "name": "NanoEngine",
+  "units": "blender",
+  "fps": 24.0,
+  "frame_start": 1,
+  "frame_end": 336,
+  "camera": 103,
+  "animation": "scene.rfanim",
+  "settings": {
+    "post": [
+      {
+        "effect": "Volumetric lighting",
+        "enabled": false,
+        "properties": {}
+      },
+      {
+        "effect": "Temporal anti-aliasing",
+        "enabled": true,
+        "properties": {
+          "Blend": 0.10000000149011612,
+          "Clip width": 1.25,
+          "Jitter scale": 1.0,
+          "Jitter pattern": 0,
+          "Sharpen": 0.25
+        }
+      },
+      {
+        "effect": "Screen-space reflections",
+        "enabled": true,
+        "properties": {
+          "Intensity": 0.699999988079071,
+          "Max distance": 40.0,
+          "Thickness": 0.4000000059604645,
+          "Steps": 48,
+          "Roughness cutoff": 0.4000000059604645
+        }
+      },
+      {
+        "effect": "Bloom",
+        "enabled": true,
+        "properties": {
+          "Threshold": 0.8999999761581421,
+          "Knee": 0.5,
+          "Intensity": 0.800000011920929,
+          "Tint": [
+            0.30000001192092896,
+            0.6000000238418579,
+            1.0
+          ],
+          "Smoothing": 0.5,
+          "Stability": 1.0
+        }
+      },
+      {
+        "effect": "Motion blur",
+        "enabled": true,
+        "properties": {
+          "Shutter": 0.5
+        }
+      },
+      {
+        "effect": "Depth of field",
+        "enabled": false,
+        "properties": {
+          "Focus distance": 10.0,
+          "F-stop": 2.799999952316284,
+          "Focal length (mm)": 50.0,
+          "Sensor height (mm)": 24.0,
+          "Aperture blades": 0,
+          "Highlight boost": 2.0,
+          "Highlight threshold": 1.0
+        }
+      },
+      {
+        "effect": "Indirect light",
+        "enabled": false,
+        "properties": {
+          "Intensity": 1.0,
+          "Albedo": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929
+          ],
+          "Reach": 1.0
+        }
+      }
+    ],
+    "environment": null,
+    "tonemap": {
+      "transform": "AgX",
+      "look": "AgX - Medium High Contrast",
+      "exposure": 0.0
+    },
+    "animation": "post.rfpanim"
+  },
+  "nodes": [
+    {
+      "name": "Logo_Nano0_N",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -2.5925190448760986,
+        0.25,
+        0.25999999046325684
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Nano0_N.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Nano1_A",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -0.9014782905578613,
+        0.25,
+        0.25999999046325684
+      ],
+      "rotation": [
+        2.933128392945683e-11,
+        -2.8421787357435155e-14,
+        -5.815097708916639e-11,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Nano1_A.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Nano2_N",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.7895624041557312,
+        0.25,
+        0.25999999046325684
+      ],
+      "rotation": [
+        1.694070337373219e-21,
+        5.820781356913329e-11,
+        4.547485435088539e-13,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Nano2_N.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Nano3_O",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        2.536674976348877,
+        0.25,
+        0.25999999046325684
+      ],
+      "rotation": [
+        -2.273748951706761e-13,
+        -1.1641594632738617e-10,
+        -4.547497903413522e-13,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Nano3_O.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Engine0_E",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -2.1218466758728027,
+        -1.75,
+        0.18000000715255737
+      ],
+      "rotation": [
+        0.0,
+        2.524356100413453e-29,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Engine0_E.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Engine1_N",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -1.189143180847168,
+        -1.75,
+        0.18000000715255737
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        5.820759152452837e-11,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Engine1_N.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Engine2_G",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -0.2277640700340271,
+        -1.75,
+        0.18000000715255737
+      ],
+      "rotation": [
+        0.0,
+        7.105443451227e-15,
+        1.818993523514112e-12,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Engine2_G.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Engine3_I",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.48059967160224915,
+        -1.75,
+        0.18000000715255737
+      ],
+      "rotation": [
+        -2.2737313334214582e-13,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Engine3_I.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Engine4_N",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        1.189143180847168,
+        -1.75,
+        0.18000000715255737
+      ],
+      "rotation": [
+        5.820813275825287e-11,
+        5.684387964673132e-14,
+        5.798075561336269e-11,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Engine4_N.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Engine5_E",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        2.1218466758728027,
+        -1.75,
+        0.18000000715255737
+      ],
+      "rotation": [
+        0.0,
+        2.3283069916502086e-10,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Engine5_E.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Logo_Emblem",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        2.549999952316284,
+        0.20999999344348907
+      ],
+      "rotation": [
+        8.077927002778411e-28,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Logo_Emblem.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "materials": [
+        "",
+        "Nano_Edge"
+      ]
+    },
+    {
+      "name": "Ground",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Ground.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Ground_Grid",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Ground_Grid.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "materials": [
+        "Nano_Grid"
+      ]
+    },
+    {
+      "name": "Shard00",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        6.663295269012451,
+        -4.518411636352539,
+        11.997763633728027
+      ],
+      "rotation": [
+        -0.3657568693161011,
+        0.41514626145362854,
+        -0.5855041742324829,
+        0.5925034880638123
+      ],
+      "scale": [
+        0.9849221706390381,
+        0.9849222302436829,
+        0.9849222302436829
+      ],
+      "mesh": "Shard.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard01",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        14.091280937194824,
+        1.8781086206436157,
+        0.5212451219558716
+      ],
+      "rotation": [
+        -0.5988402962684631,
+        -0.5452020168304443,
+        0.5603463649749756,
+        0.17365756630897522
+      ],
+      "scale": [
+        0.5144650936126709,
+        0.5144650936126709,
+        0.5144650936126709
+      ],
+      "mesh": "Shard_2.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard02",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        7.210689067840576,
+        0.6957451105117798,
+        15.513720512390137
+      ],
+      "rotation": [
+        0.12455262988805771,
+        -0.49414756894111633,
+        0.2946583032608032,
+        0.8083819150924683
+      ],
+      "scale": [
+        0.5707367658615112,
+        0.5707367658615112,
+        0.5707367658615112
+      ],
+      "mesh": "Shard_3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard03",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        11.571060180664062,
+        5.337615966796875,
+        0.6618615388870239
+      ],
+      "rotation": [
+        0.9017797112464905,
+        0.2230353206396103,
+        0.03400589898228645,
+        0.3686355948448181
+      ],
+      "scale": [
+        1.212478518486023,
+        1.212478756904602,
+        1.212478756904602
+      ],
+      "mesh": "Shard_4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard04",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        1.8394293785095215,
+        1.4701273441314697,
+        26.571775436401367
+      ],
+      "rotation": [
+        0.7437512874603271,
+        0.6391165256500244,
+        -0.07992132753133774,
+        0.17882005870342255
+      ],
+      "scale": [
+        0.7691830992698669,
+        0.7691831588745117,
+        0.7691832184791565
+      ],
+      "mesh": "Shard_3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard05",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        7.692404270172119,
+        4.094350337982178,
+        0.5218700766563416
+      ],
+      "rotation": [
+        0.08662082999944687,
+        0.8052029609680176,
+        0.4709295630455017,
+        0.3498147130012512
+      ],
+      "scale": [
+        0.5311715006828308,
+        0.531171441078186,
+        0.531171441078186
+      ],
+      "mesh": "Shard_4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard06",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        12.549882888793945,
+        18.19517707824707,
+        21.59702491760254
+      ],
+      "rotation": [
+        -0.31742289662361145,
+        0.4295485019683838,
+        0.05388676002621651,
+        0.8436983823776245
+      ],
+      "scale": [
+        1.2444822788238525,
+        1.244482159614563,
+        1.244482398033142
+      ],
+      "mesh": "Shard_5.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard07",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        3.337493658065796,
+        2.8186864852905273,
+        18.79509162902832
+      ],
+      "rotation": [
+        -0.1284911036491394,
+        0.04231284186244011,
+        0.4950105547904968,
+        0.8582914471626282
+      ],
+      "scale": [
+        0.8726059794425964,
+        0.8726059794425964,
+        0.8726059198379517
+      ],
+      "mesh": "Shard_6.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard08",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        10.730966567993164,
+        9.377130508422852,
+        4.85934591293335
+      ],
+      "rotation": [
+        0.17658346891403198,
+        -0.2957233786582947,
+        -0.8198966979980469,
+        0.45731326937675476
+      ],
+      "scale": [
+        1.067550539970398,
+        1.067550539970398,
+        1.0675503015518188
+      ],
+      "mesh": "Shard_5.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard09",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        2.341336727142334,
+        7.977310657501221,
+        17.182758331298828
+      ],
+      "rotation": [
+        0.6802573204040527,
+        -0.072343610227108,
+        0.663570761680603,
+        0.3028040826320648
+      ],
+      "scale": [
+        0.6313916444778442,
+        0.631391704082489,
+        0.6313916444778442
+      ],
+      "mesh": "Shard_6.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard10",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -1.3936834335327148,
+        7.787692546844482,
+        11.994826316833496
+      ],
+      "rotation": [
+        0.0018555251881480217,
+        -0.047157883644104004,
+        -0.8722406625747681,
+        0.48679444193840027
+      ],
+      "scale": [
+        1.2404305934906006,
+        1.2404305934906006,
+        1.2404305934906006
+      ],
+      "mesh": "Shard_7.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard11",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        4.337693214416504,
+        12.135275840759277,
+        0.9444769620895386
+      ],
+      "rotation": [
+        -0.4037052392959595,
+        0.7053676247596741,
+        0.4929763078689575,
+        0.310568630695343
+      ],
+      "scale": [
+        0.9723826050758362,
+        0.9723825454711914,
+        0.9723826050758362
+      ],
+      "mesh": "Shard_8.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard12",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -0.7247434258460999,
+        9.343535423278809,
+        4.290187835693359
+      ],
+      "rotation": [
+        0.33639273047447205,
+        0.45270803570747375,
+        0.27678820490837097,
+        0.7779998183250427
+      ],
+      "scale": [
+        1.0906589031219482,
+        1.0906589031219482,
+        1.0906589031219482
+      ],
+      "mesh": "Shard_7.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard13",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.6841170787811279,
+        6.861166000366211,
+        0.7844640016555786
+      ],
+      "rotation": [
+        0.6249085664749146,
+        -0.5062737464904785,
+        -0.2252943217754364,
+        0.5499261021614075
+      ],
+      "scale": [
+        0.5669394731521606,
+        0.5669394731521606,
+        0.5669394731521606
+      ],
+      "mesh": "Shard_8.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard14",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.2940358817577362,
+        6.304513931274414,
+        0.5467736124992371
+      ],
+      "rotation": [
+        0.8051236867904663,
+        -0.08735403418540955,
+        -0.3502434194087982,
+        0.47061091661453247
+      ],
+      "scale": [
+        1.1969000101089478,
+        1.1969000101089478,
+        1.1969000101089478
+      ],
+      "mesh": "Shard_9.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard15",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -2.2525100708007812,
+        8.068036079406738,
+        0.5317622423171997
+      ],
+      "rotation": [
+        0.2615472078323364,
+        0.7276915311813354,
+        0.49376770853996277,
+        0.3978085219860077
+      ],
+      "scale": [
+        0.5548588633537292,
+        0.5548588633537292,
+        0.5548588633537292
+      ],
+      "mesh": "Shard_10.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard16",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -8.458649635314941,
+        10.052456855773926,
+        18.989442825317383
+      ],
+      "rotation": [
+        0.011056452058255672,
+        -0.23080213367938995,
+        0.972916841506958,
+        0.006396887823939323
+      ],
+      "scale": [
+        0.4649638533592224,
+        0.4649638831615448,
+        0.4649638831615448
+      ],
+      "mesh": "Shard_9.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard17",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -5.446811676025391,
+        13.064718246459961,
+        0.673449695110321
+      ],
+      "rotation": [
+        -0.40254080295562744,
+        0.21321578323841095,
+        -0.450111448764801,
+        0.7680491805076599
+      ],
+      "scale": [
+        0.894353449344635,
+        0.894353449344635,
+        0.894353449344635
+      ],
+      "mesh": "Shard_10.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard18",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -6.528413772583008,
+        12.18993854522705,
+        0.7618988752365112
+      ],
+      "rotation": [
+        0.18152445554733276,
+        0.7680721879005432,
+        0.5841127038002014,
+        0.1895424872636795
+      ],
+      "scale": [
+        0.8045989274978638,
+        0.8045987486839294,
+        0.804598867893219
+      ],
+      "mesh": "Shard_11.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard19",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -5.244251251220703,
+        7.293976783752441,
+        0.5470296740531921
+      ],
+      "rotation": [
+        0.19271895289421082,
+        0.7865839600563049,
+        -0.5618991851806641,
+        0.16856548190116882
+      ],
+      "scale": [
+        1.203744649887085,
+        1.2037445306777954,
+        1.203744649887085
+      ],
+      "mesh": "Shard_12.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard20",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -7.675487995147705,
+        8.194034576416016,
+        24.906017303466797
+      ],
+      "rotation": [
+        0.6814142465591431,
+        -0.7290989756584167,
+        0.006484119221568108,
+        0.06361794471740723
+      ],
+      "scale": [
+        0.9855778813362122,
+        0.9855778217315674,
+        0.9855780005455017
+      ],
+      "mesh": "Shard_11.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard21",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -5.793787002563477,
+        4.618031978607178,
+        0.5307520031929016
+      ],
+      "rotation": [
+        0.7740631103515625,
+        -0.23807819187641144,
+        -0.4329429864883423,
+        0.39586031436920166
+      ],
+      "scale": [
+        0.7686054706573486,
+        0.7686054110527039,
+        0.7686054706573486
+      ],
+      "mesh": "Shard_12.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard22",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -9.191118240356445,
+        9.688891410827637,
+        21.472074508666992
+      ],
+      "rotation": [
+        0.5731039643287659,
+        -0.21221159398555756,
+        0.16899076104164124,
+        0.7732788920402527
+      ],
+      "scale": [
+        0.4655863642692566,
+        0.465586394071579,
+        0.4655863642692566
+      ],
+      "mesh": "Shard_13.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard23",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -6.561299800872803,
+        2.9603962898254395,
+        0.5233189463615417
+      ],
+      "rotation": [
+        -0.23690970242023468,
+        -0.7812159061431885,
+        -0.16761170327663422,
+        0.5527040958404541
+      ],
+      "scale": [
+        0.5338237285614014,
+        0.5338236689567566,
+        0.5338237285614014
+      ],
+      "mesh": "Shard_14.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard24",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -7.433299541473389,
+        12.673933029174805,
+        16.22593879699707
+      ],
+      "rotation": [
+        0.8678908348083496,
+        0.185041144490242,
+        -0.40037205815315247,
+        0.22853340208530426
+      ],
+      "scale": [
+        1.1853371858596802,
+        1.1853371858596802,
+        1.1853371858596802
+      ],
+      "mesh": "Shard.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard25",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -8.61748218536377,
+        1.8462092876434326,
+        0.5278496742248535
+      ],
+      "rotation": [
+        -2.0895585477736383e-16,
+        4.695167154101631e-16,
+        -0.7825528979301453,
+        0.6225841641426086
+      ],
+      "scale": [
+        0.5169939398765564,
+        0.5169939398765564,
+        0.5169939994812012
+      ],
+      "mesh": "Shard_2.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard26",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -14.704190254211426,
+        6.408034324645996,
+        23.424903869628906
+      ],
+      "rotation": [
+        0.864375650882721,
+        0.28766754269599915,
+        -0.3951987624168396,
+        0.11798333376646042
+      ],
+      "scale": [
+        0.6407489776611328,
+        0.6407490968704224,
+        0.6407490372657776
+      ],
+      "mesh": "Shard_3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard27",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -19.369735717773438,
+        0.4443584382534027,
+        18.118553161621094
+      ],
+      "rotation": [
+        0.26570749282836914,
+        0.4335026144981384,
+        0.09482069313526154,
+        0.8558528423309326
+      ],
+      "scale": [
+        0.7276008129119873,
+        0.7276008129119873,
+        0.7276008129119873
+      ],
+      "mesh": "Shard_4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard28",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -9.883482933044434,
+        1.2701290845870972,
+        15.226289749145508
+      ],
+      "rotation": [
+        -0.19460342824459076,
+        -0.4057489037513733,
+        -0.8768802881240845,
+        0.16905111074447632
+      ],
+      "scale": [
+        0.7957424521446228,
+        0.7957423329353333,
+        0.7957421541213989
+      ],
+      "mesh": "Shard_3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard29",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -14.996807098388672,
+        -2.187887668609619,
+        12.590948104858398
+      ],
+      "rotation": [
+        0.3775698244571686,
+        -0.7539814710617065,
+        0.11521204560995102,
+        0.5250515341758728
+      ],
+      "scale": [
+        0.7737582325935364,
+        0.7737581729888916,
+        0.7737582921981812
+      ],
+      "mesh": "Shard_4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard30",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -9.814539909362793,
+        -3.7197885513305664,
+        12.743818283081055
+      ],
+      "rotation": [
+        0.5900087356567383,
+        -0.34391188621520996,
+        -0.3099251687526703,
+        0.6614837646484375
+      ],
+      "scale": [
+        0.9864346981048584,
+        0.986434817314148,
+        0.986434817314148
+      ],
+      "mesh": "Shard_5.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard31",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -6.8392252922058105,
+        -2.1032803058624268,
+        13.793610572814941
+      ],
+      "rotation": [
+        -0.9400212168693542,
+        0.09513650089502335,
+        -0.15469643473625183,
+        0.28875282406806946
+      ],
+      "scale": [
+        0.6455572247505188,
+        0.6455574631690979,
+        0.6455574631690979
+      ],
+      "mesh": "Shard_6.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard32",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.56429123878479,
+        -0.9328227639198303,
+        22.395252227783203
+      ],
+      "rotation": [
+        0.02049410715699196,
+        0.24371562898159027,
+        -0.9439786672592163,
+        0.2215557098388672
+      ],
+      "scale": [
+        0.6613349318504333,
+        0.6613348722457886,
+        0.6613349318504333
+      ],
+      "mesh": "Shard_5.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard33",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -15.43297004699707,
+        -9.722715377807617,
+        7.711184978485107
+      ],
+      "rotation": [
+        -0.29088637232780457,
+        -0.5704236626625061,
+        -0.5200262069702148,
+        0.5653093457221985
+      ],
+      "scale": [
+        1.0227947235107422,
+        1.0227947235107422,
+        1.0227947235107422
+      ],
+      "mesh": "Shard_6.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard34",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -16.995681762695312,
+        -8.90243911743164,
+        13.415771484375
+      ],
+      "rotation": [
+        -0.6355384588241577,
+        0.7060015797615051,
+        0.21356436610221863,
+        0.22812916338443756
+      ],
+      "scale": [
+        0.9518656730651855,
+        0.9518657326698303,
+        0.9518656730651855
+      ],
+      "mesh": "Shard_7.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard35",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -6.964895248413086,
+        -9.605412483215332,
+        23.114416122436523
+      ],
+      "rotation": [
+        0.42691361904144287,
+        0.24723663926124573,
+        -0.11204856634140015,
+        0.8625913858413696
+      ],
+      "scale": [
+        0.9963163137435913,
+        0.9963163733482361,
+        0.9963164329528809
+      ],
+      "mesh": "Shard_8.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard36",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -7.3751935958862305,
+        -6.408257484436035,
+        0.5417088866233826
+      ],
+      "rotation": [
+        0.3812711536884308,
+        -0.7214096188545227,
+        0.2761433720588684,
+        0.5078831315040588
+      ],
+      "scale": [
+        0.9945313930511475,
+        0.9945313334465027,
+        0.9945313930511475
+      ],
+      "mesh": "Shard_7.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard37",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -3.140533447265625,
+        -8.281346321105957,
+        8.589741706848145
+      ],
+      "rotation": [
+        0.8839093446731567,
+        0.18392734229564667,
+        0.35731059312820435,
+        0.23917396366596222
+      ],
+      "scale": [
+        0.5095599889755249,
+        0.5095600485801697,
+        0.5095600485801697
+      ],
+      "mesh": "Shard_8.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard38",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -0.8127556443214417,
+        -7.134073734283447,
+        18.049388885498047
+      ],
+      "rotation": [
+        0.22489304840564728,
+        0.3817848861217499,
+        -0.42062604427337646,
+        0.7916672825813293
+      ],
+      "scale": [
+        0.9435792565345764,
+        0.9435792565345764,
+        0.9435791969299316
+      ],
+      "mesh": "Shard_9.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard39",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -4.335150241851807,
+        -11.018610954284668,
+        21.348108291625977
+      ],
+      "rotation": [
+        0.9485280513763428,
+        0.2663998603820801,
+        -0.15259253978729248,
+        0.07772529125213623
+      ],
+      "scale": [
+        0.9876012802124023,
+        0.9876017570495605,
+        0.9876016974449158
+      ],
+      "mesh": "Shard_10.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard40",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -4.526753902435303,
+        -10.045378684997559,
+        0.561950147151947
+      ],
+      "rotation": [
+        -2.7270151414793276e-11,
+        1.806778164581413e-11,
+        0.7807894945144653,
+        0.6247941851615906
+      ],
+      "scale": [
+        1.1990034580230713,
+        1.1990034580230713,
+        1.1990034580230713
+      ],
+      "mesh": "Shard_9.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard41",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -3.3861820697784424,
+        -14.459212303161621,
+        14.718152046203613
+      ],
+      "rotation": [
+        -0.38245901465415955,
+        0.7314058542251587,
+        -0.28475531935691833,
+        0.487529456615448
+      ],
+      "scale": [
+        0.5633925795555115,
+        0.5633925795555115,
+        0.5633925795555115
+      ],
+      "mesh": "Shard_10.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard42",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -3.792526960372925,
+        -10.138118743896484,
+        0.9779955744743347
+      ],
+      "rotation": [
+        0.060844793915748596,
+        0.6396573781967163,
+        0.7348505258560181,
+        0.21709688007831573
+      ],
+      "scale": [
+        0.46986767649650574,
+        0.46986761689186096,
+        0.4698675870895386
+      ],
+      "mesh": "Shard_11.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard43",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.2791801691055298,
+        -10.885688781738281,
+        4.808230876922607
+      ],
+      "rotation": [
+        -0.8417341113090515,
+        0.2644961476325989,
+        -0.4700651466846466,
+        0.0237539391964674
+      ],
+      "scale": [
+        1.121288776397705,
+        1.1212890148162842,
+        1.1212890148162842
+      ],
+      "mesh": "Shard_12.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard44",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        1.9489243030548096,
+        -9.703606605529785,
+        19.331817626953125
+      ],
+      "rotation": [
+        -0.02508128434419632,
+        0.9208806753158569,
+        -0.26922324299812317,
+        0.28083547949790955
+      ],
+      "scale": [
+        0.7924423217773438,
+        0.7924422025680542,
+        0.7924423217773438
+      ],
+      "mesh": "Shard_11.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard45",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        6.207005977630615,
+        -11.230646133422852,
+        0.5509915351867676
+      ],
+      "rotation": [
+        0.8722407817840576,
+        -0.10830927640199661,
+        -0.21777668595314026,
+        0.4243094027042389
+      ],
+      "scale": [
+        0.7486793994903564,
+        0.7486793994903564,
+        0.748679518699646
+      ],
+      "mesh": "Shard_12.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard46",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        9.231764793395996,
+        -9.85943603515625,
+        6.476874351501465
+      ],
+      "rotation": [
+        0.8338381052017212,
+        -0.34154433012008667,
+        -0.35838282108306885,
+        0.24417869746685028
+      ],
+      "scale": [
+        0.8106883764266968,
+        0.8106885552406311,
+        0.8106885552406311
+      ],
+      "mesh": "Shard_13.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard47",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        6.028667449951172,
+        -11.50393295288086,
+        8.620100975036621
+      ],
+      "rotation": [
+        -0.1187504455447197,
+        -0.9251927733421326,
+        -0.17892324924468994,
+        0.3128947615623474
+      ],
+      "scale": [
+        1.2310372591018677,
+        1.231036901473999,
+        1.2310372591018677
+      ],
+      "mesh": "Shard_14.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard48",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        9.449224472045898,
+        -9.706183433532715,
+        4.030243873596191
+      ],
+      "rotation": [
+        -0.836516797542572,
+        -0.4249521791934967,
+        -0.2942851483821869,
+        0.1818009316921234
+      ],
+      "scale": [
+        0.6260202527046204,
+        0.6260204315185547,
+        0.6260204315185547
+      ],
+      "mesh": "Shard.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard49",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        11.097718238830566,
+        -9.977401733398438,
+        7.897287368774414
+      ],
+      "rotation": [
+        0.21074649691581726,
+        -0.18520395457744598,
+        0.47433364391326904,
+        0.8344417810440063
+      ],
+      "scale": [
+        0.9056941866874695,
+        0.9056942462921143,
+        0.9056942462921143
+      ],
+      "mesh": "Shard_2.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard50",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        7.2526702880859375,
+        -4.479988098144531,
+        0.5239928960800171
+      ],
+      "rotation": [
+        -0.7466470003128052,
+        -0.33006489276885986,
+        -0.5282467603683472,
+        0.23351828753948212
+      ],
+      "scale": [
+        0.5506990551948547,
+        0.5506990551948547,
+        0.5506990551948547
+      ],
+      "mesh": "Shard_3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard51",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        7.68643856048584,
+        -6.379236221313477,
+        0.5796538591384888
+      ],
+      "rotation": [
+        0.08519772440195084,
+        -0.8802666068077087,
+        0.40125733613967896,
+        0.23846299946308136
+      ],
+      "scale": [
+        1.1483128070831299,
+        1.1483128070831299,
+        1.1483126878738403
+      ],
+      "mesh": "Shard_4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard52",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        17.160852432250977,
+        -3.9039363861083984,
+        14.474344253540039
+      ],
+      "rotation": [
+        -0.6495482921600342,
+        -0.24211138486862183,
+        0.5811933875083923,
+        0.42624330520629883
+      ],
+      "scale": [
+        1.1343700885772705,
+        1.1343700885772705,
+        1.1343700885772705
+      ],
+      "mesh": "Shard_3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard53",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        8.888501167297363,
+        -1.7233201265335083,
+        0.5445690751075745
+      ],
+      "rotation": [
+        0.8264566659927368,
+        -0.002090892056003213,
+        0.5550997853279114,
+        0.09396420419216156
+      ],
+      "scale": [
+        0.8158600330352783,
+        0.8158600330352783,
+        0.8158600330352783
+      ],
+      "mesh": "Shard_4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard54",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        7.434054374694824,
+        -1.4282985925674438,
+        0.7730696201324463
+      ],
+      "rotation": [
+        -0.14988531172275543,
+        -0.9793118238449097,
+        -0.1281452775001526,
+        0.0454043485224247
+      ],
+      "scale": [
+        1.0088655948638916,
+        1.008865475654602,
+        1.008865475654602
+      ],
+      "mesh": "Shard_5.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shard55",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        7.738485336303711,
+        2.3752105236053467,
+        16.84958839416504
+      ],
+      "rotation": [
+        0.32658132910728455,
+        -0.6697662472724915,
+        -0.06267362833023071,
+        0.6639501452445984
+      ],
+      "scale": [
+        1.2171521186828613,
+        1.2171519994735718,
+        1.2171521186828613
+      ],
+      "mesh": "Shard_6.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Shockwave0",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.9978589415550232,
+                0.06540312618017197,
+                0.0
+              ],
+              [
+                0.9914448857307434,
+                0.13052618503570557,
+                0.0
+              ],
+              [
+                0.9807852506637573,
+                0.19509032368659973,
+                0.0
+              ],
+              [
+                0.9659258127212524,
+                0.258819043636322,
+                0.0
+              ],
+              [
+                0.9469301104545593,
+                0.3214394748210907,
+                0.0
+              ],
+              [
+                0.9238795042037964,
+                0.3826834261417389,
+                0.0
+              ],
+              [
+                0.8968727588653564,
+                0.44228869676589966,
+                0.0
+              ],
+              [
+                0.8660253882408142,
+                0.5,
+                0.0
+              ],
+              [
+                0.8314695954322815,
+                0.5555702447891235,
+                0.0
+              ],
+              [
+                0.7933533191680908,
+                0.6087614297866821,
+                0.0
+              ],
+              [
+                0.751839816570282,
+                0.659345805644989,
+                0.0
+              ],
+              [
+                0.7071067690849304,
+                0.7071067690849304,
+                0.0
+              ],
+              [
+                0.659345805644989,
+                0.751839816570282,
+                0.0
+              ],
+              [
+                0.6087614297866821,
+                0.7933533191680908,
+                0.0
+              ],
+              [
+                0.5555702447891235,
+                0.8314695954322815,
+                0.0
+              ],
+              [
+                0.5,
+                0.8660253882408142,
+                0.0
+              ],
+              [
+                0.44228869676589966,
+                0.8968727588653564,
+                0.0
+              ],
+              [
+                0.3826834261417389,
+                0.9238795042037964,
+                0.0
+              ],
+              [
+                0.3214394748210907,
+                0.9469301104545593,
+                0.0
+              ],
+              [
+                0.258819043636322,
+                0.9659258127212524,
+                0.0
+              ],
+              [
+                0.19509032368659973,
+                0.9807852506637573,
+                0.0
+              ],
+              [
+                0.13052618503570557,
+                0.9914448857307434,
+                0.0
+              ],
+              [
+                0.06540312618017197,
+                0.9978589415550232,
+                0.0
+              ],
+              [
+                6.123234262925839e-17,
+                1.0,
+                0.0
+              ],
+              [
+                -0.06540312618017197,
+                0.9978589415550232,
+                0.0
+              ],
+              [
+                -0.13052618503570557,
+                0.9914448857307434,
+                0.0
+              ],
+              [
+                -0.19509032368659973,
+                0.9807852506637573,
+                0.0
+              ],
+              [
+                -0.258819043636322,
+                0.9659258127212524,
+                0.0
+              ],
+              [
+                -0.3214394748210907,
+                0.9469301104545593,
+                0.0
+              ],
+              [
+                -0.3826834261417389,
+                0.9238795042037964,
+                0.0
+              ],
+              [
+                -0.44228869676589966,
+                0.8968727588653564,
+                0.0
+              ],
+              [
+                -0.5,
+                0.8660253882408142,
+                0.0
+              ],
+              [
+                -0.5555702447891235,
+                0.8314695954322815,
+                0.0
+              ],
+              [
+                -0.6087614297866821,
+                0.7933533191680908,
+                0.0
+              ],
+              [
+                -0.659345805644989,
+                0.751839816570282,
+                0.0
+              ],
+              [
+                -0.7071067690849304,
+                0.7071067690849304,
+                0.0
+              ],
+              [
+                -0.751839816570282,
+                0.659345805644989,
+                0.0
+              ],
+              [
+                -0.7933533191680908,
+                0.6087614297866821,
+                0.0
+              ],
+              [
+                -0.8314695954322815,
+                0.5555702447891235,
+                0.0
+              ],
+              [
+                -0.8660253882408142,
+                0.5,
+                0.0
+              ],
+              [
+                -0.8968727588653564,
+                0.44228869676589966,
+                0.0
+              ],
+              [
+                -0.9238795042037964,
+                0.3826834261417389,
+                0.0
+              ],
+              [
+                -0.9469301104545593,
+                0.3214394748210907,
+                0.0
+              ],
+              [
+                -0.9659258127212524,
+                0.258819043636322,
+                0.0
+              ],
+              [
+                -0.9807852506637573,
+                0.19509032368659973,
+                0.0
+              ],
+              [
+                -0.9914448857307434,
+                0.13052618503570557,
+                0.0
+              ],
+              [
+                -0.9978589415550232,
+                0.06540312618017197,
+                0.0
+              ],
+              [
+                -1.0,
+                1.2246468525851679e-16,
+                0.0
+              ],
+              [
+                -0.9978589415550232,
+                -0.06540312618017197,
+                0.0
+              ],
+              [
+                -0.9914448857307434,
+                -0.13052618503570557,
+                0.0
+              ],
+              [
+                -0.9807852506637573,
+                -0.19509032368659973,
+                0.0
+              ],
+              [
+                -0.9659258127212524,
+                -0.258819043636322,
+                0.0
+              ],
+              [
+                -0.9469301104545593,
+                -0.3214394748210907,
+                0.0
+              ],
+              [
+                -0.9238795042037964,
+                -0.3826834261417389,
+                0.0
+              ],
+              [
+                -0.8968727588653564,
+                -0.44228869676589966,
+                0.0
+              ],
+              [
+                -0.8660253882408142,
+                -0.5,
+                0.0
+              ],
+              [
+                -0.8314695954322815,
+                -0.5555702447891235,
+                0.0
+              ],
+              [
+                -0.7933533191680908,
+                -0.6087614297866821,
+                0.0
+              ],
+              [
+                -0.751839816570282,
+                -0.659345805644989,
+                0.0
+              ],
+              [
+                -0.7071067690849304,
+                -0.7071067690849304,
+                0.0
+              ],
+              [
+                -0.659345805644989,
+                -0.751839816570282,
+                0.0
+              ],
+              [
+                -0.6087614297866821,
+                -0.7933533191680908,
+                0.0
+              ],
+              [
+                -0.5555702447891235,
+                -0.8314695954322815,
+                0.0
+              ],
+              [
+                -0.5,
+                -0.8660253882408142,
+                0.0
+              ],
+              [
+                -0.44228869676589966,
+                -0.8968727588653564,
+                0.0
+              ],
+              [
+                -0.3826834261417389,
+                -0.9238795042037964,
+                0.0
+              ],
+              [
+                -0.3214394748210907,
+                -0.9469301104545593,
+                0.0
+              ],
+              [
+                -0.258819043636322,
+                -0.9659258127212524,
+                0.0
+              ],
+              [
+                -0.19509032368659973,
+                -0.9807852506637573,
+                0.0
+              ],
+              [
+                -0.13052618503570557,
+                -0.9914448857307434,
+                0.0
+              ],
+              [
+                -0.06540312618017197,
+                -0.9978589415550232,
+                0.0
+              ],
+              [
+                -1.8369701465288538e-16,
+                -1.0,
+                0.0
+              ],
+              [
+                0.06540312618017197,
+                -0.9978589415550232,
+                0.0
+              ],
+              [
+                0.13052618503570557,
+                -0.9914448857307434,
+                0.0
+              ],
+              [
+                0.19509032368659973,
+                -0.9807852506637573,
+                0.0
+              ],
+              [
+                0.258819043636322,
+                -0.9659258127212524,
+                0.0
+              ],
+              [
+                0.3214394748210907,
+                -0.9469301104545593,
+                0.0
+              ],
+              [
+                0.3826834261417389,
+                -0.9238795042037964,
+                0.0
+              ],
+              [
+                0.44228869676589966,
+                -0.8968727588653564,
+                0.0
+              ],
+              [
+                0.5,
+                -0.8660253882408142,
+                0.0
+              ],
+              [
+                0.5555702447891235,
+                -0.8314695954322815,
+                0.0
+              ],
+              [
+                0.6087614297866821,
+                -0.7933533191680908,
+                0.0
+              ],
+              [
+                0.659345805644989,
+                -0.751839816570282,
+                0.0
+              ],
+              [
+                0.7071067690849304,
+                -0.7071067690849304,
+                0.0
+              ],
+              [
+                0.751839816570282,
+                -0.659345805644989,
+                0.0
+              ],
+              [
+                0.7933533191680908,
+                -0.6087614297866821,
+                0.0
+              ],
+              [
+                0.8314695954322815,
+                -0.5555702447891235,
+                0.0
+              ],
+              [
+                0.8660253882408142,
+                -0.5,
+                0.0
+              ],
+              [
+                0.8968727588653564,
+                -0.44228869676589966,
+                0.0
+              ],
+              [
+                0.9238795042037964,
+                -0.3826834261417389,
+                0.0
+              ],
+              [
+                0.9469301104545593,
+                -0.3214394748210907,
+                0.0
+              ],
+              [
+                0.9659258127212524,
+                -0.258819043636322,
+                0.0
+              ],
+              [
+                0.9807852506637573,
+                -0.19509032368659973,
+                0.0
+              ],
+              [
+                0.9914448857307434,
+                -0.13052618503570557,
+                0.0
+              ],
+              [
+                0.9978589415550232,
+                -0.06540312618017197,
+                0.0
+              ],
+              [
+                1.0,
+                -2.4492937051703357e-16,
+                0.0
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.009999999776482582,
+        "resolution": 1,
+        "material": "Nano_Wave",
+        "start": 0.0,
+        "end": 1.0
+      }
+    },
+    {
+      "name": "Shockwave1",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.9978589415550232,
+                0.06540312618017197,
+                0.0
+              ],
+              [
+                0.9914448857307434,
+                0.13052618503570557,
+                0.0
+              ],
+              [
+                0.9807852506637573,
+                0.19509032368659973,
+                0.0
+              ],
+              [
+                0.9659258127212524,
+                0.258819043636322,
+                0.0
+              ],
+              [
+                0.9469301104545593,
+                0.3214394748210907,
+                0.0
+              ],
+              [
+                0.9238795042037964,
+                0.3826834261417389,
+                0.0
+              ],
+              [
+                0.8968727588653564,
+                0.44228869676589966,
+                0.0
+              ],
+              [
+                0.8660253882408142,
+                0.5,
+                0.0
+              ],
+              [
+                0.8314695954322815,
+                0.5555702447891235,
+                0.0
+              ],
+              [
+                0.7933533191680908,
+                0.6087614297866821,
+                0.0
+              ],
+              [
+                0.751839816570282,
+                0.659345805644989,
+                0.0
+              ],
+              [
+                0.7071067690849304,
+                0.7071067690849304,
+                0.0
+              ],
+              [
+                0.659345805644989,
+                0.751839816570282,
+                0.0
+              ],
+              [
+                0.6087614297866821,
+                0.7933533191680908,
+                0.0
+              ],
+              [
+                0.5555702447891235,
+                0.8314695954322815,
+                0.0
+              ],
+              [
+                0.5,
+                0.8660253882408142,
+                0.0
+              ],
+              [
+                0.44228869676589966,
+                0.8968727588653564,
+                0.0
+              ],
+              [
+                0.3826834261417389,
+                0.9238795042037964,
+                0.0
+              ],
+              [
+                0.3214394748210907,
+                0.9469301104545593,
+                0.0
+              ],
+              [
+                0.258819043636322,
+                0.9659258127212524,
+                0.0
+              ],
+              [
+                0.19509032368659973,
+                0.9807852506637573,
+                0.0
+              ],
+              [
+                0.13052618503570557,
+                0.9914448857307434,
+                0.0
+              ],
+              [
+                0.06540312618017197,
+                0.9978589415550232,
+                0.0
+              ],
+              [
+                6.123234262925839e-17,
+                1.0,
+                0.0
+              ],
+              [
+                -0.06540312618017197,
+                0.9978589415550232,
+                0.0
+              ],
+              [
+                -0.13052618503570557,
+                0.9914448857307434,
+                0.0
+              ],
+              [
+                -0.19509032368659973,
+                0.9807852506637573,
+                0.0
+              ],
+              [
+                -0.258819043636322,
+                0.9659258127212524,
+                0.0
+              ],
+              [
+                -0.3214394748210907,
+                0.9469301104545593,
+                0.0
+              ],
+              [
+                -0.3826834261417389,
+                0.9238795042037964,
+                0.0
+              ],
+              [
+                -0.44228869676589966,
+                0.8968727588653564,
+                0.0
+              ],
+              [
+                -0.5,
+                0.8660253882408142,
+                0.0
+              ],
+              [
+                -0.5555702447891235,
+                0.8314695954322815,
+                0.0
+              ],
+              [
+                -0.6087614297866821,
+                0.7933533191680908,
+                0.0
+              ],
+              [
+                -0.659345805644989,
+                0.751839816570282,
+                0.0
+              ],
+              [
+                -0.7071067690849304,
+                0.7071067690849304,
+                0.0
+              ],
+              [
+                -0.751839816570282,
+                0.659345805644989,
+                0.0
+              ],
+              [
+                -0.7933533191680908,
+                0.6087614297866821,
+                0.0
+              ],
+              [
+                -0.8314695954322815,
+                0.5555702447891235,
+                0.0
+              ],
+              [
+                -0.8660253882408142,
+                0.5,
+                0.0
+              ],
+              [
+                -0.8968727588653564,
+                0.44228869676589966,
+                0.0
+              ],
+              [
+                -0.9238795042037964,
+                0.3826834261417389,
+                0.0
+              ],
+              [
+                -0.9469301104545593,
+                0.3214394748210907,
+                0.0
+              ],
+              [
+                -0.9659258127212524,
+                0.258819043636322,
+                0.0
+              ],
+              [
+                -0.9807852506637573,
+                0.19509032368659973,
+                0.0
+              ],
+              [
+                -0.9914448857307434,
+                0.13052618503570557,
+                0.0
+              ],
+              [
+                -0.9978589415550232,
+                0.06540312618017197,
+                0.0
+              ],
+              [
+                -1.0,
+                1.2246468525851679e-16,
+                0.0
+              ],
+              [
+                -0.9978589415550232,
+                -0.06540312618017197,
+                0.0
+              ],
+              [
+                -0.9914448857307434,
+                -0.13052618503570557,
+                0.0
+              ],
+              [
+                -0.9807852506637573,
+                -0.19509032368659973,
+                0.0
+              ],
+              [
+                -0.9659258127212524,
+                -0.258819043636322,
+                0.0
+              ],
+              [
+                -0.9469301104545593,
+                -0.3214394748210907,
+                0.0
+              ],
+              [
+                -0.9238795042037964,
+                -0.3826834261417389,
+                0.0
+              ],
+              [
+                -0.8968727588653564,
+                -0.44228869676589966,
+                0.0
+              ],
+              [
+                -0.8660253882408142,
+                -0.5,
+                0.0
+              ],
+              [
+                -0.8314695954322815,
+                -0.5555702447891235,
+                0.0
+              ],
+              [
+                -0.7933533191680908,
+                -0.6087614297866821,
+                0.0
+              ],
+              [
+                -0.751839816570282,
+                -0.659345805644989,
+                0.0
+              ],
+              [
+                -0.7071067690849304,
+                -0.7071067690849304,
+                0.0
+              ],
+              [
+                -0.659345805644989,
+                -0.751839816570282,
+                0.0
+              ],
+              [
+                -0.6087614297866821,
+                -0.7933533191680908,
+                0.0
+              ],
+              [
+                -0.5555702447891235,
+                -0.8314695954322815,
+                0.0
+              ],
+              [
+                -0.5,
+                -0.8660253882408142,
+                0.0
+              ],
+              [
+                -0.44228869676589966,
+                -0.8968727588653564,
+                0.0
+              ],
+              [
+                -0.3826834261417389,
+                -0.9238795042037964,
+                0.0
+              ],
+              [
+                -0.3214394748210907,
+                -0.9469301104545593,
+                0.0
+              ],
+              [
+                -0.258819043636322,
+                -0.9659258127212524,
+                0.0
+              ],
+              [
+                -0.19509032368659973,
+                -0.9807852506637573,
+                0.0
+              ],
+              [
+                -0.13052618503570557,
+                -0.9914448857307434,
+                0.0
+              ],
+              [
+                -0.06540312618017197,
+                -0.9978589415550232,
+                0.0
+              ],
+              [
+                -1.8369701465288538e-16,
+                -1.0,
+                0.0
+              ],
+              [
+                0.06540312618017197,
+                -0.9978589415550232,
+                0.0
+              ],
+              [
+                0.13052618503570557,
+                -0.9914448857307434,
+                0.0
+              ],
+              [
+                0.19509032368659973,
+                -0.9807852506637573,
+                0.0
+              ],
+              [
+                0.258819043636322,
+                -0.9659258127212524,
+                0.0
+              ],
+              [
+                0.3214394748210907,
+                -0.9469301104545593,
+                0.0
+              ],
+              [
+                0.3826834261417389,
+                -0.9238795042037964,
+                0.0
+              ],
+              [
+                0.44228869676589966,
+                -0.8968727588653564,
+                0.0
+              ],
+              [
+                0.5,
+                -0.8660253882408142,
+                0.0
+              ],
+              [
+                0.5555702447891235,
+                -0.8314695954322815,
+                0.0
+              ],
+              [
+                0.6087614297866821,
+                -0.7933533191680908,
+                0.0
+              ],
+              [
+                0.659345805644989,
+                -0.751839816570282,
+                0.0
+              ],
+              [
+                0.7071067690849304,
+                -0.7071067690849304,
+                0.0
+              ],
+              [
+                0.751839816570282,
+                -0.659345805644989,
+                0.0
+              ],
+              [
+                0.7933533191680908,
+                -0.6087614297866821,
+                0.0
+              ],
+              [
+                0.8314695954322815,
+                -0.5555702447891235,
+                0.0
+              ],
+              [
+                0.8660253882408142,
+                -0.5,
+                0.0
+              ],
+              [
+                0.8968727588653564,
+                -0.44228869676589966,
+                0.0
+              ],
+              [
+                0.9238795042037964,
+                -0.3826834261417389,
+                0.0
+              ],
+              [
+                0.9469301104545593,
+                -0.3214394748210907,
+                0.0
+              ],
+              [
+                0.9659258127212524,
+                -0.258819043636322,
+                0.0
+              ],
+              [
+                0.9807852506637573,
+                -0.19509032368659973,
+                0.0
+              ],
+              [
+                0.9914448857307434,
+                -0.13052618503570557,
+                0.0
+              ],
+              [
+                0.9978589415550232,
+                -0.06540312618017197,
+                0.0
+              ],
+              [
+                1.0,
+                -2.4492937051703357e-16,
+                0.0
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.004999999888241291,
+        "resolution": 1,
+        "material": "Nano_Wave",
+        "start": 0.0,
+        "end": 1.0
+      }
+    },
+    {
+      "name": "Shockwave2",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.9978589415550232,
+                0.06540312618017197,
+                0.0
+              ],
+              [
+                0.9914448857307434,
+                0.13052618503570557,
+                0.0
+              ],
+              [
+                0.9807852506637573,
+                0.19509032368659973,
+                0.0
+              ],
+              [
+                0.9659258127212524,
+                0.258819043636322,
+                0.0
+              ],
+              [
+                0.9469301104545593,
+                0.3214394748210907,
+                0.0
+              ],
+              [
+                0.9238795042037964,
+                0.3826834261417389,
+                0.0
+              ],
+              [
+                0.8968727588653564,
+                0.44228869676589966,
+                0.0
+              ],
+              [
+                0.8660253882408142,
+                0.5,
+                0.0
+              ],
+              [
+                0.8314695954322815,
+                0.5555702447891235,
+                0.0
+              ],
+              [
+                0.7933533191680908,
+                0.6087614297866821,
+                0.0
+              ],
+              [
+                0.751839816570282,
+                0.659345805644989,
+                0.0
+              ],
+              [
+                0.7071067690849304,
+                0.7071067690849304,
+                0.0
+              ],
+              [
+                0.659345805644989,
+                0.751839816570282,
+                0.0
+              ],
+              [
+                0.6087614297866821,
+                0.7933533191680908,
+                0.0
+              ],
+              [
+                0.5555702447891235,
+                0.8314695954322815,
+                0.0
+              ],
+              [
+                0.5,
+                0.8660253882408142,
+                0.0
+              ],
+              [
+                0.44228869676589966,
+                0.8968727588653564,
+                0.0
+              ],
+              [
+                0.3826834261417389,
+                0.9238795042037964,
+                0.0
+              ],
+              [
+                0.3214394748210907,
+                0.9469301104545593,
+                0.0
+              ],
+              [
+                0.258819043636322,
+                0.9659258127212524,
+                0.0
+              ],
+              [
+                0.19509032368659973,
+                0.9807852506637573,
+                0.0
+              ],
+              [
+                0.13052618503570557,
+                0.9914448857307434,
+                0.0
+              ],
+              [
+                0.06540312618017197,
+                0.9978589415550232,
+                0.0
+              ],
+              [
+                6.123234262925839e-17,
+                1.0,
+                0.0
+              ],
+              [
+                -0.06540312618017197,
+                0.9978589415550232,
+                0.0
+              ],
+              [
+                -0.13052618503570557,
+                0.9914448857307434,
+                0.0
+              ],
+              [
+                -0.19509032368659973,
+                0.9807852506637573,
+                0.0
+              ],
+              [
+                -0.258819043636322,
+                0.9659258127212524,
+                0.0
+              ],
+              [
+                -0.3214394748210907,
+                0.9469301104545593,
+                0.0
+              ],
+              [
+                -0.3826834261417389,
+                0.9238795042037964,
+                0.0
+              ],
+              [
+                -0.44228869676589966,
+                0.8968727588653564,
+                0.0
+              ],
+              [
+                -0.5,
+                0.8660253882408142,
+                0.0
+              ],
+              [
+                -0.5555702447891235,
+                0.8314695954322815,
+                0.0
+              ],
+              [
+                -0.6087614297866821,
+                0.7933533191680908,
+                0.0
+              ],
+              [
+                -0.659345805644989,
+                0.751839816570282,
+                0.0
+              ],
+              [
+                -0.7071067690849304,
+                0.7071067690849304,
+                0.0
+              ],
+              [
+                -0.751839816570282,
+                0.659345805644989,
+                0.0
+              ],
+              [
+                -0.7933533191680908,
+                0.6087614297866821,
+                0.0
+              ],
+              [
+                -0.8314695954322815,
+                0.5555702447891235,
+                0.0
+              ],
+              [
+                -0.8660253882408142,
+                0.5,
+                0.0
+              ],
+              [
+                -0.8968727588653564,
+                0.44228869676589966,
+                0.0
+              ],
+              [
+                -0.9238795042037964,
+                0.3826834261417389,
+                0.0
+              ],
+              [
+                -0.9469301104545593,
+                0.3214394748210907,
+                0.0
+              ],
+              [
+                -0.9659258127212524,
+                0.258819043636322,
+                0.0
+              ],
+              [
+                -0.9807852506637573,
+                0.19509032368659973,
+                0.0
+              ],
+              [
+                -0.9914448857307434,
+                0.13052618503570557,
+                0.0
+              ],
+              [
+                -0.9978589415550232,
+                0.06540312618017197,
+                0.0
+              ],
+              [
+                -1.0,
+                1.2246468525851679e-16,
+                0.0
+              ],
+              [
+                -0.9978589415550232,
+                -0.06540312618017197,
+                0.0
+              ],
+              [
+                -0.9914448857307434,
+                -0.13052618503570557,
+                0.0
+              ],
+              [
+                -0.9807852506637573,
+                -0.19509032368659973,
+                0.0
+              ],
+              [
+                -0.9659258127212524,
+                -0.258819043636322,
+                0.0
+              ],
+              [
+                -0.9469301104545593,
+                -0.3214394748210907,
+                0.0
+              ],
+              [
+                -0.9238795042037964,
+                -0.3826834261417389,
+                0.0
+              ],
+              [
+                -0.8968727588653564,
+                -0.44228869676589966,
+                0.0
+              ],
+              [
+                -0.8660253882408142,
+                -0.5,
+                0.0
+              ],
+              [
+                -0.8314695954322815,
+                -0.5555702447891235,
+                0.0
+              ],
+              [
+                -0.7933533191680908,
+                -0.6087614297866821,
+                0.0
+              ],
+              [
+                -0.751839816570282,
+                -0.659345805644989,
+                0.0
+              ],
+              [
+                -0.7071067690849304,
+                -0.7071067690849304,
+                0.0
+              ],
+              [
+                -0.659345805644989,
+                -0.751839816570282,
+                0.0
+              ],
+              [
+                -0.6087614297866821,
+                -0.7933533191680908,
+                0.0
+              ],
+              [
+                -0.5555702447891235,
+                -0.8314695954322815,
+                0.0
+              ],
+              [
+                -0.5,
+                -0.8660253882408142,
+                0.0
+              ],
+              [
+                -0.44228869676589966,
+                -0.8968727588653564,
+                0.0
+              ],
+              [
+                -0.3826834261417389,
+                -0.9238795042037964,
+                0.0
+              ],
+              [
+                -0.3214394748210907,
+                -0.9469301104545593,
+                0.0
+              ],
+              [
+                -0.258819043636322,
+                -0.9659258127212524,
+                0.0
+              ],
+              [
+                -0.19509032368659973,
+                -0.9807852506637573,
+                0.0
+              ],
+              [
+                -0.13052618503570557,
+                -0.9914448857307434,
+                0.0
+              ],
+              [
+                -0.06540312618017197,
+                -0.9978589415550232,
+                0.0
+              ],
+              [
+                -1.8369701465288538e-16,
+                -1.0,
+                0.0
+              ],
+              [
+                0.06540312618017197,
+                -0.9978589415550232,
+                0.0
+              ],
+              [
+                0.13052618503570557,
+                -0.9914448857307434,
+                0.0
+              ],
+              [
+                0.19509032368659973,
+                -0.9807852506637573,
+                0.0
+              ],
+              [
+                0.258819043636322,
+                -0.9659258127212524,
+                0.0
+              ],
+              [
+                0.3214394748210907,
+                -0.9469301104545593,
+                0.0
+              ],
+              [
+                0.3826834261417389,
+                -0.9238795042037964,
+                0.0
+              ],
+              [
+                0.44228869676589966,
+                -0.8968727588653564,
+                0.0
+              ],
+              [
+                0.5,
+                -0.8660253882408142,
+                0.0
+              ],
+              [
+                0.5555702447891235,
+                -0.8314695954322815,
+                0.0
+              ],
+              [
+                0.6087614297866821,
+                -0.7933533191680908,
+                0.0
+              ],
+              [
+                0.659345805644989,
+                -0.751839816570282,
+                0.0
+              ],
+              [
+                0.7071067690849304,
+                -0.7071067690849304,
+                0.0
+              ],
+              [
+                0.751839816570282,
+                -0.659345805644989,
+                0.0
+              ],
+              [
+                0.7933533191680908,
+                -0.6087614297866821,
+                0.0
+              ],
+              [
+                0.8314695954322815,
+                -0.5555702447891235,
+                0.0
+              ],
+              [
+                0.8660253882408142,
+                -0.5,
+                0.0
+              ],
+              [
+                0.8968727588653564,
+                -0.44228869676589966,
+                0.0
+              ],
+              [
+                0.9238795042037964,
+                -0.3826834261417389,
+                0.0
+              ],
+              [
+                0.9469301104545593,
+                -0.3214394748210907,
+                0.0
+              ],
+              [
+                0.9659258127212524,
+                -0.258819043636322,
+                0.0
+              ],
+              [
+                0.9807852506637573,
+                -0.19509032368659973,
+                0.0
+              ],
+              [
+                0.9914448857307434,
+                -0.13052618503570557,
+                0.0
+              ],
+              [
+                0.9978589415550232,
+                -0.06540312618017197,
+                0.0
+              ],
+              [
+                1.0,
+                -2.4492937051703357e-16,
+                0.0
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.004000000189989805,
+        "resolution": 1,
+        "material": "Nano_Wave",
+        "start": 0.0,
+        "end": 1.0
+      }
+    },
+    {
+      "name": "Particles_Impact",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        -0.7200000286102295,
+        0.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "geonodes": {
+        "group": "ParticlesGN",
+        "inputs": {
+          "Socket_0": 36.0,
+          "Socket_1": 420
+        }
+      }
+    },
+    {
+      "name": "HUD_Top",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.550000011920929,
+        0.019999999552965164
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.149999976158142,
+        1.149999976158142,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "geonodes": {
+        "group": "HudGN",
+        "inputs": {
+          "Socket_0": 0.800000011920929,
+          "Socket_1": {
+            "frame_start": 144,
+            "values": [
+              0.0,
+              0.0005733453435823321,
+              0.002271947916597128,
+              0.0050636581145226955,
+              0.008916324004530907,
+              0.01379779726266861,
+              0.019675929099321365,
+              0.0265185609459877,
+              0.03429355472326279,
+              0.04296875,
+              0.05251200497150421,
+              0.0628911629319191,
+              0.07407408207654953,
+              0.0860285833477974,
+              0.09872256219387054,
+              0.11212383955717087,
+              0.12620027363300323,
+              0.14091970026493073,
+              0.15625,
+              0.17215900123119354,
+              0.18861454725265503,
+              0.20558446645736694,
+              0.22303670644760132,
+              0.24093899130821228,
+              0.25925928354263306,
+              0.2779653072357178,
+              0.29702502489089966,
+              0.31640625,
+              0.3360767960548401,
+              0.35600462555885315,
+              0.37615740299224854,
+              0.39650315046310425,
+              0.4170095920562744,
+              0.43764472007751465,
+              0.4583761692047119,
+              0.479172021150589,
+              0.5,
+              0.5208280086517334,
+              0.5416238307952881,
+              0.5623553395271301,
+              0.5829904079437256,
+              0.6034968495368958,
+              0.6238425374031067,
+              0.6439953446388245,
+              0.6639232635498047,
+              0.68359375,
+              0.7029749155044556,
+              0.7220346927642822,
+              0.7407408356666565,
+              0.7590610384941101,
+              0.7769632339477539,
+              0.7944154739379883,
+              0.8113853931427002,
+              0.8278409242630005,
+              0.84375,
+              0.8590803146362305,
+              0.8737996816635132,
+              0.8878762125968933,
+              0.9012775421142578,
+              0.9139713048934937,
+              0.9259259700775146,
+              0.9371089935302734,
+              0.9474880695343018,
+              0.95703125,
+              0.965706467628479,
+              0.9734815359115601,
+              0.9803241491317749,
+              0.9862023591995239,
+              0.9910836219787598,
+              0.9949363470077515,
+              0.9977281093597412,
+              0.9994267225265503,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Frame_Top",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                -6.900000095367432,
+                3.049999952316284,
+                0.05000000074505806
+              ],
+              [
+                -3.0,
+                3.049999952316284,
+                0.05000000074505806
+              ],
+              [
+                -2.549999952316284,
+                3.5,
+                0.05000000074505806
+              ],
+              [
+                2.549999952316284,
+                3.5,
+                0.05000000074505806
+              ],
+              [
+                3.0,
+                3.049999952316284,
+                0.05000000074505806
+              ],
+              [
+                6.900000095367432,
+                3.049999952316284,
+                0.05000000074505806
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.014000000432133675,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 146,
+          "values": [
+            0.0,
+            0.002544272458180785,
+            0.009973547421395779,
+            0.021982509642839432,
+            0.03826585039496422,
+            0.058518245816230774,
+            0.08243440091609955,
+            0.1097089871764183,
+            0.1400366872549057,
+            0.1731121987104416,
+            0.20863021910190582,
+            0.24628542363643646,
+            0.28577250242233276,
+            0.3267861306667328,
+            0.3690209984779358,
+            0.41217178106307983,
+            0.45593324303627014,
+            0.5,
+            0.5440666675567627,
+            0.5878281593322754,
+            0.630979061126709,
+            0.6732139587402344,
+            0.7142274975776672,
+            0.7537145614624023,
+            0.7913697957992554,
+            0.8268877863883972,
+            0.8599634170532227,
+            0.8902909755706787,
+            0.9175654649734497,
+            0.9414818286895752,
+            0.9617341756820679,
+            0.9780175685882568,
+            0.9900264739990234,
+            0.9974557161331177,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Frame_Bottom",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                -6.900000095367432,
+                -2.75,
+                0.05000000074505806
+              ],
+              [
+                -3.9000000953674316,
+                -2.75,
+                0.05000000074505806
+              ],
+              [
+                -3.5,
+                -3.0999999046325684,
+                0.05000000074505806
+              ],
+              [
+                3.5,
+                -3.0999999046325684,
+                0.05000000074505806
+              ],
+              [
+                3.9000000953674316,
+                -2.75,
+                0.05000000074505806
+              ],
+              [
+                6.900000095367432,
+                -2.75,
+                0.05000000074505806
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.014000000432133675,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 151,
+          "values": [
+            0.0,
+            0.002544272458180785,
+            0.009973547421395779,
+            0.021982509642839432,
+            0.03826585039496422,
+            0.058518245816230774,
+            0.08243440091609955,
+            0.1097089871764183,
+            0.1400366872549057,
+            0.1731121987104416,
+            0.20863021910190582,
+            0.24628542363643646,
+            0.28577250242233276,
+            0.3267861306667328,
+            0.3690209984779358,
+            0.41217178106307983,
+            0.45593324303627014,
+            0.5,
+            0.5440666675567627,
+            0.5878281593322754,
+            0.630979061126709,
+            0.6732139587402344,
+            0.7142274975776672,
+            0.7537145614624023,
+            0.7913697957992554,
+            0.8268877863883972,
+            0.8599634170532227,
+            0.8902909755706787,
+            0.9175654649734497,
+            0.9414818286895752,
+            0.9617341756820679,
+            0.9780175685882568,
+            0.9900264739990234,
+            0.9974557161331177,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Frame_Mid",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                -4.800000190734863,
+                -0.949999988079071,
+                0.05000000074505806
+              ],
+              [
+                4.800000190734863,
+                -0.949999988079071,
+                0.05000000074505806
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.007000000216066837,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 156,
+          "values": [
+            0.0,
+            0.002544272458180785,
+            0.009973547421395779,
+            0.021982509642839432,
+            0.03826585039496422,
+            0.058518245816230774,
+            0.08243440091609955,
+            0.1097089871764183,
+            0.1400366872549057,
+            0.1731121987104416,
+            0.20863021910190582,
+            0.24628542363643646,
+            0.28577250242233276,
+            0.3267861306667328,
+            0.3690209984779358,
+            0.41217178106307983,
+            0.45593324303627014,
+            0.5,
+            0.5440666675567627,
+            0.5878281593322754,
+            0.630979061126709,
+            0.6732139587402344,
+            0.7142274975776672,
+            0.7537145614624023,
+            0.7913697957992554,
+            0.8268877863883972,
+            0.8599634170532227,
+            0.8902909755706787,
+            0.9175654649734497,
+            0.9414818286895752,
+            0.9617341756820679,
+            0.9780175685882568,
+            0.9900264739990234,
+            0.9974557161331177,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Frame_BracketL",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                -4.900000095367432,
+                1.75,
+                0.05000000074505806
+              ],
+              [
+                -5.349999904632568,
+                1.75,
+                0.05000000074505806
+              ],
+              [
+                -5.349999904632568,
+                -2.299999952316284,
+                0.05000000074505806
+              ],
+              [
+                -4.900000095367432,
+                -2.299999952316284,
+                0.05000000074505806
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.012000000104308128,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 161,
+          "values": [
+            0.0,
+            0.002544272458180785,
+            0.009973547421395779,
+            0.021982509642839432,
+            0.03826585039496422,
+            0.058518245816230774,
+            0.08243440091609955,
+            0.1097089871764183,
+            0.1400366872549057,
+            0.1731121987104416,
+            0.20863021910190582,
+            0.24628542363643646,
+            0.28577250242233276,
+            0.3267861306667328,
+            0.3690209984779358,
+            0.41217178106307983,
+            0.45593324303627014,
+            0.5,
+            0.5440666675567627,
+            0.5878281593322754,
+            0.630979061126709,
+            0.6732139587402344,
+            0.7142274975776672,
+            0.7537145614624023,
+            0.7913697957992554,
+            0.8268877863883972,
+            0.8599634170532227,
+            0.8902909755706787,
+            0.9175654649734497,
+            0.9414818286895752,
+            0.9617341756820679,
+            0.9780175685882568,
+            0.9900264739990234,
+            0.9974557161331177,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Frame_BracketR",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                4.900000095367432,
+                1.75,
+                0.05000000074505806
+              ],
+              [
+                5.349999904632568,
+                1.75,
+                0.05000000074505806
+              ],
+              [
+                5.349999904632568,
+                -2.299999952316284,
+                0.05000000074505806
+              ],
+              [
+                4.900000095367432,
+                -2.299999952316284,
+                0.05000000074505806
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.012000000104308128,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 166,
+          "values": [
+            0.0,
+            0.002544272458180785,
+            0.009973547421395779,
+            0.021982509642839432,
+            0.03826585039496422,
+            0.058518245816230774,
+            0.08243440091609955,
+            0.1097089871764183,
+            0.1400366872549057,
+            0.1731121987104416,
+            0.20863021910190582,
+            0.24628542363643646,
+            0.28577250242233276,
+            0.3267861306667328,
+            0.3690209984779358,
+            0.41217178106307983,
+            0.45593324303627014,
+            0.5,
+            0.5440666675567627,
+            0.5878281593322754,
+            0.630979061126709,
+            0.6732139587402344,
+            0.7142274975776672,
+            0.7537145614624023,
+            0.7913697957992554,
+            0.8268877863883972,
+            0.8599634170532227,
+            0.8902909755706787,
+            0.9175654649734497,
+            0.9414818286895752,
+            0.9617341756820679,
+            0.9780175685882568,
+            0.9900264739990234,
+            0.9974557161331177,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Mark_ArcL0",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        2.549999952316284,
+        0.10000000149011612
+      ],
+      "rotation": [
+        0.9241810441017151,
+        -0.38195469975471497,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                1.4090590476989746,
+                0.514346718788147,
+                0.0
+              ],
+              [
+                1.3883416652679443,
+                0.5678972601890564,
+                0.0
+              ],
+              [
+                1.3655900955200195,
+                0.6206156611442566,
+                0.0
+              ],
+              [
+                1.3408374786376953,
+                0.6724247336387634,
+                0.0
+              ],
+              [
+                1.3141200542449951,
+                0.7232484817504883,
+                0.0
+              ],
+              [
+                1.2854772806167603,
+                0.7730124592781067,
+                0.0
+              ],
+              [
+                1.254950761795044,
+                0.8216437697410583,
+                0.0
+              ],
+              [
+                1.2225855588912964,
+                0.8690711855888367,
+                0.0
+              ],
+              [
+                1.1884287595748901,
+                0.915225088596344,
+                0.0
+              ],
+              [
+                1.1525306701660156,
+                0.9600380063056946,
+                0.0
+              ],
+              [
+                1.1149438619613647,
+                1.0034441947937012,
+                0.0
+              ],
+              [
+                1.0757232904434204,
+                1.0453799962997437,
+                0.0
+              ],
+              [
+                1.034926414489746,
+                1.0857841968536377,
+                0.0
+              ],
+              [
+                0.9926131963729858,
+                1.1245973110198975,
+                0.0
+              ],
+              [
+                0.9488455057144165,
+                1.1617624759674072,
+                0.0
+              ],
+              [
+                0.9036874771118164,
+                1.1972254514694214,
+                0.0
+              ],
+              [
+                0.857205331325531,
+                1.2309342622756958,
+                0.0
+              ],
+              [
+                0.8094671368598938,
+                1.2628393173217773,
+                0.0
+              ],
+              [
+                0.7605428099632263,
+                1.292893886566162,
+                0.0
+              ],
+              [
+                0.7105041146278381,
+                1.3210541009902954,
+                0.0
+              ],
+              [
+                0.6594243049621582,
+                1.3472785949707031,
+                0.0
+              ],
+              [
+                0.6073782444000244,
+                1.37152898311615,
+                0.0
+              ],
+              [
+                0.554442286491394,
+                1.39376962184906,
+                0.0
+              ],
+              [
+                0.5006938576698303,
+                1.4139680862426758,
+                0.0
+              ],
+              [
+                0.4462117850780487,
+                1.432094693183899,
+                0.0
+              ],
+              [
+                0.39107587933540344,
+                1.4481228590011597,
+                0.0
+              ],
+              [
+                0.33536696434020996,
+                1.4620290994644165,
+                0.0
+              ],
+              [
+                0.2791666090488434,
+                1.4737930297851562,
+                0.0
+              ],
+              [
+                0.22255723178386688,
+                1.4833976030349731,
+                0.0
+              ],
+              [
+                0.16562172770500183,
+                1.4908283948898315,
+                0.0
+              ],
+              [
+                0.10844355076551437,
+                1.496074914932251,
+                0.0
+              ],
+              [
+                0.051106471568346024,
+                1.4991291761398315,
+                0.0
+              ],
+              [
+                -0.0063054910860955715,
+                1.4999867677688599,
+                0.0
+              ],
+              [
+                -0.06370821595191956,
+                1.4986464977264404,
+                0.0
+              ],
+              [
+                -0.12101759016513824,
+                1.495110273361206,
+                0.0
+              ],
+              [
+                -0.17814964056015015,
+                1.489383339881897,
+                0.0
+              ],
+              [
+                -0.23502065241336823,
+                1.4814740419387817,
+                0.0
+              ],
+              [
+                -0.2915472984313965,
+                1.4713939428329468,
+                0.0
+              ],
+              [
+                -0.3476467430591583,
+                1.459157943725586,
+                0.0
+              ],
+              [
+                -0.4032367765903473,
+                1.4447838068008423,
+                0.0
+              ],
+              [
+                -0.4582359790802002,
+                1.4282926321029663,
+                0.0
+              ],
+              [
+                -0.5125637054443359,
+                1.4097086191177368,
+                0.0
+              ],
+              [
+                -0.5661404132843018,
+                1.389059066772461,
+                0.0
+              ],
+              [
+                -0.6188876032829285,
+                1.366374135017395,
+                0.0
+              ],
+              [
+                -0.6707279086112976,
+                1.3416870832443237,
+                0.0
+              ],
+              [
+                -0.7215853929519653,
+                1.315034031867981,
+                0.0
+              ],
+              [
+                -0.7713856101036072,
+                1.2864540815353394,
+                0.0
+              ],
+              [
+                -0.8200554847717285,
+                1.2559891939163208,
+                0.0
+              ],
+              [
+                -0.8675237894058228,
+                1.2236839532852173,
+                0.0
+              ],
+              [
+                -0.9137209057807922,
+                1.1895856857299805,
+                0.0
+              ],
+              [
+                -0.9585791826248169,
+                1.1537443399429321,
+                0.0
+              ],
+              [
+                -1.0020328760147095,
+                1.1162123680114746,
+                0.0
+              ],
+              [
+                -1.0440183877944946,
+                1.0770448446273804,
+                0.0
+              ],
+              [
+                -1.084473967552185,
+                1.036299228668213,
+                0.0
+              ],
+              [
+                -1.1233406066894531,
+                0.9940351247787476,
+                0.0
+              ],
+              [
+                -1.160561203956604,
+                0.950314462184906,
+                0.0
+              ],
+              [
+                -1.196081280708313,
+                0.9052013754844666,
+                0.0
+              ],
+              [
+                -1.2298487424850464,
+                0.8587618470191956,
+                0.0
+              ],
+              [
+                -1.2618142366409302,
+                0.8110640645027161,
+                0.0
+              ],
+              [
+                -1.2919306755065918,
+                0.7621778249740601,
+                0.0
+              ],
+              [
+                -1.3201541900634766,
+                0.7121747732162476,
+                0.0
+              ],
+              [
+                -1.3464432954788208,
+                0.6611281633377075,
+                0.0
+              ],
+              [
+                -1.3707594871520996,
+                0.6091128587722778,
+                0.0
+              ],
+              [
+                -1.3930671215057373,
+                0.5562050342559814,
+                0.0
+              ],
+              [
+                -1.413333535194397,
+                0.5024822354316711,
+                0.0
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.01600000075995922,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 148,
+          "values": [
+            0.0,
+            0.0037354258820414543,
+            0.014577271416783333,
+            0.03197888657450676,
+            0.05539362505078316,
+            0.08427482843399048,
+            0.11807584017515182,
+            0.15625005960464478,
+            0.19825077056884766,
+            0.24353140592575073,
+            0.29154524207115173,
+            0.34174564480781555,
+            0.3935859799385071,
+            0.446519672870636,
+            0.5,
+            0.5534802675247192,
+            0.6064139604568481,
+            0.6582542657852173,
+            0.7084548473358154,
+            0.756468653678894,
+            0.8017491698265076,
+            0.8437499403953552,
+            0.8819242119789124,
+            0.9157252311706543,
+            0.9446063041687012,
+            0.9680211544036865,
+            0.9854227304458618,
+            0.9962646961212158,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Mark_ArcL1",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        2.549999952316284,
+        0.10000000149011612
+      ],
+      "rotation": [
+        0.9684300422668457,
+        0.2492855042219162,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                -1.5693272352218628,
+                -0.7744107842445374,
+                0.0
+              ],
+              [
+                -1.5417850017547607,
+                -0.8278883099555969,
+                0.0
+              ],
+              [
+                -1.5124211311340332,
+                -0.8803876042366028,
+                0.0
+              ],
+              [
+                -1.4812703132629395,
+                -0.9318467378616333,
+                0.0
+              ],
+              [
+                -1.4483692646026611,
+                -0.9822049140930176,
+                0.0
+              ],
+              [
+                -1.4137569665908813,
+                -1.031402587890625,
+                0.0
+              ],
+              [
+                -1.377474308013916,
+                -1.0793815851211548,
+                0.0
+              ],
+              [
+                -1.3395640850067139,
+                -1.1260852813720703,
+                0.0
+              ],
+              [
+                -1.3000712394714355,
+                -1.1714584827423096,
+                0.0
+              ],
+              [
+                -1.2590422630310059,
+                -1.2154475450515747,
+                0.0
+              ],
+              [
+                -1.216525673866272,
+                -1.2580004930496216,
+                0.0
+              ],
+              [
+                -1.1725716590881348,
+                -1.2990672588348389,
+                0.0
+              ],
+              [
+                -1.127232313156128,
+                -1.3385989665985107,
+                0.0
+              ],
+              [
+                -1.0805611610412598,
+                -1.3765491247177124,
+                0.0
+              ],
+              [
+                -1.0326132774353027,
+                -1.4128729104995728,
+                0.0
+              ],
+              [
+                -0.9834452867507935,
+                -1.447527289390564,
+                0.0
+              ],
+              [
+                -0.9331153035163879,
+                -1.4804714918136597,
+                0.0
+              ],
+              [
+                -0.8816828727722168,
+                -1.5116664171218872,
+                0.0
+              ],
+              [
+                -0.8292087316513062,
+                -1.5410752296447754,
+                0.0
+              ],
+              [
+                -0.7757548093795776,
+                -1.568663239479065,
+                0.0
+              ],
+              [
+                -0.7213843464851379,
+                -1.5943979024887085,
+                0.0
+              ],
+              [
+                -0.6661615371704102,
+                -1.618248701095581,
+                0.0
+              ],
+              [
+                -0.6101516485214233,
+                -1.6401875019073486,
+                0.0
+              ],
+              [
+                -0.553420901298523,
+                -1.6601883172988892,
+                0.0
+              ],
+              [
+                -0.49603620171546936,
+                -1.6782276630401611,
+                0.0
+              ],
+              [
+                -0.43806543946266174,
+                -1.6942840814590454,
+                0.0
+              ],
+              [
+                -0.379577100276947,
+                -1.708338737487793,
+                0.0
+              ],
+              [
+                -0.32064029574394226,
+                -1.7203749418258667,
+                0.0
+              ],
+              [
+                -0.26132461428642273,
+                -1.7303783893585205,
+                0.0
+              ],
+              [
+                -0.20170019567012787,
+                -1.7383373975753784,
+                0.0
+              ],
+              [
+                -0.1418374627828598,
+                -1.744242548942566,
+                0.0
+              ],
+              [
+                -0.08180714398622513,
+                -1.7480868101119995,
+                0.0
+              ],
+              [
+                -0.021680161356925964,
+                -1.7498656511306763,
+                0.0
+              ],
+              [
+                0.038472436368465424,
+                -1.7495770454406738,
+                0.0
+              ],
+              [
+                0.09857957065105438,
+                -1.7472212314605713,
+                0.0
+              ],
+              [
+                0.15857024490833282,
+                -1.7428010702133179,
+                0.0
+              ],
+              [
+                0.21837355196475983,
+                -1.7363216876983643,
+                0.0
+              ],
+              [
+                0.27791884541511536,
+                -1.7277908325195312,
+                0.0
+              ],
+              [
+                0.33713579177856445,
+                -1.7172185182571411,
+                0.0
+              ],
+              [
+                0.3959543704986572,
+                -1.7046172618865967,
+                0.0
+              ],
+              [
+                0.45430514216423035,
+                -1.6900020837783813,
+                0.0
+              ],
+              [
+                0.5121191143989563,
+                -1.6733899116516113,
+                0.0
+              ],
+              [
+                0.5693280696868896,
+                -1.6548007726669312,
+                0.0
+              ],
+              [
+                0.6258642673492432,
+                -1.634256362915039,
+                0.0
+              ],
+              [
+                0.681661069393158,
+                -1.611781120300293,
+                0.0
+              ],
+              [
+                0.7366524338722229,
+                -1.5874013900756836,
+                0.0
+              ],
+              [
+                0.7907733917236328,
+                -1.5611461400985718,
+                0.0
+              ],
+              [
+                0.8439600467681885,
+                -1.5330464839935303,
+                0.0
+              ],
+              [
+                0.8961495757102966,
+                -1.503135323524475,
+                0.0
+              ],
+              [
+                0.9472802877426147,
+                -1.471448302268982,
+                0.0
+              ],
+              [
+                0.9972917437553406,
+                -1.4380226135253906,
+                0.0
+              ],
+              [
+                1.046124815940857,
+                -1.4028979539871216,
+                0.0
+              ],
+              [
+                1.0937219858169556,
+                -1.366115689277649,
+                0.0
+              ],
+              [
+                1.1400268077850342,
+                -1.3277194499969482,
+                0.0
+              ],
+              [
+                1.1849846839904785,
+                -1.2877542972564697,
+                0.0
+              ],
+              [
+                1.228542447090149,
+                -1.2462677955627441,
+                0.0
+              ],
+              [
+                1.270648717880249,
+                -1.2033087015151978,
+                0.0
+              ],
+              [
+                1.3112536668777466,
+                -1.1589277982711792,
+                0.0
+              ],
+              [
+                1.3503093719482422,
+                -1.11317777633667,
+                0.0
+              ],
+              [
+                1.3877695798873901,
+                -1.0661123991012573,
+                0.0
+              ],
+              [
+                1.4235901832580566,
+                -1.0177873373031616,
+                0.0
+              ],
+              [
+                1.4577287435531616,
+                -0.9682598114013672,
+                0.0
+              ],
+              [
+                1.4901448488235474,
+                -0.9175882339477539,
+                0.0
+              ],
+              [
+                1.5208004713058472,
+                -0.865832507610321,
+                0.0
+              ],
+              [
+                1.5496591329574585,
+                -0.8130537867546082,
+                0.0
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.007000000216066837,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 154,
+          "values": [
+            0.0,
+            0.0037354258820414543,
+            0.014577271416783333,
+            0.03197888657450676,
+            0.05539362505078316,
+            0.08427482843399048,
+            0.11807584017515182,
+            0.15625005960464478,
+            0.19825077056884766,
+            0.24353140592575073,
+            0.29154524207115173,
+            0.34174564480781555,
+            0.3935859799385071,
+            0.446519672870636,
+            0.5,
+            0.5534802675247192,
+            0.6064139604568481,
+            0.6582542657852173,
+            0.7084548473358154,
+            0.756468653678894,
+            0.8017491698265076,
+            0.8437499403953552,
+            0.8819242119789124,
+            0.9157252311706543,
+            0.9446063041687012,
+            0.9680211544036865,
+            0.9854227304458618,
+            0.9962646961212158,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Mark_ArcR0",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        2.549999952316284,
+        0.10000000149011612
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.38195469975471497,
+        0.9241810441017151
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                1.4090590476989746,
+                0.514346718788147,
+                0.0
+              ],
+              [
+                1.3883416652679443,
+                0.5678972601890564,
+                0.0
+              ],
+              [
+                1.3655900955200195,
+                0.6206156611442566,
+                0.0
+              ],
+              [
+                1.3408374786376953,
+                0.6724247336387634,
+                0.0
+              ],
+              [
+                1.3141200542449951,
+                0.7232484817504883,
+                0.0
+              ],
+              [
+                1.2854772806167603,
+                0.7730124592781067,
+                0.0
+              ],
+              [
+                1.254950761795044,
+                0.8216437697410583,
+                0.0
+              ],
+              [
+                1.2225855588912964,
+                0.8690711855888367,
+                0.0
+              ],
+              [
+                1.1884287595748901,
+                0.915225088596344,
+                0.0
+              ],
+              [
+                1.1525306701660156,
+                0.9600380063056946,
+                0.0
+              ],
+              [
+                1.1149438619613647,
+                1.0034441947937012,
+                0.0
+              ],
+              [
+                1.0757232904434204,
+                1.0453799962997437,
+                0.0
+              ],
+              [
+                1.034926414489746,
+                1.0857841968536377,
+                0.0
+              ],
+              [
+                0.9926131963729858,
+                1.1245973110198975,
+                0.0
+              ],
+              [
+                0.9488455057144165,
+                1.1617624759674072,
+                0.0
+              ],
+              [
+                0.9036874771118164,
+                1.1972254514694214,
+                0.0
+              ],
+              [
+                0.857205331325531,
+                1.2309342622756958,
+                0.0
+              ],
+              [
+                0.8094671368598938,
+                1.2628393173217773,
+                0.0
+              ],
+              [
+                0.7605428099632263,
+                1.292893886566162,
+                0.0
+              ],
+              [
+                0.7105041146278381,
+                1.3210541009902954,
+                0.0
+              ],
+              [
+                0.6594243049621582,
+                1.3472785949707031,
+                0.0
+              ],
+              [
+                0.6073782444000244,
+                1.37152898311615,
+                0.0
+              ],
+              [
+                0.554442286491394,
+                1.39376962184906,
+                0.0
+              ],
+              [
+                0.5006938576698303,
+                1.4139680862426758,
+                0.0
+              ],
+              [
+                0.4462117850780487,
+                1.432094693183899,
+                0.0
+              ],
+              [
+                0.39107587933540344,
+                1.4481228590011597,
+                0.0
+              ],
+              [
+                0.33536696434020996,
+                1.4620290994644165,
+                0.0
+              ],
+              [
+                0.2791666090488434,
+                1.4737930297851562,
+                0.0
+              ],
+              [
+                0.22255723178386688,
+                1.4833976030349731,
+                0.0
+              ],
+              [
+                0.16562172770500183,
+                1.4908283948898315,
+                0.0
+              ],
+              [
+                0.10844355076551437,
+                1.496074914932251,
+                0.0
+              ],
+              [
+                0.051106471568346024,
+                1.4991291761398315,
+                0.0
+              ],
+              [
+                -0.0063054910860955715,
+                1.4999867677688599,
+                0.0
+              ],
+              [
+                -0.06370821595191956,
+                1.4986464977264404,
+                0.0
+              ],
+              [
+                -0.12101759016513824,
+                1.495110273361206,
+                0.0
+              ],
+              [
+                -0.17814964056015015,
+                1.489383339881897,
+                0.0
+              ],
+              [
+                -0.23502065241336823,
+                1.4814740419387817,
+                0.0
+              ],
+              [
+                -0.2915472984313965,
+                1.4713939428329468,
+                0.0
+              ],
+              [
+                -0.3476467430591583,
+                1.459157943725586,
+                0.0
+              ],
+              [
+                -0.4032367765903473,
+                1.4447838068008423,
+                0.0
+              ],
+              [
+                -0.4582359790802002,
+                1.4282926321029663,
+                0.0
+              ],
+              [
+                -0.5125637054443359,
+                1.4097086191177368,
+                0.0
+              ],
+              [
+                -0.5661404132843018,
+                1.389059066772461,
+                0.0
+              ],
+              [
+                -0.6188876032829285,
+                1.366374135017395,
+                0.0
+              ],
+              [
+                -0.6707279086112976,
+                1.3416870832443237,
+                0.0
+              ],
+              [
+                -0.7215853929519653,
+                1.315034031867981,
+                0.0
+              ],
+              [
+                -0.7713856101036072,
+                1.2864540815353394,
+                0.0
+              ],
+              [
+                -0.8200554847717285,
+                1.2559891939163208,
+                0.0
+              ],
+              [
+                -0.8675237894058228,
+                1.2236839532852173,
+                0.0
+              ],
+              [
+                -0.9137209057807922,
+                1.1895856857299805,
+                0.0
+              ],
+              [
+                -0.9585791826248169,
+                1.1537443399429321,
+                0.0
+              ],
+              [
+                -1.0020328760147095,
+                1.1162123680114746,
+                0.0
+              ],
+              [
+                -1.0440183877944946,
+                1.0770448446273804,
+                0.0
+              ],
+              [
+                -1.084473967552185,
+                1.036299228668213,
+                0.0
+              ],
+              [
+                -1.1233406066894531,
+                0.9940351247787476,
+                0.0
+              ],
+              [
+                -1.160561203956604,
+                0.950314462184906,
+                0.0
+              ],
+              [
+                -1.196081280708313,
+                0.9052013754844666,
+                0.0
+              ],
+              [
+                -1.2298487424850464,
+                0.8587618470191956,
+                0.0
+              ],
+              [
+                -1.2618142366409302,
+                0.8110640645027161,
+                0.0
+              ],
+              [
+                -1.2919306755065918,
+                0.7621778249740601,
+                0.0
+              ],
+              [
+                -1.3201541900634766,
+                0.7121747732162476,
+                0.0
+              ],
+              [
+                -1.3464432954788208,
+                0.6611281633377075,
+                0.0
+              ],
+              [
+                -1.3707594871520996,
+                0.6091128587722778,
+                0.0
+              ],
+              [
+                -1.3930671215057373,
+                0.5562050342559814,
+                0.0
+              ],
+              [
+                -1.413333535194397,
+                0.5024822354316711,
+                0.0
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.01600000075995922,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 148,
+          "values": [
+            0.0,
+            0.0037354258820414543,
+            0.014577271416783333,
+            0.03197888657450676,
+            0.05539362505078316,
+            0.08427482843399048,
+            0.11807584017515182,
+            0.15625005960464478,
+            0.19825077056884766,
+            0.24353140592575073,
+            0.29154524207115173,
+            0.34174564480781555,
+            0.3935859799385071,
+            0.446519672870636,
+            0.5,
+            0.5534802675247192,
+            0.6064139604568481,
+            0.6582542657852173,
+            0.7084548473358154,
+            0.756468653678894,
+            0.8017491698265076,
+            0.8437499403953552,
+            0.8819242119789124,
+            0.9157252311706543,
+            0.9446063041687012,
+            0.9680211544036865,
+            0.9854227304458618,
+            0.9962646961212158,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Mark_ArcR1",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        2.549999952316284,
+        0.10000000149011612
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -0.2492855042219162,
+        0.9684300422668457
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "curve": {
+        "splines": [
+          {
+            "points": [
+              [
+                -1.5693272352218628,
+                -0.7744107842445374,
+                0.0
+              ],
+              [
+                -1.5417850017547607,
+                -0.8278883099555969,
+                0.0
+              ],
+              [
+                -1.5124211311340332,
+                -0.8803876042366028,
+                0.0
+              ],
+              [
+                -1.4812703132629395,
+                -0.9318467378616333,
+                0.0
+              ],
+              [
+                -1.4483692646026611,
+                -0.9822049140930176,
+                0.0
+              ],
+              [
+                -1.4137569665908813,
+                -1.031402587890625,
+                0.0
+              ],
+              [
+                -1.377474308013916,
+                -1.0793815851211548,
+                0.0
+              ],
+              [
+                -1.3395640850067139,
+                -1.1260852813720703,
+                0.0
+              ],
+              [
+                -1.3000712394714355,
+                -1.1714584827423096,
+                0.0
+              ],
+              [
+                -1.2590422630310059,
+                -1.2154475450515747,
+                0.0
+              ],
+              [
+                -1.216525673866272,
+                -1.2580004930496216,
+                0.0
+              ],
+              [
+                -1.1725716590881348,
+                -1.2990672588348389,
+                0.0
+              ],
+              [
+                -1.127232313156128,
+                -1.3385989665985107,
+                0.0
+              ],
+              [
+                -1.0805611610412598,
+                -1.3765491247177124,
+                0.0
+              ],
+              [
+                -1.0326132774353027,
+                -1.4128729104995728,
+                0.0
+              ],
+              [
+                -0.9834452867507935,
+                -1.447527289390564,
+                0.0
+              ],
+              [
+                -0.9331153035163879,
+                -1.4804714918136597,
+                0.0
+              ],
+              [
+                -0.8816828727722168,
+                -1.5116664171218872,
+                0.0
+              ],
+              [
+                -0.8292087316513062,
+                -1.5410752296447754,
+                0.0
+              ],
+              [
+                -0.7757548093795776,
+                -1.568663239479065,
+                0.0
+              ],
+              [
+                -0.7213843464851379,
+                -1.5943979024887085,
+                0.0
+              ],
+              [
+                -0.6661615371704102,
+                -1.618248701095581,
+                0.0
+              ],
+              [
+                -0.6101516485214233,
+                -1.6401875019073486,
+                0.0
+              ],
+              [
+                -0.553420901298523,
+                -1.6601883172988892,
+                0.0
+              ],
+              [
+                -0.49603620171546936,
+                -1.6782276630401611,
+                0.0
+              ],
+              [
+                -0.43806543946266174,
+                -1.6942840814590454,
+                0.0
+              ],
+              [
+                -0.379577100276947,
+                -1.708338737487793,
+                0.0
+              ],
+              [
+                -0.32064029574394226,
+                -1.7203749418258667,
+                0.0
+              ],
+              [
+                -0.26132461428642273,
+                -1.7303783893585205,
+                0.0
+              ],
+              [
+                -0.20170019567012787,
+                -1.7383373975753784,
+                0.0
+              ],
+              [
+                -0.1418374627828598,
+                -1.744242548942566,
+                0.0
+              ],
+              [
+                -0.08180714398622513,
+                -1.7480868101119995,
+                0.0
+              ],
+              [
+                -0.021680161356925964,
+                -1.7498656511306763,
+                0.0
+              ],
+              [
+                0.038472436368465424,
+                -1.7495770454406738,
+                0.0
+              ],
+              [
+                0.09857957065105438,
+                -1.7472212314605713,
+                0.0
+              ],
+              [
+                0.15857024490833282,
+                -1.7428010702133179,
+                0.0
+              ],
+              [
+                0.21837355196475983,
+                -1.7363216876983643,
+                0.0
+              ],
+              [
+                0.27791884541511536,
+                -1.7277908325195312,
+                0.0
+              ],
+              [
+                0.33713579177856445,
+                -1.7172185182571411,
+                0.0
+              ],
+              [
+                0.3959543704986572,
+                -1.7046172618865967,
+                0.0
+              ],
+              [
+                0.45430514216423035,
+                -1.6900020837783813,
+                0.0
+              ],
+              [
+                0.5121191143989563,
+                -1.6733899116516113,
+                0.0
+              ],
+              [
+                0.5693280696868896,
+                -1.6548007726669312,
+                0.0
+              ],
+              [
+                0.6258642673492432,
+                -1.634256362915039,
+                0.0
+              ],
+              [
+                0.681661069393158,
+                -1.611781120300293,
+                0.0
+              ],
+              [
+                0.7366524338722229,
+                -1.5874013900756836,
+                0.0
+              ],
+              [
+                0.7907733917236328,
+                -1.5611461400985718,
+                0.0
+              ],
+              [
+                0.8439600467681885,
+                -1.5330464839935303,
+                0.0
+              ],
+              [
+                0.8961495757102966,
+                -1.503135323524475,
+                0.0
+              ],
+              [
+                0.9472802877426147,
+                -1.471448302268982,
+                0.0
+              ],
+              [
+                0.9972917437553406,
+                -1.4380226135253906,
+                0.0
+              ],
+              [
+                1.046124815940857,
+                -1.4028979539871216,
+                0.0
+              ],
+              [
+                1.0937219858169556,
+                -1.366115689277649,
+                0.0
+              ],
+              [
+                1.1400268077850342,
+                -1.3277194499969482,
+                0.0
+              ],
+              [
+                1.1849846839904785,
+                -1.2877542972564697,
+                0.0
+              ],
+              [
+                1.228542447090149,
+                -1.2462677955627441,
+                0.0
+              ],
+              [
+                1.270648717880249,
+                -1.2033087015151978,
+                0.0
+              ],
+              [
+                1.3112536668777466,
+                -1.1589277982711792,
+                0.0
+              ],
+              [
+                1.3503093719482422,
+                -1.11317777633667,
+                0.0
+              ],
+              [
+                1.3877695798873901,
+                -1.0661123991012573,
+                0.0
+              ],
+              [
+                1.4235901832580566,
+                -1.0177873373031616,
+                0.0
+              ],
+              [
+                1.4577287435531616,
+                -0.9682598114013672,
+                0.0
+              ],
+              [
+                1.4901448488235474,
+                -0.9175882339477539,
+                0.0
+              ],
+              [
+                1.5208004713058472,
+                -0.865832507610321,
+                0.0
+              ],
+              [
+                1.5496591329574585,
+                -0.8130537867546082,
+                0.0
+              ]
+            ],
+            "cyclic": false
+          }
+        ],
+        "bevel_depth": 0.007000000216066837,
+        "resolution": 1,
+        "material": "Txt_Edge",
+        "start": 0.0,
+        "end": {
+          "frame_start": 154,
+          "values": [
+            0.0,
+            0.0037354258820414543,
+            0.014577271416783333,
+            0.03197888657450676,
+            0.05539362505078316,
+            0.08427482843399048,
+            0.11807584017515182,
+            0.15625005960464478,
+            0.19825077056884766,
+            0.24353140592575073,
+            0.29154524207115173,
+            0.34174564480781555,
+            0.3935859799385071,
+            0.446519672870636,
+            0.5,
+            0.5534802675247192,
+            0.6064139604568481,
+            0.6582542657852173,
+            0.7084548473358154,
+            0.756468653678894,
+            0.8017491698265076,
+            0.8437499403953552,
+            0.8819242119789124,
+            0.9157252311706543,
+            0.9446063041687012,
+            0.9680211544036865,
+            0.9854227304458618,
+            0.9962646961212158,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Wing_L_Root",
+      "type": "empty",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_L",
+      "type": "mesh",
+      "parent": 83,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_L.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_L_Hatch0",
+      "type": "mesh",
+      "parent": 83,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_L_Hatch0.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_L_Hatch1",
+      "type": "mesh",
+      "parent": 83,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_L_Hatch1.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_L_Hatch2",
+      "type": "mesh",
+      "parent": 83,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_L_Hatch2.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_L_Hatch3",
+      "type": "mesh",
+      "parent": 83,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_L_Hatch3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_L_Hatch4",
+      "type": "mesh",
+      "parent": 83,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_L_Hatch4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_R_Root",
+      "type": "empty",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_R",
+      "type": "mesh",
+      "parent": 90,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_R.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_R_Hatch0",
+      "type": "mesh",
+      "parent": 90,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_R_Hatch0.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_R_Hatch1",
+      "type": "mesh",
+      "parent": 90,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_R_Hatch1.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_R_Hatch2",
+      "type": "mesh",
+      "parent": 90,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_R_Hatch2.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_R_Hatch3",
+      "type": "mesh",
+      "parent": 90,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_R_Hatch3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Wing_R_Hatch4",
+      "type": "mesh",
+      "parent": 90,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Wing_R_Hatch4.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Top_Tagline",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        -3.549999952316284,
+        0.05000000074505806
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true,
+      "geonodes": {
+        "group": "GN_C1_Games",
+        "inputs": {
+          "Socket_0": "A STAR SIGNAL TECHNOLOGY",
+          "Socket_2": 0.30000001192092896,
+          "Socket_3": 1.4500000476837158,
+          "Socket_4": 0.03999999910593033,
+          "Socket_5": {
+            "frame_start": 190,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.004324073437601328,
+              0.016841132193803787,
+              0.03686843067407608,
+              0.06372321397066116,
+              0.09672275185585022,
+              0.13518427312374115,
+              0.17842505872249603,
+              0.22576233744621277,
+              0.27651336789131165,
+              0.32999542355537415,
+              0.3855256736278534,
+              0.44242143630981445,
+              0.5,
+              0.5575785636901855,
+              0.6144742965698242,
+              0.6700046062469482,
+              0.7234866619110107,
+              0.7742376327514648,
+              0.8215749859809875,
+              0.8648158311843872,
+              0.9032772779464722,
+              0.9362767934799194,
+              0.9631316661834717,
+              0.9831589460372925,
+              0.9956759214401245,
+              1.0
+            ]
+          },
+          "Socket_6": {
+            "frame_start": 190,
+            "values": [
+              0.0,
+              0.0028686500154435635,
+              0.011230460368096828,
+              0.024719223380088806,
+              0.04296872392296791,
+              0.06561276316642761,
+              0.09228511899709702,
+              0.12261958420276642,
+              0.15624995529651642,
+              0.1928100287914276,
+              0.23193354904651642,
+              0.2732543647289276,
+              0.3164062201976776,
+              0.3610228896141052,
+              0.40673828125,
+              0.45318603515625,
+              0.5,
+              0.54681396484375,
+              0.59326171875,
+              0.63897705078125,
+              0.68359375,
+              0.7267456650733948,
+              0.7680664658546448,
+              0.8071900606155396,
+              0.8437501192092896,
+              0.8773804903030396,
+              0.9077149629592896,
+              0.9343874454498291,
+              0.9570313692092896,
+              0.9752808809280396,
+              0.98876953125,
+              0.99713134765625,
+              1.0
+            ]
+          },
+          "Socket_7": {
+            "frame_start": 190,
+            "values": [
+              0.8999999761581421,
+              0.8791992664337158,
+              0.8224331736564636,
+              0.7381557822227478,
+              0.6348214745521545,
+              0.5208843946456909,
+              0.4047989249229431,
+              0.2950194180011749,
+              0.20000000298023224,
+              0.12628139555454254,
+              0.07275129854679108,
+              0.03638390079140663,
+              0.01415342465043068,
+              0.003034047782421112,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.02708333730697632,
+              0.10000000894069672,
+              0.20625001192092896,
+              0.3333333730697632,
+              0.4687500298023224,
+              0.6000000238418579,
+              0.7164351940155029,
+              0.8148148059844971,
+              0.8937499523162842,
+              0.9518518447875977,
+              0.9877315163612366,
+              1.0
+            ]
+          },
+          "Socket_8": 31,
+          "Socket_9": 0.003800000064074993
+        }
+      }
+    },
+    {
+      "name": "ScanBar_Top",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        4.355440139770508,
+        0.25,
+        0.699999988079071
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.899999976158142,
+        1.0
+      ],
+      "mesh": "ScanBar_Top.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Corner_Dot0",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -6.199999809265137,
+        -1.2000000476837158,
+        0.05999999865889549
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Corner_Dot0.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Corner_Dot1",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        6.199999809265137,
+        -1.2000000476837158,
+        0.05999999865889549
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Corner_Dot1.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Corner_Dot2",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        6.199999809265137,
+        1.2000000476837158,
+        0.05999999865889549
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Corner_Dot2.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Corner_Dot3",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        -6.199999809265137,
+        1.2000000476837158,
+        0.05999999865889549
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Corner_Dot3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Camera",
+      "type": "camera",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.2704494893550873,
+        21.62741470336914
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": {
+        "fov_y_deg": 22.895192527371208,
+        "lens_mm": 50.0,
+        "sensor_mm": 36.0,
+        "near": 0.10000000149011612,
+        "far": 200.0
+      },
+      "light": null,
+      "animated": true
+    },
+    {
+      "name": "Key",
+      "type": "light",
+      "parent": -1,
+      "translation": [
+        -14.0,
+        -10.0,
+        7.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": {
+        "kind": "point",
+        "color": [
+          0.75,
+          0.8600000143051147,
+          1.0
+        ],
+        "energy": 2300.0,
+        "radius": 1.5,
+        "spot_angle_deg": 0.0,
+        "spot_blend": 0.0,
+        "range": 48.0,
+        "shadows": true,
+        "volumetric": false
+      },
+      "animated": true
+    },
+    {
+      "name": "Rim",
+      "type": "light",
+      "parent": -1,
+      "translation": [
+        14.0,
+        10.0,
+        5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": {
+        "kind": "point",
+        "color": [
+          0.15000000596046448,
+          0.44999998807907104,
+          1.0
+        ],
+        "energy": 1700.0,
+        "radius": 1.2000000476837158,
+        "spot_angle_deg": 0.0,
+        "spot_blend": 0.0,
+        "range": 44.0,
+        "shadows": true,
+        "volumetric": false
+      },
+      "animated": true
+    },
+    {
+      "name": "Fill",
+      "type": "light",
+      "parent": -1,
+      "translation": [
+        11.0,
+        -14.0,
+        8.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": {
+        "kind": "point",
+        "color": [
+          0.44999998807907104,
+          0.6499999761581421,
+          1.0
+        ],
+        "energy": 822.2747802734375,
+        "radius": 2.0,
+        "spot_angle_deg": 0.0,
+        "spot_blend": 0.0,
+        "range": 48.0,
+        "shadows": false,
+        "volumetric": false
+      },
+      "animated": true
+    },
+    {
+      "name": "Impact_Flash",
+      "type": "light",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.6000000238418579,
+        1.600000023841858
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": {
+        "kind": "point",
+        "color": [
+          0.44999998807907104,
+          0.75,
+          1.0
+        ],
+        "energy": 0.0,
+        "radius": 0.4000000059604645,
+        "spot_angle_deg": 0.0,
+        "spot_blend": 0.0,
+        "range": 22.0,
+        "shadows": false,
+        "volumetric": false
+      },
+      "animated": true
+    },
+    {
+      "name": "Glint_Sweep",
+      "type": "light",
+      "parent": -1,
+      "translation": [
+        -0.713747501373291,
+        -0.5642371773719788,
+        2.8785877227783203
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": null,
+      "light": {
+        "kind": "point",
+        "color": [
+          0.8500000238418579,
+          0.949999988079071,
+          1.0
+        ],
+        "energy": 0.0,
+        "radius": 0.4000000059604645,
+        "spot_angle_deg": 0.0,
+        "spot_blend": 0.0,
+        "range": 20.0,
+        "shadows": false,
+        "volumetric": false
+      },
+      "animated": true
+    }
+  ]
+}

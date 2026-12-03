@@ -8,12 +8,12 @@ mod theme;
 use std::path::Path;
 use std::rc::Rc;
 
-use refugee_engine::{
-    App, AppConfig, AppState, AppTheme, GameAudio, Graphics, Input, SmartDraw, StateStack,
-    Version, WindowMode,
+use nano_engine::{
+    App, AppConfig, AppState, AppTheme, GameAudio, Graphics, Input, PostStack, PreFrame,
+    SmartDraw, StateStack, Version, WindowMode,
 };
 
-use states::StateIntroVideo;
+use states::{StateIntroCine, StateLogo, StateMainMenu};
 use theme::ThemeRefugee;
 
 /// Game version, baked in at build time from `version.json`.
@@ -93,7 +93,13 @@ impl App for Refugee {
         println!("Hello Refugee");
         self.audio = Some(audio.clone());
         self.states = Some(StateStack::new(gfx, audio, theme));
-        self.push_state(StateIntroVideo::new());
+        // REFUGEE_CINE=1 goes straight to the opening cinematic (see states/intro_cine.rs).
+        if std::env::var_os("REFUGEE_CINE").is_some() {
+            self.push_state(StateMainMenu::new());
+            self.push_state(StateIntroCine::new());
+        } else {
+            self.push_state(StateLogo::new());
+        }
     }
 
     fn update(&mut self, input: &Input) {
@@ -102,8 +108,30 @@ impl App for Refugee {
         }
     }
 
+    fn wants_screenshot(&mut self) -> bool {
+        self.states.as_mut().is_some_and(StateStack::take_screenshot_request)
+    }
+
+    fn on_screenshot(&mut self, shot: &nano_engine::Screenshot) {
+        if let Some(states) = &mut self.states {
+            states.deliver_screenshot(shot);
+        }
+    }
+
     fn wants_exit(&self) -> bool {
         self.states.as_ref().is_some_and(StateStack::is_empty)
+    }
+
+    fn post_process(&mut self, post: &mut PostStack) {
+        if let Some(states) = &mut self.states {
+            states.post_process(post);
+        }
+    }
+
+    fn pre_draw(&mut self, frame: &PreFrame) {
+        if let Some(states) = &mut self.states {
+            states.pre_render(frame);
+        }
     }
 
     fn draw(&mut self, sd: &mut SmartDraw) {
@@ -125,5 +153,5 @@ impl App for Refugee {
 }
 
 fn main() {
-    refugee_engine::run(Refugee::new());
+    nano_engine::run(Refugee::new());
 }

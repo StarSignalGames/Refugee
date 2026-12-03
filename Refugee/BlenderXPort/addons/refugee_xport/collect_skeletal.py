@@ -9,7 +9,7 @@ import bpy
 from mathutils import Vector
 
 from . import skeletal as sk
-from .collect import _KEY_DECIMALS, _corner_normals, _matrix_row_major, _store_path, _texture_path
+from .collect import _KEY_DECIMALS, _corner_normals, _matrix_row_major, _store_path, _texture_path, material_factors
 
 
 def is_skinned(obj):
@@ -95,7 +95,7 @@ def _collect_mesh(context, armature, bone_index, output_dir, warnings, data):
     try:
         depsgraph = context.evaluated_depsgraph_get()
         to_armature_space = armature.matrix_world.inverted()
-        per_material = {}  # material key -> (texture, indices)
+        per_material = {}  # material key -> (texture, indices, factors)
         lookup = {}
         for object_index, obj in enumerate(meshes):
             evaluated = obj.evaluated_get(depsgraph)
@@ -142,14 +142,14 @@ def _collect_mesh(context, armature, bone_index, output_dir, warnings, data):
                     key = material.name if material is not None else ""
                     if key not in per_material:
                         texture = _store_path(_texture_path(material, warnings), output_dir) if material else ""
-                        per_material[key] = (texture, [])
+                        per_material[key] = (texture, [], material_factors(material))
                     per_material[key][1].extend(vertex(i) for i in tri.loops)
                 if unweighted:
                     warnings.append(f"{obj.name!r}: {unweighted} vertices have no bone weights (bound to the first bone)")
             finally:
                 evaluated.to_mesh_clear()
-        for texture, indices in per_material.values():
-            data.submeshes.append(sk.Submesh(texture, len(indices)))
+        for texture, indices, factors in per_material.values():
+            data.submeshes.append(sk.Submesh(texture, len(indices), factors))
             data.indices.extend(indices)
     finally:
         armature.data.pose_position = saved_position

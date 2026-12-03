@@ -14,13 +14,13 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use refugee_engine::glam::Vec3;
-use refugee_engine::render3d::probes::{BakeOptions, ProbeGrid, SkyMap};
-use refugee_engine::Graphics;
-use refugee_engine::scene::rfmesh::{self, RfMeshNode};
-use refugee_engine::scene::gltf_import;
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
-use refugee_engine::{
+use nano_engine::glam::Vec3;
+use nano_engine::render3d::probes::{BakeOptions, ProbeGrid, SkyMap};
+use nano_engine::Graphics;
+use nano_engine::scene::rfmesh::{self, RfMeshNode};
+use nano_engine::scene::gltf_import;
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
+use nano_engine::{
     AppState, Bloom, ControlId, DebugTools, DepthOfField, GlobalIllumination, RenderQuality, RendererChoice, ShadowQuality, ShadowView, FontRole, GameUI, IButton, ISlider, Input, KeyCode, MotionBlur, PostProcess, PostStack, PreFrame, Rect,
     Environment, Renderer3d, SmartDraw, StateContext, ThemeColor,
 };
@@ -386,7 +386,7 @@ fn build_scene(nodes: &[rfmesh::RfMeshNode]) -> (SceneGraph, NodeId) {
         let y = if random() < 0.7 { size * 0.5 - 0.5 } else { 1.0 + random() * 8.0 };
         let block = scene.add(format!("Background {k}"), Some(root)).expect("block");
         if let Some(node) = scene.get_mut(block) {
-            let turn = refugee_engine::glam::Quat::from_rotation_y(random() * std::f32::consts::TAU);
+            let turn = nano_engine::glam::Quat::from_rotation_y(random() * std::f32::consts::TAU);
             node.transform = Transform { translation: Vec3::new(x, y, z), rotation: turn, scale: Vec3::splat(size) };
         }
         rfmesh::instantiate(&mut scene, cube_nodes.clone(), Some(block));
@@ -444,7 +444,7 @@ fn sun_transform(pitch_deg: f32, yaw_deg: f32) -> Transform {
     let (pitch, yaw) = (pitch_deg.to_radians(), yaw_deg.to_radians());
     let centre = Vec3::new(0.0, 2.0, 0.0);
     let toward_sun = Vec3::new(yaw.cos() * pitch.cos(), pitch.sin(), yaw.sin() * pitch.cos());
-    Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(centre + toward_sun * 30.0, centre, Vec3::Y).inverse())
+    Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(centre + toward_sun * 30.0, centre, Vec3::Y).inverse())
 }
 
 /// The chess set: the sun and two lights over the board, and presets framed around it. The board is
@@ -513,14 +513,14 @@ fn add_point_lights(scene: &mut SceneGraph, root: NodeId, path: &str) {
             return;
         }
     };
-    let list: Vec<refugee_engine::serde_json::Value> = match refugee_engine::serde_json::from_str(&text) {
+    let list: Vec<nano_engine::serde_json::Value> = match nano_engine::serde_json::from_str(&text) {
         Ok(list) => list,
         Err(error) => {
             println!("could not read the lights in {path}: {error}");
             return;
         }
     };
-    let triple = |v: &refugee_engine::serde_json::Value| -> Vec3 {
+    let triple = |v: &nano_engine::serde_json::Value| -> Vec3 {
         let a = v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect::<Vec<f32>>()).unwrap_or_default();
         Vec3::new(a.first().copied().unwrap_or(0.0), a.get(1).copied().unwrap_or(0.0), a.get(2).copied().unwrap_or(0.0))
     };
@@ -564,7 +564,7 @@ fn build_test_scene(nodes: &[RfMeshNode], name: &str, eye: Vec3, target: Vec3, l
     if let Some(node) = scene.get_mut(sun) {
         let centre = Vec3::new(0.0, 2.0, 0.0);
         let toward_sun = Vec3::new(SUN_AZIMUTH.cos() * SUN_ELEVATION.cos(), SUN_ELEVATION.sin(), SUN_AZIMUTH.sin() * SUN_ELEVATION.cos());
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(centre + toward_sun * 30.0, centre, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(centre + toward_sun * 30.0, centre, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.9, 0.75), SUN_INTENSITY);
         light.casts_shadows = true;
         node.add_component(light);
@@ -594,7 +594,7 @@ fn build_sponza(nodes: &[RfMeshNode]) -> (SceneGraph, NodeId, Vec<Preset>) {
         let centre = Vec3::new(0.0, 2.0, 0.0);
         let toward_sun = Vec3::new(SUN_AZIMUTH.cos() * SUN_ELEVATION.cos(), SUN_ELEVATION.sin(), SUN_AZIMUTH.sin() * SUN_ELEVATION.cos());
         // A directional light shines along its node's -Z.
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(centre + toward_sun * 30.0, centre, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(centre + toward_sun * 30.0, centre, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.9, 0.75), SUN_INTENSITY);
         light.casts_shadows = true;
         node.add_component(light);

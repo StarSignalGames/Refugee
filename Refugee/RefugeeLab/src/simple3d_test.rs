@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use refugee_engine::glam::Vec3;
-use refugee_engine::scene::rfmesh::{self, RfMeshNode};
-use refugee_engine::scene::{DefaultMap, DefaultTextures, DrawList, PbrMaps, SceneGraph, Transform};
-use refugee_engine::{AppState, ControlId, FontRole, GameUI, Input, Rect, SmartDraw, StateContext, ThemeColor};
+use nano_engine::glam::Vec3;
+use nano_engine::scene::rfmesh::{self, RfMeshNode};
+use nano_engine::scene::{DefaultMap, DefaultTextures, DrawList, PbrMaps, SceneGraph, Transform};
+use nano_engine::{AppState, ControlId, FontRole, GameUI, Input, Rect, SmartDraw, StateContext, ThemeColor};
 
 use crate::common::{DESIGN, back_button, new_ui, place_back};
 
@@ -89,11 +89,11 @@ fn load_report(path: &Path, nodes: Vec<RfMeshNode>) -> (Vec<String>, SceneGraph)
 
     // Build the scene graph: a camera looking at the origin, then the file's meshes.
     let eye = Vec3::new(8.0, 6.0, 8.0);
-    let camera_world = refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::new(0.0, 1.0, 0.0), Vec3::Y).inverse();
+    let camera_world = nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::new(0.0, 1.0, 0.0), Vec3::Y).inverse();
     let camera = scene.add("Camera", None).expect("root");
     if let Some(node) = scene.get_mut(camera) {
         node.transform = Transform::from_matrix(camera_world);
-        node.add_component(refugee_engine::scene::CameraComponent::new(50.0, 0.1, 200.0));
+        node.add_component(nano_engine::scene::CameraComponent::new(50.0, 0.1, 200.0));
     }
     let ids = rfmesh::instantiate(&mut scene, nodes, None).unwrap_or_default();
     scene.update(0.0);

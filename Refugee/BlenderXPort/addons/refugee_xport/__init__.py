@@ -12,7 +12,7 @@ bl_info = {
     "version": (0, 3, 0),
     "blender": (5, 2, 0),
     "location": "File > Export > Refugee Mesh (.rfmesh) / Refugee Skeletal (.rfskel)",
-    "description": "Export static meshes (.rfmesh), skinned meshes with rig and animations (.rfskel), and whole scenes to a folder (scene.json, meshes, skeletal, scene animation) for the Refugee engine",
+    "description": "Export static meshes (.rfmesh), skinned meshes with rig and animations (.rfskel), and whole scenes to a folder (scene.json, meshes, skeletal, scene animation) for NanoEngine",
     "category": "Import-Export",
 }
 

@@ -12,8 +12,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use refugee_engine::serde_json::{Value, json};
-use refugee_engine::{
+use nano_engine::serde_json::{Value, json};
+use nano_engine::{
     AppState, Color, ControlId, FontRole, GameUI, Input, KeyCode, PreFrame, Rect, RubyBridge, SmartDraw, StateContext, ThemeColor,
     register_host_function, take_script_log,
 };

@@ -18,10 +18,10 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use refugee_engine::glam::Vec3;
-use refugee_engine::render3d::Renderer3d;
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, RenderType, SceneGraph, StaticMeshComponent, Transform};
-use refugee_engine::{
+use nano_engine::glam::Vec3;
+use nano_engine::render3d::Renderer3d;
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, RenderType, SceneGraph, StaticMeshComponent, Transform};
+use nano_engine::{
     AppState, ControlId, FontRole, GameUI, IButton, Input, KeyCode, PostStack, PreFrame, Rect, RtCamera, ShadowView, SmartDraw, StateContext,
     ThemeColor, Volumetrics,
 };
@@ -240,7 +240,7 @@ pub(crate) fn build_holes() -> (SceneGraph, NodeId, NodeId, NodeId, NodeId, Opti
     // The sun: low in the west, so its light runs the length of the room.
     let sun = scene.add("Sun", Some(root)).expect("sun");
     if let Some(node) = scene.get_mut(sun) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(holes_toward_sun() * 30.0, Vec3::ZERO, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(holes_toward_sun() * 30.0, Vec3::ZERO, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.92, 0.8), 2.2);
         light.casts_shadows = true;
         node.add_component(light);
@@ -254,14 +254,14 @@ pub(crate) fn build_holes() -> (SceneGraph, NodeId, NodeId, NodeId, NodeId, Opti
     // The spotlight: behind the lamp's place, aimed along the room's axis: a beam that passes the middle porthole.
     let spot = scene.add("Spot light", Some(root)).expect("spot");
     if let Some(node) = scene.get_mut(spot) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(Vec3::new(-6.8, 2.0, 0.0), Vec3::new(6.0, 1.7, 0.0), Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(Vec3::new(-6.8, 2.0, 0.0), Vec3::new(6.0, 1.7, 0.0), Vec3::Y).inverse());
         node.add_component(LightComponent::spot(Vec3::new(0.85, 0.92, 1.0), 16.0, 18.0, 20.0, 34.0));
     }
 
     let camera = scene.add("Camera", None).expect("camera");
     let (eye, target) = holes_view(1).expect("view 1");
     if let Some(node) = scene.get_mut(camera) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y).inverse());
         node.add_component(CameraComponent::new(CAMERA_FOV_DEGREES, 0.1, 100.0));
     }
     scene.set_active_camera(Some(camera));
@@ -302,7 +302,7 @@ pub(crate) fn build_room() -> (SceneGraph, NodeId, NodeId, NodeId, NodeId) {
     let toward_sun = toward_sun();
     let sun = scene.add("Sun", Some(root)).expect("sun");
     if let Some(node) = scene.get_mut(sun) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.92, 0.8), 2.2);
         light.casts_shadows = true;
         node.add_component(light);
@@ -320,7 +320,7 @@ pub(crate) fn build_room() -> (SceneGraph, NodeId, NodeId, NodeId, NodeId) {
     // in its cone and cut shadows into the beam.
     let spot = scene.add("Spot light", Some(root)).expect("spot");
     if let Some(node) = scene.get_mut(spot) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(Vec3::new(7.4, 3.1, 3.5), Vec3::new(0.0, 0.2, -1.0), Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(Vec3::new(7.4, 3.1, 3.5), Vec3::new(0.0, 0.2, -1.0), Vec3::Y).inverse());
         node.add_component(LightComponent::spot(Vec3::new(0.85, 0.92, 1.0), 10.0, 14.0, 14.0, 22.0));
     }
 
@@ -328,7 +328,7 @@ pub(crate) fn build_room() -> (SceneGraph, NodeId, NodeId, NodeId, NodeId) {
     let eye = Vec3::new(6.5, 2.0, 6.5);
     let camera = scene.add("Camera", None).expect("camera");
     if let Some(node) = scene.get_mut(camera) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::new(0.0, 1.0, 0.0), Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::new(0.0, 1.0, 0.0), Vec3::Y).inverse());
         node.add_component(CameraComponent::new(CAMERA_FOV_DEGREES, 0.1, 100.0));
     }
     scene.set_active_camera(Some(camera));
@@ -594,14 +594,14 @@ impl AppState for StateVolume {
                 volume.set_fog_density(haze.clear_air);
                 volume.set_ambient(Vec3::splat(haze.ambient));
                 volume.set_sun_scatter_intensity(haze.sun_scatter);
-                volume.set_fog_volumes(&[refugee_engine::FogVolume { min: haze.dust_min, max: haze.dust_max, density: haze.dust, edge: 0.5 }]);
+                volume.set_fog_volumes(&[nano_engine::FogVolume { min: haze.dust_min, max: haze.dust_max, density: haze.dust, edge: 0.5 }]);
             }
             if std::env::var("VOL_SHAFTS").as_deref() == Ok("0") {
                 volume.set_shaft_strength(0.0);
             }
             // Uneven, drifting dust in the room (VOL_NOISE=0 for even dust), and the sun's rays (VOL_RAYS=0 off).
             let noise = std::env::var("VOL_NOISE").as_deref() != Ok("0");
-            volume.set_fog_noise(noise.then_some(refugee_engine::FogNoise { scale: 2.5, strength: 1.0, wind: Vec3::new(0.25, 0.05, 0.1) }));
+            volume.set_fog_noise(noise.then_some(nano_engine::FogNoise { scale: 2.5, strength: 1.0, wind: Vec3::new(0.25, 0.05, 0.1) }));
             if std::env::var("VOL_RAYS").as_deref() == Ok("0") {
                 volume.set_ray_strength(0.0);
             }

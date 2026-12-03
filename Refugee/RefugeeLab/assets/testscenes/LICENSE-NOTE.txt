@@ -1,0 +1,39 @@
+Test scenes (private testing only: not to be published or shared outside the project)
+
+1. Amazon Lumberyard Bistro (exterior and interior)
+   Source: NVIDIA ORCA, https://developer.nvidia.com/orca/amazon-lumberyard-bistro (zip Bistro_v5_2.zip)
+   Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+   Credit: "Amazon Lumberyard Bistro, Open Research Content Archive (ORCA)", Amazon Lumberyard, 2017.
+   Converted: FBX to glTF with Blender 5.3 (bistro/exterior, bistro/interior). The source archive is
+   kept in bistro_zip/ and bistro_src/.
+
+2. San Miguel courtyard
+   Source: pbrt-v4-scenes, https://github.com/mmp/pbrt-v4-scenes/tree/master/sanmiguel
+   Credit: "A complex model inspired by a hotel in San Miguel de Allende, Mexico. Thanks to Guillermo M.
+   Leal Llaguno for this excellent scene." (the repo's README)
+   Licence: NOT STATED in the repo. Used for private testing only, at the owner's request.
+   Converted: pbrt to glTF with a script (san/sanmiguel_courtyard): the courtyard's non-instanced
+   geometry only. The instanced foliage (about 190,000 instances) is left out. The sparse clone is in san_src/.
+
+3. Sibenik cathedral
+   Source: pbrt-scenes.zip, https://s3.amazonaws.com/pbrt/pbrt-scenes.zip (pbrt-v2 scenes:
+   sibenik-igi.pbrt and geometry/sibenik.pbrt). Listed as "Model courtesy of Marko Dabrovic and Mihovil Odak"
+   (pbrt.org). Clara.io listings of the same model give Public Domain, but the licence of this copy is not
+   confirmed. Private testing only.
+   Converted: pbrt to glTF with a script (sibenik/sibenik_cathedral).
+
+4. House interior (Poly Pizza, low poly; scale test for the ray tracer)
+   Source: https://poly.pizza/m/AQQ2g0YE2D (glTF file: polypizza_house/house.glb)
+   Licence: Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/)
+   Credit: "House interior" by Gabriele Romagnoli [CC-BY 3.0] via Poly Pizza.
+   Converted: none; the glTF is used as downloaded (278 meshes, 20 flat materials, no textures).
+
+5. Classroom 2 (Raytraced Realworld test)
+   Source: Blender demo files, https://www.blender.org/download/demo-files/ (classroom.zip). Converted to a
+   single glTF binary by ErfanMo77/gltf-research-scenes, https://github.com/ErfanMo77/gltf-research-scenes
+   (scenes/classroom2/gltf/classroom2.glb).
+   Licence: CC0 (public domain dedication). Credit: "Classroom by Christophe Seux".
+   Used as downloaded: 330 meshes, 78 materials, 99 embedded textures (base colour, normal and
+   metallic-roughness maps on some materials).
+
+None of these are for publication. Remove them from the project before any release.

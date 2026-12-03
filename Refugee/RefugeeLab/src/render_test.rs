@@ -14,10 +14,10 @@ use std::f32::consts::FRAC_PI_2;
 use std::path::Path;
 use std::rc::Rc;
 
-use refugee_engine::glam::{Mat4, Quat, Vec3};
-use refugee_engine::scene::rfmesh::{self, RfMeshNode};
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
-use refugee_engine::{
+use nano_engine::glam::{Mat4, Quat, Vec3};
+use nano_engine::scene::rfmesh::{self, RfMeshNode};
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
+use nano_engine::{
     ShadowView, AppState, ControlId, DirShadowUpdate, FontRole, GameUI, Input, KeyCode, MouseButton, PreFrame, Rect, RenderQuality, Renderer3d,
     SmartDraw, StateContext, Environment, ThemeColor,
 };
@@ -177,9 +177,9 @@ impl StateRender3d {
                 // RENDER_SHADOW_QUALITY=ultra|high|mid|low starts the shadow tests at that quality (Q still cycles it).
                 let mut quality = RenderQuality::default();
                 quality.shadows = match std::env::var("RENDER_SHADOW_QUALITY").as_deref() {
-                    Ok("ultra") => refugee_engine::ShadowQuality::Ultra,
-                    Ok("high") => refugee_engine::ShadowQuality::High,
-                    Ok("low") => refugee_engine::ShadowQuality::Low,
+                    Ok("ultra") => nano_engine::ShadowQuality::Ultra,
+                    Ok("high") => nano_engine::ShadowQuality::High,
+                    Ok("low") => nano_engine::ShadowQuality::Low,
                     _ => quality.shadows,
                 };
                 quality
@@ -216,7 +216,7 @@ impl StateRender3d {
     fn sun_transform(center: Vec3, distance: f32, azimuth: f32) -> Transform {
         let eye = center
             + Vec3::new(azimuth.cos() * SUN_ELEVATION.cos(), SUN_ELEVATION.sin(), azimuth.sin() * SUN_ELEVATION.cos()) * distance;
-        Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, center, Vec3::Y).inverse())
+        Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, center, Vec3::Y).inverse())
     }
 
     fn scene_path(&self) -> &'static str {
@@ -336,7 +336,7 @@ impl AppState for StateRender3d {
                             let sun = scene.add("Sun", None).expect("root");
                             if let Some(node) = scene.get_mut(sun) {
                                 node.transform = Transform::from_matrix(
-                                    refugee_engine::glam::camera::rh::view::look_at_mat4(sun_eye, cube_center, Vec3::Y).inverse(),
+                                    nano_engine::glam::camera::rh::view::look_at_mat4(sun_eye, cube_center, Vec3::Y).inverse(),
                                 );
                                 node.add_component(LightComponent::directional(Vec3::new(1.0, 0.82, 0.55), 4.0));
                             }
@@ -644,7 +644,7 @@ impl AppState for StateRender3d {
                             if self.sun_turning { "pause" } else { "turn" }
                         ),
                         {
-                            let describe = |s: &refugee_engine::DirShadowStatus| match s.update {
+                            let describe = |s: &nano_engine::DirShadowStatus| match s.update {
                                 DirShadowUpdate::Full => format!("full redraw ({} texels)", s.texels_rendered),
                                 DirShadowUpdate::Scrolled => format!("scrolled, {} new texels", s.texels_rendered),
                                 DirShadowUpdate::Cached => "cached".to_string(),

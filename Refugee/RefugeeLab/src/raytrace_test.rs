@@ -13,12 +13,12 @@ use std::rc::Rc;
 
 use std::f32::consts::FRAC_PI_2;
 
-use refugee_engine::glam::{Quat, Vec3};
-use refugee_engine::render3d::Renderer3d;
-use refugee_engine::scene::textures::{MaterialFactors, PbrMaps, find_maps};
-use refugee_engine::scene::emitters::add_emitter_lights;
-use refugee_engine::scene::{CameraComponent, LightComponent, Mesh, NodeId, RenderType, SceneGraph, SkinInstance, StaticMeshComponent, Submesh, Transform, Vertex, gltf_import, rfmesh, rfskel};
-use refugee_engine::{AppState, ControlId, Environment, FontRole, GameUI, IButton, Input, KeyCode, PostStack, PreFrame, Rect, RayTracing, RayTracingQuality, RtCamera, SmartDraw, Volumetrics, StateContext, ThemeColor};
+use nano_engine::glam::{Quat, Vec3};
+use nano_engine::render3d::Renderer3d;
+use nano_engine::scene::textures::{MaterialFactors, PbrMaps, find_maps};
+use nano_engine::scene::emitters::add_emitter_lights;
+use nano_engine::scene::{CameraComponent, LightComponent, Mesh, NodeId, RenderType, SceneGraph, SkinInstance, StaticMeshComponent, Submesh, Transform, Vertex, gltf_import, rfmesh, rfskel};
+use nano_engine::{AppState, ControlId, Environment, FontRole, GameUI, IButton, Input, KeyCode, PostStack, PreFrame, Rect, RayTracing, RayTracingQuality, RtCamera, SmartDraw, Volumetrics, StateContext, ThemeColor};
 
 /// The sky: an HDR environment (CC0, Poly Haven's kloofendal, sharp level). It is the skybox the
 /// rasteriser draws, and what the ray tracer's misses see.
@@ -130,7 +130,7 @@ fn build_realworld() -> Result<(SceneGraph, NodeId), String> {
     let toward_sun = Vec3::new(1.0, 0.3, 0.1).normalize();
     let sun = scene.add("Sun", Some(root)).ok_or("no sun")?;
     if let Some(node) = scene.get_mut(sun) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.9, 0.8), REALWORLD_SUN_INTENSITY);
         light.casts_shadows = true;
         node.add_component(light);
@@ -161,7 +161,7 @@ fn build_scale() -> Result<(SceneGraph, NodeId), String> {
     let toward_sun = Vec3::new(0.3, 0.9, 0.4).normalize();
     let sun = scene.add("Sun", Some(root)).ok_or("no sun")?;
     if let Some(node) = scene.get_mut(sun) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.95, 0.85), 2.2);
         light.casts_shadows = true;
         node.add_component(light);
@@ -169,7 +169,7 @@ fn build_scale() -> Result<(SceneGraph, NodeId), String> {
     let eye = centre + Vec3::new(0.0, size * 0.1, size * 0.6);
     let camera = scene.add("Camera", None).ok_or("no camera")?;
     if let Some(node) = scene.get_mut(camera) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, centre, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, centre, Vec3::Y).inverse());
         node.add_component(CameraComponent::new(45.0, 0.05, 1000.0));
     }
     scene.set_active_camera(Some(camera));
@@ -225,7 +225,7 @@ fn build_checks() -> (SceneGraph, NodeId) {
     }
     let camera = scene.add("Camera", None).expect("camera");
     if let Some(node) = scene.get_mut(camera) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(Vec3::new(0.0, 1.8, 6.5), Vec3::new(0.0, 0.9, 0.0), Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(Vec3::new(0.0, 1.8, 6.5), Vec3::new(0.0, 0.9, 0.0), Vec3::Y).inverse());
         node.add_component(CameraComponent::new(45.0, 0.1, 100.0));
     }
     scene.set_active_camera(Some(camera));
@@ -250,7 +250,7 @@ fn build_scene() -> (SceneGraph, NodeId) {
     let toward_sun = Vec3::new(0.4, 0.8, 0.5).normalize();
     let sun = scene.add("Sun", Some(root)).expect("sun");
     if let Some(node) = scene.get_mut(sun) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(toward_sun * 30.0, Vec3::ZERO, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.95, 0.85), 2.2);
         light.casts_shadows = true;
         node.add_component(light);
@@ -266,7 +266,7 @@ fn build_scene() -> (SceneGraph, NodeId) {
     let eye = Vec3::new(0.0, 2.2, 6.5);
     let camera = scene.add("Camera", None).expect("camera");
     if let Some(node) = scene.get_mut(camera) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::new(0.0, 0.5, 0.0), Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::new(0.0, 0.5, 0.0), Vec3::Y).inverse());
         node.add_component(CameraComponent::new(45.0, 0.1, 100.0));
     }
     scene.set_active_camera(Some(camera));
@@ -547,7 +547,7 @@ impl AppState for StateRaytrace {
         if let Some(node) = self.camera.and_then(|id| scene.get(id)) {
             if let Some(lens) = node.camera() {
                 let world = node.world();
-                let view = refugee_engine::ShadowView {
+                let view = nano_engine::ShadowView {
                     position: world.w_axis.truncate(),
                     forward: world.transform_vector3(-Vec3::Z).normalize_or_zero(),
                     fov_y: lens.fov_y,

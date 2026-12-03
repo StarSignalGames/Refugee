@@ -6,9 +6,9 @@
 use std::f32::consts::FRAC_PI_2;
 use std::rc::Rc;
 
-use refugee_engine::glam::{Mat4, Vec3};
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform, rfmesh, rfskel};
-use refugee_engine::{
+use nano_engine::glam::{Mat4, Vec3};
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform, rfmesh, rfskel};
+use nano_engine::{
     AppState, ControlId, Environment, FontRole, GameUI, Input, KeyCode, PreFrame, Rect, Renderer3d, SmartDraw, StateContext,
     ShadowView, ThemeColor,
 };
@@ -105,7 +105,7 @@ impl StateSkeletal {
         if let Some(node) = scene.get_mut(sun) {
             let eye = Vec3::new(4.0, 6.0, 2.5);
             node.transform =
-                Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
+                Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
             let mut light = LightComponent::directional(Vec3::new(1.0, 0.9, 0.75), 3.5);
             light.casts_shadows = true;
             node.add_component(light);

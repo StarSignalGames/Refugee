@@ -6,7 +6,7 @@
 //! (looping), the post-process settings (each effect on or off with its settings, set in Blender) and the environment map, which
 //! is both the lighting and the skybox.
 //!
-//! Run it with the scene folder as the argument, or set SCENE_DIR; without either it opens the bundled Intro3 scene (assets/intro3; the earlier Logo Scene is in assets/logo).
+//! Run it with the scene folder as the argument, or set SCENE_DIR; without either it opens the bundled Nano Engine intro (assets/nanoEngine; the earlier scenes are in assets/intro3 and assets/logo).
 //! It runs until its window is closed.
 //!
 //! Environment: SCENE_SPEED=<x> plays faster or slower (1 by default); SCENE_TIME=<s> holds the animation at a time (for stills).
@@ -16,10 +16,10 @@ mod theme;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use refugee_engine::glam::Vec3;
-use refugee_engine::scene::rfscene::{self, GeoView, SceneFile, SceneInstance};
-use refugee_engine::scene::{CameraComponent, SceneGraph};
-use refugee_engine::{
+use nano_engine::glam::Vec3;
+use nano_engine::scene::rfscene::{self, GeoView, SceneFile, SceneInstance};
+use nano_engine::scene::{CameraComponent, SceneGraph};
+use nano_engine::{
     App, AppConfig, AppTheme, Environment, FontRole, GameAudio, GlobalIllumination, Graphics, Input, MotionBlur, PostStack, PreFrame, RtCamera,
     Renderer3d, ShadowView, SmartDraw, Ssr, Taa, ThemeColor, Volumetrics, WindowMode,
 };
@@ -27,7 +27,7 @@ use refugee_engine::{
 use theme::ThemeScene;
 
 /// The bundled scene, relative to this crate.
-const BUNDLED_SCENE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/intro3");
+const BUNDLED_SCENE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nanoEngine");
 /// The effects that need the motion pass (their velocity, surfaces and depth).
 const MOTION_EFFECTS: [&str; 3] = ["Temporal anti-aliasing", "Screen-space reflections", "Motion blur"];
 
@@ -209,7 +209,7 @@ impl App for SceneApp {
         std::env::var("SHOT").is_ok() && self.frames > 200 && !self.shot_taken
     }
 
-    fn on_screenshot(&mut self, shot: &refugee_engine::Screenshot) {
+    fn on_screenshot(&mut self, shot: &nano_engine::Screenshot) {
         if let (Some(dir), Some((_, count))) = (&self.seq_dir, self.seq_run) {
             let _ = std::fs::create_dir_all(dir);
             let path = dir.join(format!("r{:03}.png", self.seq_saved));
@@ -312,7 +312,7 @@ impl App for SceneApp {
             if let Some(instance) = &self.instance {
                 if let Some((transform, stops)) = &instance.settings.tonemap {
                     // Blender's AgX and Filmic roll highlights off the same way; Standard keeps the engine's own curve.
-                    post.set_tone_curve(if transform == "Standard" { refugee_engine::post::ToneCurve::Reinhard } else { refugee_engine::post::ToneCurve::AgX });
+                    post.set_tone_curve(if transform == "Standard" { nano_engine::post::ToneCurve::Reinhard } else { nano_engine::post::ToneCurve::AgX });
                     self.exposure = 2.0f32.powf(*stops);
                 }
                 for problem in rfscene::apply_post_settings(post, &instance.settings) {
@@ -321,7 +321,8 @@ impl App for SceneApp {
                 }
             }
         }
-        // The animated post-process values, at this frame's time (a switch or a setting keyed in Blender).
+        // The animated post-process values, at this frame's time (a switch, a setting or the exposure keyed in Blender).
+        post.set_exposure(self.exposure);
         if let Some(instance) = &self.instance {
             let time = self.hold_time.unwrap_or(self.time);
             for problem in instance.apply_post(post, time) {
@@ -358,7 +359,6 @@ impl App for SceneApp {
                 volume.set_local_lights(locals);
             }
         }
-        post.set_exposure(self.exposure);
     }
 
     fn draw(&mut self, sd: &mut SmartDraw) {
@@ -443,5 +443,5 @@ impl SceneApp {
 }
 
 fn main() {
-    refugee_engine::run(SceneApp::new());
+    nano_engine::run(SceneApp::new());
 }

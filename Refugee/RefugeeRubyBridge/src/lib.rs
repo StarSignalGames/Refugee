@@ -1,4 +1,4 @@
-//! A Ruby interpreter behind a plain C interface, for the Refugee engine.
+//! A Ruby interpreter behind a plain C interface, for NanoEngine.
 //!
 //! The engine loads this DLL at run time (with `libloading`), so the engine itself does not link
 //! Ruby and is built with the MSVC toolchain as before. The DLL is built with the GNU toolchain,

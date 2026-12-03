@@ -1,4 +1,4 @@
-"""The .rfmesh binary format: a scene of meshes for the Refugee engine.
+"""The .rfmesh binary format: a scene of meshes for NanoEngine.
 
 This module does not import bpy, so it can be tested with plain Python.
 

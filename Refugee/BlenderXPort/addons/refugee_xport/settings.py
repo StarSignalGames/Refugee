@@ -83,6 +83,54 @@ class RefugeePostSettings(PropertyGroup):
     gi_albedo: FloatVectorProperty(name="Albedo", size=3, default=(0.8, 0.8, 0.8), min=0.0, max=1.0, subtype="COLOR")
 
 
+SECOND_SUNS = [
+    ("none", "None", "One sun"),
+    ("yellow", "Yellow", "A second sun like ours"),
+    ("red_dwarf", "Red dwarf", "A small, dim, orange-red sun"),
+    ("blue_giant", "Blue giant", "A hot, bright, blue-white sun"),
+]
+MOONS = [
+    ("none", "None", "No moon"),
+    ("pale", "Pale", "A moon like ours"),
+    ("small_fast", "Small and fast", "A week's orbit"),
+    ("large_slow", "Large and slow", "Two months' orbit"),
+]
+
+
+class RefugeeSkySettings(PropertyGroup):
+    """The engine's procedural sky: when on, it draws the sky and lights the scene (its suns and moons are the directional
+    lights, and its colour is the ambient light), so the scene needs no sun lamp of its own. Blender +Y is the sky's north,
+    +X its east."""
+
+    on: BoolProperty(name="Sky system", description="Light the scene and draw its sky with the engine's procedural sky", default=False)
+    time: FloatProperty(name="Time (hours)", description="12 is solar noon", default=9.0, min=0.0, max=24.0)
+    day: IntProperty(name="Day", description="Days since the March equinox", default=60)
+    day_length: FloatProperty(name="Day length (s)", description="Seconds a day takes. 0 stops the clock", default=0.0, min=0.0)
+    latitude: FloatProperty(name="Latitude", default=45.0, min=-90.0, max=90.0)
+    seed: IntProperty(name="Seed", default=0, min=0)
+    sun_intensity: FloatProperty(name="Sun intensity", default=3.0, min=0.0, max=50.0)
+    ambient: FloatProperty(name="Ambient", description="The strength of the sky's light from all round", default=1.0, min=0.0, max=8.0)
+    exposure_bias: FloatProperty(name="Exposure bias (stops)", default=0.0, min=-8.0, max=8.0)
+    aerosol: FloatProperty(name="Haze", description="1 is a clear day", default=1.0, min=0.0, max=10.0)
+    alien: FloatProperty(name="Alien air", description="0 is Earth's air", default=0.0, min=0.0, max=1.0)
+    alien_hue: FloatProperty(name="Alien hue", default=42.0, min=0.0, max=360.0)
+    stars: FloatProperty(name="Stars", default=1.0, min=0.0, max=8.0)
+    second_sun: EnumProperty(name="Second sun", items=SECOND_SUNS, default="none")
+    second_sun_longitude: FloatProperty(name="Longitude offset", default=30.0, min=-180.0, max=180.0)
+    second_sun_latitude: FloatProperty(name="Latitude offset", default=0.0, min=-90.0, max=90.0)
+    moon: EnumProperty(name="Moon", items=MOONS, default="pale")
+    moon_radius: FloatProperty(name="Moon radius (deg)", default=0.5, min=0.05, max=15.0)
+    moon_phase: FloatProperty(name="Moon phase", description="0 new, 0.5 full; -1 for its real orbit", default=-1.0, min=-1.0, max=1.0)
+    cumulus: FloatProperty(name="Cumulus", description="How much of the sky it covers (0: none)", default=0.4, min=0.0, max=1.0)
+    stratus: FloatProperty(name="Stratus", default=0.0, min=0.0, max=1.0)
+    cirrus: FloatProperty(name="Cirrus", default=0.0, min=0.0, max=1.0)
+    cloud_brightness: FloatProperty(name="Cloud brightness", default=1.2, min=0.0, max=8.0)
+    cloud_wind: FloatProperty(name="Wind (m/s)", default=8.0, min=0.0, max=100.0)
+    cloud_wind_direction: FloatProperty(name="Wind towards (deg)", default=60.0, min=0.0, max=360.0)
+    cloud_motion_scale: FloatProperty(name="Cloud motion scale", default=20.0, min=0.0, max=100.0)
+    cloud_shadows: BoolProperty(name="Cloud shadows", default=True)
+
+
 class RefugeeLightSettings(PropertyGroup):
     """A light's settings for the engine (its colour, range and shadows are the light's own)."""
 
@@ -168,18 +216,38 @@ def _effects(settings):
     ]
 
 
+# The sky's values written as they are, by the names the engine reads them under.
+_SKY_VALUES = ("time", "day", "day_length", "latitude", "seed", "sun_intensity", "ambient", "exposure_bias", "aerosol", "alien",
+               "alien_hue", "stars", "cloud_brightness", "cloud_wind", "cloud_wind_direction", "cloud_motion_scale", "cloud_shadows")
+
+
+def _sky(scene):
+    """The sky block for scene.json, or None when the scene does not use the sky system."""
+    sky = getattr(scene, "refugee_sky", None)
+    if sky is None or not sky.on:
+        return None
+    block = {name: getattr(sky, name) for name in _SKY_VALUES}
+    block["second_sun"] = None if sky.second_sun == "none" else {
+        "type": sky.second_sun, "longitude": float(sky.second_sun_longitude), "latitude": float(sky.second_sun_latitude)}
+    block["moon"] = None if sky.moon == "none" else {
+        "type": sky.moon, "radius": float(sky.moon_radius), "phase": float(sky.moon_phase) if sky.moon_phase >= 0.0 else None}
+    block["clouds"] = [{"type": name, "coverage": float(getattr(sky, name))}
+                       for name in ("cumulus", "stratus", "cirrus") if getattr(sky, name) > 0.0]
+    return block
+
+
 def scene_settings(scene):
     """The settings for scene.json: {"post": [...], "environment": folder name or None}, and the environment's source folder (absolute,
     or '' for none). Returns (block, source)."""
     s = scene.refugee
     source = bpy.path.abspath(s.environment) if s.environment else ""
     view = scene.view_settings
-    film = float(getattr(getattr(scene, "cycles", None), "film_exposure", 1.0) or 1.0)
     block = {
         "post": _effects(s),
         "environment": None,  # set by the exporter, once the folder is copied into the export
         # How Blender shows the render: its view transform, and its exposure in stops (the film's exposure is a multiplier: log2 of it).
-        "tonemap": {"transform": view.view_transform, "look": view.look, "exposure": float(view.exposure) + math.log2(max(film, 1e-6))},
+        "tonemap": {"transform": view.view_transform, "look": view.look, "exposure": _exposure(scene)},
+        "sky": _sky(scene),
     }
     return block, source
 
@@ -245,21 +313,29 @@ def _channel_values(settings):
     return values
 
 
+def _exposure(scene):
+    """The exposure in stops: the view's, plus the film's (a multiplier: log2 of it)."""
+    film = float(getattr(getattr(scene, "cycles", None), "film_exposure", 1.0) or 1.0)
+    return float(scene.view_settings.exposure) + math.log2(max(film, 1e-6))
+
+
 def animated_post(scene, frame_start, frame_end):
-    """The post-process values that change over the frames, sampled at each frame as a PostAnimation (scenefmt). None when no
-    value changes: then there is no post.rfpanim. The scene's frame is put back afterwards."""
+    """The post-process values that change over the frames, and the exposure (a keyed fade), sampled at each frame as a
+    PostAnimation (scenefmt). None when no value changes: then there is no post.rfpanim. The scene's frame is put back afterwards."""
     original = scene.frame_current
     rows = []
     for frame in range(frame_start, frame_end + 1):
         scene.frame_set(frame)
-        rows.append(_channel_values(scene.refugee))
+        rows.append(_channel_values(scene.refugee) + [_exposure(scene)])
     scene.frame_set(original)
     if not rows:
         return None
-    keep = [k for k in range(len(ANIMATED)) if any(row[k] != rows[0][k] for row in rows)]
+    # The exposure is not an effect's property: the engine knows it as "View" / "Exposure".
+    animated = ANIMATED + (("View", "Exposure", None, None),)
+    keep = [k for k in range(len(animated)) if any(row[k] != rows[0][k] for row in rows)]
     if not keep:
         return None
-    channels = [sf.PostChannel(ANIMATED[k][0], ANIMATED[k][1], ANIMATED[k][3] or 0) for k in keep]
+    channels = [sf.PostChannel(animated[k][0], animated[k][1], animated[k][3] or 0) for k in keep]
     values = [row[k] for row in rows for k in keep]
     fps = float(scene.render.fps) / float(scene.render.fps_base or 1.0)
     return sf.PostAnimation(fps, frame_start, len(rows), channels, values)
@@ -325,6 +401,34 @@ class REFUGEE_PT_scene(Panel):
                 col.prop(s, "gi_albedo")
 
 
+class REFUGEE_PT_sky(Panel):
+    bl_label = "Refugee sky"
+    bl_idname = "REFUGEE_PT_sky"
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "scene"
+
+    def draw_header(self, context):
+        self.layout.prop(context.scene.refugee_sky, "on", text="")
+
+    def draw(self, context):
+        s = context.scene.refugee_sky
+        layout = self.layout
+        layout.active = s.on
+        for title, names in (
+            ("Time and place", ("time", "day", "day_length", "latitude", "seed")),
+            ("Light and air", ("sun_intensity", "ambient", "exposure_bias", "aerosol", "alien", "alien_hue", "stars")),
+            ("Suns and moon", ("second_sun", "second_sun_longitude", "second_sun_latitude", "moon", "moon_radius", "moon_phase")),
+            ("Clouds", ("cumulus", "stratus", "cirrus", "cloud_brightness", "cloud_wind", "cloud_wind_direction",
+                        "cloud_motion_scale", "cloud_shadows")),
+        ):
+            box = layout.box()
+            box.label(text=title)
+            col = box.column(align=True)
+            for name in names:
+                col.prop(s, name)
+
+
 class REFUGEE_PT_light(Panel):
     bl_label = "Refugee"
     bl_idname = "REFUGEE_PT_light"
@@ -340,18 +444,19 @@ class REFUGEE_PT_light(Panel):
         self.layout.prop(context.light.refugee, "volumetric")
 
 
-_classes = (RefugeePostSettings, RefugeeLightSettings, REFUGEE_PT_scene, REFUGEE_PT_light)
+_classes = (RefugeePostSettings, RefugeeSkySettings, RefugeeLightSettings, REFUGEE_PT_scene, REFUGEE_PT_sky, REFUGEE_PT_light)
 
 
 def register():
     for cls in _classes:
         bpy.utils.register_class(cls)
     bpy.types.Scene.refugee = PointerProperty(type=RefugeePostSettings)
+    bpy.types.Scene.refugee_sky = PointerProperty(type=RefugeeSkySettings)
     bpy.types.Light.refugee = PointerProperty(type=RefugeeLightSettings)
 
 
 def unregister():
-    for attr in ("refugee",):
+    for attr in ("refugee", "refugee_sky"):
         for owner in (bpy.types.Scene, bpy.types.Light):
             if hasattr(owner, attr):
                 delattr(owner, attr)

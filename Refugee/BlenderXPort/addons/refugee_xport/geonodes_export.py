@@ -14,7 +14,7 @@ import bpy
 
 from .collect import material_factors
 
-# Kept in step with RefugeeEngine/src/scene/geonodes/mod.rs (SUPPORTED).
+# Kept in step with NanoEngine/src/scene/geonodes/mod.rs (SUPPORTED).
 SUPPORTED = {
     "NodeGroupInput",
     "NodeGroupOutput",

@@ -4,11 +4,12 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use refugee_engine::{
+use nano_engine::{
     AppState, ControlId, GameUI, IButton, IControl, IImage, ImageFit, IWindow, Input, SmartDraw,
     StateContext, TDRotation, Tex2D,
 };
 
+use super::StateIntroCine;
 use crate::ASSETS;
 
 /// What the player chose. Buttons only record the choice; the state acts on it in `on_update`,
@@ -133,6 +134,11 @@ impl AppState for StateMainMenu {
             Some(MenuAction::Exit) => {
                 println!("[main menu] Exit");
                 ctx.quit();
+            }
+            // The game opens with its cinematic; there is nothing to play after it yet, so it comes back here.
+            Some(MenuAction::NewGame) => {
+                println!("[main menu] New Game");
+                ctx.push(StateIntroCine::new());
             }
             // These screens do not exist yet.
             Some(action) => println!("[main menu] {action:?} (not implemented yet)"),

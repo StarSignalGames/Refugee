@@ -1,4 +1,4 @@
-REFUGEE ENGINE - HOW TO USE IT
+NANOENGINE - HOW TO USE IT
 ==============================
 A working reference for everything built so far: what each part does, how to call it, in what
 order, and its limits. Paths are relative to C:\StarSignal\Refugee.
@@ -28,9 +28,9 @@ Contents
 
 1. LAYOUT, BUILDING, SHADERS
 ----------------------------
-  RefugeeEngine/        the engine crate (refugee_engine). Everything public is re-exported from
-                        its lib.rs (use refugee_engine::{...}); glam and serde_json are re-exported too.
-  RefugeeEngine/shaders the GLSL shaders and their compiled .spv files.
+  NanoEngine/           the engine crate (nano_engine). Everything public is re-exported from
+                        its lib.rs (use nano_engine::{...}); glam and serde_json are re-exported too.
+  NanoEngine/shaders    the GLSL shaders and their compiled .spv files.
   RefugeeLab/           the test harness app (refugee_lab): one state per test, menu to pick them.
   BlenderXPort/         the Blender add-on that exports .rfmesh / .rfskel.
   RefugeeRubyBridge/    the Ruby bridge DLL (loaded at run time).
@@ -43,9 +43,9 @@ Build:
 
 Shaders - IMPORTANT:
   The Rust code embeds the COMPILED .spv files (include_bytes!). Editing a .comp/.frag/.vert does
-  nothing until it is recompiled, and cargo does not do it. After editing a shader, from RefugeeEngine/shaders
+  nothing until it is recompiled, and cargo does not do it. After editing a shader, from NanoEngine/shaders
   (some shaders #include "post_common.glsl" / "probes_common.glsl"):
-    - The default (what RefugeeEngine/shaders/compile.ps1 does for every shader):
+    - The default (what NanoEngine/shaders/compile.ps1 does for every shader):
         C:/VulkanSDK/1.4.363.0/Bin/glslc.exe X.frag -o X.frag.spv
       Use this for every .vert/.frag, and ALWAYS for shaders that use `discard` (mesh_pbr.frag, deferred.frag):
       with --target-env=vulkan1.3 `discard` becomes "demote to helper invocation", a device feature the engine
@@ -63,7 +63,7 @@ Vulkan: 1.3 through ash, dynamic rendering, sync2 barriers, gpu-allocator. Valid
 
 2. THE APP AND THE MAIN LOOP
 ----------------------------
-A game implements refugee_engine::App and calls refugee_engine::run(app).
+A game implements nano_engine::App and calls nano_engine::run(app).
 
   struct MyGame { ... }
   impl App for MyGame {
@@ -82,7 +82,7 @@ A game implements refugee_engine::App and calls refugee_engine::run(app).
       fn on_screenshot(&mut self, shot: &Screenshot) {}
       fn shutdown(&mut self) { /* drop every GPU resource here */ }
   }
-  fn main() { refugee_engine::run(MyGame::new()); }
+  fn main() { nano_engine::run(MyGame::new()); }
 
 Frame order (each frame): update -> wants_exit -> post_process -> pre_draw (command buffer open,
 render to other targets) -> draw (the scene, into the HDR scene target) -> the post-process chain
@@ -275,6 +275,10 @@ Emissive surfaces as lights: scene::emitters::add_emitter_lights(&mut scene, par
 
 10. SKELETAL ANIMATION
 ----------------------
+Scene folders (scene::rfscene) load their skinned characters too: the first clip runs from the scene's first frame, posed by
+SceneInstance::apply (SkeletalMeshComponent::seek, speed 0). .rfskel version 2 carries material factors (version 1 loads).
+A scene that uses the sky system has them in SceneInstance::settings.sky (Option<SceneSky { settings: SkySettings, ambient }>):
+make a Sky with Sky::with_settings and run it as in section 13b, with frame.set_ambient(ambient).
 A .rfskel instantiates a node with a SkeletalMeshComponent.
   if let Some(skel) = scene.get_mut(id).and_then(|n| n.skeletal_mut()) {
       skel.clip_names(); skel.play("Walk"); skel.play_index(0); skel.stop();
@@ -629,7 +633,7 @@ Writing a new effect: implement PostProcess (base, base_mut, as_any_mut, resize,
 -------------------------------------------------
 What it is: light scattered by haze, with real shadows in the air (light shafts): the sun (from its cascaded
 shadow maps) and up to 4 point / spot lights (MAX_VOLUME_LIGHTS, from their cube shadow maps). Effect type:
-refugee_engine::Volumetrics (post stack, before ray tracing). It runs with a sun, with local lights, or both.
+nano_engine::Volumetrics (post stack, before ray tracing). It runs with a sun, with local lights, or both.
 
 Requirements:
   - for the sun: a directional light with casts_shadows = true, and renderer.update_directional_shadows(...)
@@ -727,7 +731,7 @@ OUTSIDE. With one uniform haze, looking towards the sun through a window, the lo
 sunlit air outside drowns the room's shadows. Put a FogVolume around rooms/areas that should
 show shafts, and keep the global density thin.
 
-How it works (RefugeeEngine/src/post/volume.rs, shaders/volume_*):
+How it works (NanoEngine/src/post/volume.rs, shaders/volume_*):
   1. volume_march.comp   per pixel (960x540), the view ray is marched (64 steps, spaced
                          quadratically: short near the camera) to the scene depth or 80 m. Each
                          step: sun visibility from the cascades, density from global + fog volumes,
@@ -898,7 +902,7 @@ Scene settings (scene.json "settings", written by Blender's Scene properties > R
   scene::rfscene::parse_post_anim; SceneInstance::apply_post(post, seconds) writes it each frame (apply_post_animation: a number
   blends between frames, a switch/bool/int/enum takes the nearer frame), and animates_switch() tells the app whether the motion
   pass is needed. The duration is the longer of the node and post animations, and both loop.
-  Geometry nodes (RefugeeEngine/src/scene/geonodes/): Blender's node groups, exported as geonodes.json (+ fonts/) and evaluated on the
+  Geometry nodes (NanoEngine/src/scene/geonodes/): Blender's node groups, exported as geonodes.json (+ fonts/) and evaluated on the
   CPU, one animation frame at a time, into a Mesh. A scene node with "geonodes": {"group", "inputs": {socket id: value, or
   {"frame_start", "values"} when keyed}} gets its mesh from SceneInstance::update_geometry(scene, seconds) (call it after apply; hand
   take_retired() to Renderer3d::release_mesh, which frees the replaced meshes' GPU buffers after the frames in flight are done).

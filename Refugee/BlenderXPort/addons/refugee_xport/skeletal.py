@@ -29,6 +29,8 @@ Layout (all values little-endian):
         per submesh
             texture     string   colour texture path, or "" for none
             index_count u32
+            factors     10 x f32 (version 2) base colour rgba, emission rgb, emission strength, metallic,
+                                 roughness, as in .rfmesh
         vertex_count    u32
         per vertex      8 x f32  position xyz, normal xyz, uv xy
                         4 x u16  joints: bone indices
@@ -60,7 +62,9 @@ from dataclasses import dataclass, field
 from typing import BinaryIO
 
 MAGIC = b"RFSK"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # version 1 had no material factors
+FACTOR_COUNT = 10
+DEFAULT_FACTORS = (1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.0)  # as format.py's
 NO_PARENT = -1
 MATRIX_SIZE = 16
 POSE_SIZE = 10  # translation xyz, rotation xyzw, scale xyz
@@ -86,6 +90,7 @@ class Bone:
 class Submesh:
     texture: str  # colour texture path, "" for none
     index_count: int
+    factors: tuple = DEFAULT_FACTORS
 
 
 @dataclass
@@ -141,6 +146,8 @@ def validate(data: SkeletalData) -> None:
             raise FormatError(f"vertex {v}: weights add up to {total:.4f}, not 1")
     if len(data.indices) % 3:
         raise FormatError(f"index count {len(data.indices)} is not a multiple of 3")
+    if any(len(s.factors) != FACTOR_COUNT for s in data.submeshes):
+        raise FormatError(f"a submesh's factors need {FACTOR_COUNT} numbers")
     if sum(s.index_count for s in data.submeshes) != len(data.indices):
         raise FormatError("submeshes do not cover the index list exactly")
     if any(not (0 <= i < count) for i in data.indices):
@@ -186,6 +193,7 @@ def write_rfskel(out: BinaryIO, data: SkeletalData) -> None:
     for sub in data.submeshes:
         _write_string(out, sub.texture)
         out.write(struct.pack("<I", sub.index_count))
+        _write(out, "f", sub.factors)
     out.write(struct.pack("<I", data.vertex_count))
     for v in range(data.vertex_count):
         _write(out, "f", data.vertices[v * FLOATS_PER_VERTEX:(v + 1) * FLOATS_PER_VERTEX])
@@ -235,7 +243,7 @@ def read_rfskel(src: BinaryIO) -> SkeletalData:
     magic, version = _read_struct(src, "<4sI")
     if magic != MAGIC:
         raise FormatError("not an .rfskel file (bad magic)")
-    if version != FORMAT_VERSION:
+    if version not in (1, FORMAT_VERSION):
         raise FormatError(f"unsupported .rfskel version {version}")
     data = SkeletalData(name=_read_string(src), transform=tuple(_read(src, "f", MATRIX_SIZE)))
     (bone_count,) = _read_struct(src, "<I")
@@ -247,7 +255,8 @@ def read_rfskel(src: BinaryIO) -> SkeletalData:
     for _ in range(submesh_count):
         texture = _read_string(src)
         (index_count,) = _read_struct(src, "<I")
-        data.submeshes.append(Submesh(texture, index_count))
+        factors = tuple(_read(src, "f", FACTOR_COUNT)) if version >= 2 else DEFAULT_FACTORS
+        data.submeshes.append(Submesh(texture, index_count, factors))
     (vertex_count,) = _read_struct(src, "<I")
     for _ in range(vertex_count):
         data.vertices.extend(_read(src, "f", FLOATS_PER_VERTEX))

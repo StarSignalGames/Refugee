@@ -27,7 +27,7 @@ mod theme;
 
 use std::rc::Rc;
 
-use refugee_engine::{App, AppConfig, AppTheme, GameAudio, Graphics, Input, SmartDraw, StateStack};
+use nano_engine::{App, AppConfig, AppTheme, GameAudio, Graphics, Input, SmartDraw, StateStack};
 
 use menu::StateLabMenu;
 use theme::ThemeLab;
@@ -50,7 +50,7 @@ impl App for Lab {
         std::env::var("SHOT").is_ok() && self.frames > shot_frame() && !self.shot_taken
     }
 
-    fn on_screenshot(&mut self, shot: &refugee_engine::Screenshot) {
+    fn on_screenshot(&mut self, shot: &nano_engine::Screenshot) {
         if let Ok(path) = std::env::var("SHOT") {
             // SHOT_COUNT=N saves N consecutive frames: path_0.png, path_1.png, ... (for checking motion frame to frame).
             let count = shot_count();
@@ -112,7 +112,7 @@ impl App for Lab {
         self.states = Some(states);
     }
 
-    fn pre_draw(&mut self, frame: &refugee_engine::PreFrame) {
+    fn pre_draw(&mut self, frame: &nano_engine::PreFrame) {
         self.frames += 1;
         if let Some(states) = &mut self.states {
             states.pre_render(frame);
@@ -129,13 +129,13 @@ impl App for Lab {
         self.close_after_shot || self.states.as_ref().is_some_and(StateStack::is_empty)
     }
 
-    fn post_process(&mut self, post: &mut refugee_engine::PostStack) {
+    fn post_process(&mut self, post: &mut nano_engine::PostStack) {
         if let Some(states) = &mut self.states {
             // Only the menu is left: no test is there to switch its effects off, and an effect keeps the state of the last frame
             // it was prepared in (ray tracing, volumetrics, clouds, ...), so it would go on drawing over the menu. The tests set
             // theirs again every frame, so they start from here.
             if states.len() <= 1 {
-                use refugee_engine::{Bloom, Clouds, DepthOfField, GlobalIllumination, MotionBlur, PostProcess, RayTracing, Volumetrics};
+                use nano_engine::{Bloom, Clouds, DepthOfField, GlobalIllumination, MotionBlur, PostProcess, RayTracing, Volumetrics};
                 // The global switches of the volumetric light and the clouds stay on (a test then only prepares them); the effects are off.
                 if let Some(effect) = post.get_mut::<Volumetrics>() {
                     effect.set_enabled(false);
@@ -190,7 +190,7 @@ impl App for Lab {
 }
 
 fn main() {
-    refugee_engine::run(Lab { states: None, frames: 0, shot_taken: false, shots: 0, close_after_shot: false });
+    nano_engine::run(Lab { states: None, frames: 0, shot_taken: false, shots: 0, close_after_shot: false });
 }
 
 /// The frame a SHOT is saved at: 400 by default, SHOT_FRAME=N to choose (for comparing consecutive frames).

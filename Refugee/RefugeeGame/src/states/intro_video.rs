@@ -1,6 +1,6 @@
 //! The intro: plays the Presents video, then goes to the main menu. A left click skips it.
 
-use refugee_engine::{
+use nano_engine::{
     AppState, Color, GameVideo, Input, MouseButton, Rect, SmartDraw, StateContext,
 };
 

@@ -8,10 +8,10 @@
 //!
 //! The counts come back from the GPU a few frames late. The frame time is shown too.
 
-use refugee_engine::glam::{Mat4, Vec3};
-use refugee_engine::scene::rfmesh::{self};
-use refugee_engine::scene::{NodeId, SceneGraph, Transform};
-use refugee_engine::{
+use nano_engine::glam::{Mat4, Vec3};
+use nano_engine::scene::rfmesh::{self};
+use nano_engine::scene::{NodeId, SceneGraph, Transform};
+use nano_engine::{
     AppState, ControlId, FontRole, GameUI, Input, PreFrame, Rect, Renderer3d, SmartDraw, StateContext, ThemeColor,
 };
 

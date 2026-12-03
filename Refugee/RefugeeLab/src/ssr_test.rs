@@ -12,9 +12,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use refugee_engine::glam::{Quat, Vec3};
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, RenderType, SceneGraph, StaticMeshComponent, Transform};
-use refugee_engine::{
+use nano_engine::glam::{Quat, Vec3};
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, RenderType, SceneGraph, StaticMeshComponent, Transform};
+use nano_engine::{
     AppState, ControlId, FontRole, GameUI, IControl, IDropdown, IToggle, IVBox, IWindow, Input, KeyCode, PostProcess, PostStack, PreFrame, PropertyValue, Rect,
     Renderer3d, ShadowView, Ssr, SmartDraw, StateContext, Taa, ThemeColor, property_editor,
 };
@@ -91,7 +91,7 @@ fn build_world(roughness: f32, view: usize) -> World {
     let sun = scene.add("Sun", Some(root)).expect("sun");
     if let Some(node) = scene.get_mut(sun) {
         let eye = Vec3::new(-12.0, 20.0, 16.0);
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
         let mut light = LightComponent::directional(Vec3::new(1.0, 0.95, 0.88), 3.0);
         light.casts_shadows = true;
         node.add_component(light);
@@ -194,7 +194,7 @@ impl StateSsrTest {
     }
 
     /// Builds the window once the stack's effects are known: the switches, the floor and the camera, then the reflections' properties.
-    fn build_window(&mut self, post: &PostStack, theme: &dyn refugee_engine::AppTheme) {
+    fn build_window(&mut self, post: &PostStack, theme: &dyn nano_engine::AppTheme) {
         self.ssr_index = post.effects().iter().position(|(name, _)| *name == "Screen-space reflections");
         let m = theme.metrics();
         let width = WINDOW.2 - 2.0 * m.border_width;
@@ -369,7 +369,7 @@ impl AppState for StateSsrTest {
                     post.set_property_of(index, property.desc.name, value);
                 }
             }
-            let theme: Rc<dyn refugee_engine::AppTheme> = self.ui.as_ref().map(|ui| ui.theme().clone()).unwrap_or_else(|| Rc::new(refugee_engine::DefaultTheme));
+            let theme: Rc<dyn nano_engine::AppTheme> = self.ui.as_ref().map(|ui| ui.theme().clone()).unwrap_or_else(|| Rc::new(nano_engine::DefaultTheme));
             self.build_window(post, &*theme);
         }
         // The editor's edits of the reflections.

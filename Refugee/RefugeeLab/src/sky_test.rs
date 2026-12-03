@@ -25,11 +25,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use refugee_engine::glam::Vec3;
-use refugee_engine::render3d::{CloudLayer, Moon, Renderer3d, Sky, Sun};
-use refugee_engine::scene::textures::{MaterialFactors, PbrMaps};
-use refugee_engine::scene::{CameraComponent, Mesh, NodeId, RenderType, SceneGraph, StaticMeshComponent, Submesh, Transform, Vertex};
-use refugee_engine::{
+use nano_engine::glam::Vec3;
+use nano_engine::render3d::{CloudLayer, Moon, Renderer3d, Sky, Sun};
+use nano_engine::scene::textures::{MaterialFactors, PbrMaps};
+use nano_engine::scene::{CameraComponent, Mesh, NodeId, RenderType, SceneGraph, StaticMeshComponent, Submesh, Transform, Vertex};
+use nano_engine::{
     AppState, Clouds, ControlId, FogNoise, FogVolume, FontRole, GameUI, IButton, IChoice, IControl, IDropdown, IStepper, IToggle, IVBox,
     IWindow, Input, KeyCode, PostProcess, PostStack, PreFrame, Rect, RtCamera, ShadowView, SmartDraw, StateContext, ThemeColor, Volumetrics,
 };
@@ -175,7 +175,7 @@ fn build_outdoor() -> (SceneGraph, NodeId) {
     let camera = scene.add("Camera", None).expect("camera");
     let (eye, target) = outdoor_view(0);
     if let Some(node) = scene.get_mut(camera) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y).inverse());
         node.add_component(CameraComponent::new(FOV_DEGREES, 0.1, 1500.0));
     }
     scene.set_active_camera(Some(camera));
@@ -248,7 +248,7 @@ fn haze(kind: Kind) -> Haze {
     }
 }
 
-fn make_world(kind: Kind, view: Option<usize>, settings: &refugee_engine::render3d::SkySettings) -> World {
+fn make_world(kind: Kind, view: Option<usize>, settings: &nano_engine::render3d::SkySettings) -> World {
     let (scene, camera, hidden, west, eye, target) = match kind {
         Kind::Outdoor => {
             let (scene, camera) = build_outdoor();
@@ -398,7 +398,7 @@ impl StateSky {
     }
 
     /// The window: every control bound to its value in `self.c`.
-    fn build_window(&self, ui: &mut GameUI, theme: &dyn refugee_engine::AppTheme) {
+    fn build_window(&self, ui: &mut GameUI, theme: &dyn nano_engine::AppTheme) {
         let m = theme.metrics();
         let c = &self.c;
         let width = WINDOW.2 - 2.0 * m.border_width;
@@ -450,9 +450,9 @@ impl AppState for StateSky {
         }
         // The settings of the sky for all the scenes: the environment can start the test at a time and a speed, and the
         // controls start where the environment says.
-        let mut settings = refugee_engine::render3d::SkySettings::default();
+        let mut settings = nano_engine::render3d::SkySettings::default();
         if let Some(seed) = std::env::var("SKY_SEED").ok().and_then(|v| v.parse::<u64>().ok()) {
-            settings = refugee_engine::render3d::SkySettings::seeded(seed);
+            settings = nano_engine::render3d::SkySettings::seeded(seed);
             self.seed = seed;
         }
         if let Some(t) = std::env::var("SKY_TIME").ok().and_then(|v| v.parse::<f32>().ok()) {
@@ -593,7 +593,7 @@ impl AppState for StateSky {
             // A new seed gives a whole new sky: its own day, moon, stars and haze.
             self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407).max(1);
             if let Some(w) = self.worlds.get_mut(self.active) {
-                let new = refugee_engine::render3d::SkySettings::seeded(self.seed);
+                let new = nano_engine::render3d::SkySettings::seeded(self.seed);
                 w.sky.settings.seed = new.seed;
                 w.sky.settings.day = new.day;
                 w.sky.settings.aerosol_variation = new.aerosol_variation;
@@ -735,7 +735,7 @@ impl AppState for StateSky {
         let Some(lens) = node.camera() else { return };
         let node_world = node.world();
         let camera = RtCamera {
-            view_proj: lens.projection_matrix(self.aspect) * refugee_engine::CameraComponent::view_matrix(&node_world),
+            view_proj: lens.projection_matrix(self.aspect) * nano_engine::CameraComponent::view_matrix(&node_world),
             position: node_world.w_axis.truncate(),
             forward: node_world.transform_vector3(-Vec3::Z).normalize_or_zero(),
             near: lens.near,

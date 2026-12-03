@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use refugee_engine::{AppTheme, ControlId, GameUI, IButton, StateContext};
+use nano_engine::{AppTheme, ControlId, GameUI, IButton, StateContext};
 
 /// The lab window's size; every test lays out in these units.
 pub const DESIGN: (f32, f32) = (1280.0, 720.0);

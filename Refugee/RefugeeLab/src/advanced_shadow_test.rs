@@ -15,11 +15,11 @@
 //!
 //! The frame rate is shown, and the average over one-second windows is the baseline to beat.
 
-use refugee_engine::glam::{Quat, Vec3};
-use refugee_engine::scene::rfmesh::{self, RfMeshNode};
-use refugee_engine::scene::Movement;
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
-use refugee_engine::{
+use nano_engine::glam::{Quat, Vec3};
+use nano_engine::scene::rfmesh::{self, RfMeshNode};
+use nano_engine::scene::Movement;
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
+use nano_engine::{
     AppState, ControlId, Font, GameUI, Input, KeyCode, PreFrame, Rect, Renderer3d, SmartDraw, StateContext, ThemeColor,
 };
 
@@ -142,7 +142,7 @@ fn shadow_scene(nodes: &[RfMeshNode], cubes: usize, lights: usize, movers: usize
     let eye = Vec3::new(0.0, 24.0 + half, 40.0 + half);
     let camera = scene.add("Camera", None).expect("camera");
     if let Some(node) = scene.get_mut(camera) {
-        node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
+        node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
         node.add_component(CameraComponent::new(CAMERA_FOV_DEGREES, 0.1, 500.0));
     }
     scene.set_active_camera(Some(camera));

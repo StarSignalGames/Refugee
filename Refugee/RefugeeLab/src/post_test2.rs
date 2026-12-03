@@ -11,10 +11,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use refugee_engine::glam::{Quat, Vec3};
-use refugee_engine::scene::rfmesh;
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, RenderType, SceneGraph, StaticMeshComponent, Transform};
-use refugee_engine::{
+use nano_engine::glam::{Quat, Vec3};
+use nano_engine::scene::rfmesh;
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, RenderType, SceneGraph, StaticMeshComponent, Transform};
+use nano_engine::{
     AppState, ControlId, FontRole, GameUI, IControl, IDropdown, IToggle, IVBox, IWindow, Input, KeyCode, PostStack, PreFrame,
     PropertyValue, Rect, Renderer3d, RtCamera, ShadowView, SmartDraw, StateContext, Taa, ThemeColor, property_editor,
 };
@@ -94,7 +94,7 @@ fn base_scene(eye: Vec3, target: Vec3, sun: bool, focus: (f32, f32, f32)) -> (Sc
         let sun = scene.add("Sun", Some(root)).expect("sun");
         if let Some(node) = scene.get_mut(sun) {
             let eye = Vec3::new(-14.0, 22.0, 18.0);
-            node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
+            node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
             let mut light = LightComponent::directional(Vec3::new(1.0, 0.95, 0.85), 3.0);
             light.casts_shadows = true;
             node.add_component(light);
@@ -350,7 +350,7 @@ impl StatePostProcess2 {
 
     /// Builds the window once the stack's effects are known: the scene choice, the effect dropdown, its on/off toggle, and a column of
     /// property rows for each listed effect (only the chosen effect's is shown).
-    fn build_window(&mut self, post: &PostStack, theme: &dyn refugee_engine::AppTheme) {
+    fn build_window(&mut self, post: &PostStack, theme: &dyn nano_engine::AppTheme) {
         let effects = post.effects();
         self.listed = EFFECTS.iter().filter_map(|(name, _)| effects.iter().position(|(n, _)| n == name)).collect();
         self.on = vec![false; effects.len()];
@@ -533,10 +533,10 @@ impl AppState for StatePostProcess2 {
             // The window is built here, the first time: the stack's effects and their properties are known now.
             // The depth of field starts with the Depth scene's lens (a long one, focused at 14 m), so the editor shows its real values.
             let lens = self.worlds.get(3).and_then(|w| w.camera.and_then(|id| w.scene.get(id))).and_then(|n| n.camera());
-            if let (Some(lens), Some(dof)) = (lens, post.get_mut::<refugee_engine::DepthOfField>()) {
+            if let (Some(lens), Some(dof)) = (lens, post.get_mut::<nano_engine::DepthOfField>()) {
                 dof.set_camera(lens);
             }
-            let theme: Rc<dyn refugee_engine::AppTheme> = self.ui.as_ref().map(|ui| ui.theme().clone()).unwrap_or_else(|| Rc::new(refugee_engine::DefaultTheme));
+            let theme: Rc<dyn nano_engine::AppTheme> = self.ui.as_ref().map(|ui| ui.theme().clone()).unwrap_or_else(|| Rc::new(nano_engine::DefaultTheme));
             // POST2_SET="Name=value;Name=value" sets properties of the chosen effect before the editor is built (an enum by its index,
             // a bool as 0 or 1; a vector is not settable this way): for repeatable shots.
             if let Ok(list) = std::env::var("POST2_SET") {
@@ -613,24 +613,24 @@ impl AppState for StatePostProcess2 {
         if let Some(taa) = post.get_mut::<Taa>() {
             self.jitter = taa.next_jitter();
         }
-        if let Some(ssr) = post.get_mut::<refugee_engine::Ssr>() {
+        if let Some(ssr) = post.get_mut::<nano_engine::Ssr>() {
             ssr.set_camera(node_world, lens.fov_y, lens.near, lens.far);
         }
-        if let Some(gi) = post.get_mut::<refugee_engine::GlobalIllumination>() {
+        if let Some(gi) = post.get_mut::<nano_engine::GlobalIllumination>() {
             gi.set_camera(node_world, lens.fov_y, lens.near, lens.far);
         }
-        if let Some(dof) = post.get_mut::<refugee_engine::DepthOfField>() {
+        if let Some(dof) = post.get_mut::<nano_engine::DepthOfField>() {
             // The lens (focus, f-stop, ...) was taken from the Depth scene's camera when the window was built; the editor owns it.
             dof.near = lens.near;
             dof.far = lens.far;
         }
-        if let Some(motion) = post.get_mut::<refugee_engine::MotionBlur>() {
+        if let Some(motion) = post.get_mut::<nano_engine::MotionBlur>() {
             motion.frame_seconds = self.frame_seconds;
             motion.near = lens.near;
             motion.far = lens.far;
         }
         let sun = renderer.sun_volume(&world.scene);
-        if let Some(volume) = post.get_mut::<refugee_engine::Volumetrics>() {
+        if let Some(volume) = post.get_mut::<nano_engine::Volumetrics>() {
             volume.prepare(camera, sun);
             volume.set_sun_disc(false);
         }

@@ -1,6 +1,6 @@
 # Refugee Exporter (Blender)
 
-Exports Blender scenes to the Refugee engine: static meshes to `.rfmesh`, and skinned meshes with
+Exports Blender scenes to NanoEngine: static meshes to `.rfmesh`, and skinned meshes with
 their rig and animations to `.rfskel`. Install once; after that, edits to the files in this folder
 take effect after a reload, with no reinstall.
 
@@ -57,9 +57,30 @@ separate mesh, one animated camera moving from word to word, animated lights) an
 "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python BlenderXPort/scenes/make_logo_scene.py -- RefugeeSceneTest/assets/logo
 ```
 
+Nano Engine intro: `scenes/make_nanoengine_scene.py` builds it from `scenes/Intro3.blend` (the letters' fall is simulated with
+Blender's rigid bodies and baked to keyframes; it has no "presents" card, as it plays after the studio intro), saves `scenes/NanoEngine.blend` and exports to `RefugeeGame/assets/scenes/NanoEngine`,
+which the game plays (the Scene Test app's bundled copy is an earlier one). Run it from Blender's Text Editor, or with `blender -b --python` (with the add-on
+installed). It rebuilds both from scratch, so hand edits to the .blend or that folder are replaced.
+
 Scene settings are set in Blender: **Scene properties > Refugee post processing** (the environment map folder, volumetric
 lighting, and each post effect on or off with its settings) and, for each light, **Light properties > Refugee** (volumetric on or
 off). The export writes them into `scene.json`, and copies the environment map into the folder under `environment\`.
+
+**The sky system**: tick **Scene properties > Refugee sky** to have the scene lit by the engine's procedural sky, which also
+draws it: time, day and latitude, haze and alien air, a second sun, a moon, and cloud layers. Its suns and moons are the
+directional lights (the scene needs no sun lamp) and Blender +Y is the sky's north. It is written to `scene.json` as
+`settings.sky` (`null` when off) and read into `SceneSettings::sky`; the game state makes the `Sky` from it and applies and
+draws it (see `RefugeeGame/src/states/intro_cine.rs`). The values are not animated.
+
+**Skinned characters** in a scene export load with the scene: each character's first clip runs from the scene's first frame
+and is posed by `SceneInstance::apply`. `.rfskel` version 2 carries each submesh's material factors, as `.rfmesh` does
+(version 1 files still load).
+
+**Opening cinematic**: `scenes/make_introcine_scene.py` builds `scenes/IntroCine.blend` and exports it to
+`RefugeeGame/assets/scenes/IntroCine`, cut to the narration (its shot times are in the script's header). The game plays it on
+New Game. It replaces the .blend and the folder, so hand edits to them are lost. Run it with
+`blender -b --python BlenderXPort/scenes/make_introcine_scene.py`; `REFUGEE_CINE=1` starts the game in it, and
+`REFUGEE_CINE_SHOTS="4,31,60" REFUGEE_CINE_OUT=<folder>` saves those moments as PNGs and quits.
 
 **Geometry nodes** on a mesh object are exported as node graphs, not baked: `geonodes.json` holds each group (its nodes, settings,
 values and links), the object's input values (a keyed input is sampled at every frame from its first key to its last), the fonts the

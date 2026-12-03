@@ -969,6 +969,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "nano_engine"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "ash",
+ "ash-window",
+ "ffmpeg-next",
+ "fontdue",
+ "glam",
+ "gltf",
+ "gpu-allocator",
+ "image",
+ "libloading 0.9.1",
+ "serde",
+ "serde_json",
+ "symphonia",
+ "ttf-parser",
+ "windows-sys 0.61.2",
+ "winit",
+]
+
+[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1556,46 +1578,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "refugee_engine"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "ash",
- "ash-window",
- "ffmpeg-next",
- "fontdue",
- "glam",
- "gltf",
- "gpu-allocator",
- "image",
- "libloading 0.9.1",
- "serde",
- "serde_json",
- "symphonia",
- "ttf-parser",
- "windows-sys 0.61.2",
- "winit",
-]
-
-[[package]]
 name = "refugee_game"
 version = "0.1.0"
 dependencies = [
- "refugee_engine",
+ "nano_engine",
 ]
 
 [[package]]
 name = "refugee_lab"
 version = "0.1.0"
 dependencies = [
- "refugee_engine",
+ "nano_engine",
 ]
 
 [[package]]
 name = "refugee_scene_test"
 version = "0.1.0"
 dependencies = [
- "refugee_engine",
+ "nano_engine",
 ]
 
 [[package]]

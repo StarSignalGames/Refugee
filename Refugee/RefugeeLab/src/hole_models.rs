@@ -8,9 +8,9 @@
 
 use std::rc::Rc;
 
-use refugee_engine::glam::{Quat, Vec3};
-use refugee_engine::scene::textures::{MaterialFactors, PbrMaps};
-use refugee_engine::scene::{Mesh, NodeId, RenderType, SceneGraph, StaticMeshComponent, Submesh, Transform, Vertex};
+use nano_engine::glam::{Quat, Vec3};
+use nano_engine::scene::textures::{MaterialFactors, PbrMaps};
+use nano_engine::scene::{Mesh, NodeId, RenderType, SceneGraph, StaticMeshComponent, Submesh, Transform, Vertex};
 
 /// The steps of a hole's outline: a multiple of 4, as the corners of the cell are joined at quarter points.
 const OUTLINE: usize = 32;

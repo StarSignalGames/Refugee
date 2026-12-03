@@ -1,7 +1,7 @@
 # Refugee Ruby bridge
 
 A small DLL (`refugee_ruby.dll`) that embeds Ruby behind a plain C interface. The engine loads it
-at run time (`RubyBridge` in `RefugeeEngine/src/scripting.rs`), so the engine itself stays on the
+at run time (`RubyBridge` in `NanoEngine/src/scripting.rs`), so the engine itself stays on the
 MSVC toolchain.
 
 It is built with the GNU toolchain, because RubyInstaller's Ruby links with MinGW. It is its own

@@ -1,7 +1,7 @@
 //! The lab's plain blue-grey theme. Everything not set here comes from the engine's default
 //! widget drawing.
 
-use refugee_engine::{AppTheme, Color, Font, FontRole, Graphics, ThemeColor, ThemeMetrics};
+use nano_engine::{AppTheme, Color, Font, FontRole, Graphics, ThemeColor, ThemeMetrics};
 
 /// Unispace by Typodermic Fonts, released under CC0 (public domain). See assets/fonts/README.txt.
 const FONT_BYTES: &[u8] = include_bytes!("../assets/fonts/Unispace.otf");

@@ -8,16 +8,16 @@
 //! - `BENCH_LIGHTS=N`: N point lights, spread over the grid, without shadows (default 48);
 //! - `BENCH_SECONDS=S`: how long to time (default 12).
 
-use refugee_engine::glam::{Mat4, Vec3};
-use refugee_engine::scene::rfmesh::{self, RfMeshNode};
-use refugee_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
-use refugee_engine::{
+use nano_engine::glam::{Mat4, Vec3};
+use nano_engine::scene::rfmesh::{self, RfMeshNode};
+use nano_engine::scene::{CameraComponent, LightComponent, NodeId, SceneGraph, Transform};
+use nano_engine::{
     AppState, ControlId, FontRole, GameUI, Input, PreFrame, Rect, Renderer3d, SmartDraw, StateContext, ThemeColor,
 };
 
 use crate::common::{DESIGN, back_button, new_ui, place_back};
 use crate::render_test::FlyCamera;
-use refugee_engine::{KeyCode};
+use nano_engine::{KeyCode};
 
 /// The test scene: the cube and the floor, from the early render test.
 pub(crate) const SCENE_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/earlytest/test_scene.rfmesh");
@@ -121,7 +121,7 @@ impl StateBench {
         let eye = Vec3::new(0.0, half + 4.0 + SPACING * cubes as f32 * 0.5, half + 6.0 + SPACING * cubes as f32 * 0.5);
         let camera = scene.add("Camera", None).expect("camera");
         if let Some(node) = scene.get_mut(camera) {
-            node.transform = Transform::from_matrix(refugee_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
+            node.transform = Transform::from_matrix(nano_engine::glam::camera::rh::view::look_at_mat4(eye, Vec3::ZERO, Vec3::Y).inverse());
             node.add_component(CameraComponent::new(CAMERA_FOV_DEGREES, 0.1, 500.0));
         }
         scene.set_active_camera(Some(camera));

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use refugee_engine::{
+use nano_engine::{
     AppTheme, Color, Font, FontRole, Graphics, Rect, SmartDraw, ThemeColor, ThemeMetrics,
     WidgetState, draw_outline,
 };
@@ -11,12 +11,16 @@ use refugee_engine::{
 use crate::ASSETS;
 
 /// Fonts to try, best first: a font shipped with the game, then system fonts.
-fn font_candidates() -> [String; 4] {
+fn font_candidates() -> [String; 7] {
     [
         format!("{ASSETS}/Fonts/Theme.ttf"),
         "C:/Windows/Fonts/bahnschrift.ttf".into(),
         "C:/Windows/Fonts/segoeui.ttf".into(),
         "C:/Windows/Fonts/arial.ttf".into(),
+        // Linux (Fedora paths).
+        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf".into(),
+        "/usr/share/fonts/adwaita-sans-fonts/AdwaitaSans-Regular.ttf".into(),
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf".into(),
     ]
 }
 
