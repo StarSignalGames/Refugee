@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 
+use crate::gamepad::Gamepad;
+
 pub use winit::keyboard::KeyCode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +40,7 @@ pub struct Input {
     scroll: f32,
     delta_time: f32,
     window_size: (f32, f32),
+    gamepad: Gamepad,
 }
 
 impl Input {
@@ -91,6 +94,11 @@ impl Input {
         self.window_size
     }
 
+    /// The first connected gamepad's state (all zero when there is none).
+    pub fn gamepad(&self) -> &Gamepad {
+        &self.gamepad
+    }
+
     // ---- updates --------------------------------------------------------------------------
     //
     // The engine calls these as window events arrive. They are public so tests can build an
@@ -126,6 +134,10 @@ impl Input {
         } else {
             self.keys.remove(&key);
         }
+    }
+
+    pub fn set_gamepad(&mut self, gamepad: Gamepad) {
+        self.gamepad = gamepad;
     }
 
     pub fn set_window_size(&mut self, width: u32, height: u32) {

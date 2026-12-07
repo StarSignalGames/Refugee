@@ -51,6 +51,11 @@ pub trait Component {
         None
     }
 
+    /// The static mesh, if this component is one.
+    fn as_static_mesh(&self) -> Option<&StaticMeshComponent> {
+        None
+    }
+
     /// The static mesh, if this component is one, to swap its mesh (geometry nodes evaluate a new one each frame).
     fn as_static_mesh_mut(&mut self) -> Option<&mut StaticMeshComponent> {
         None
@@ -300,6 +305,10 @@ impl Component for StaticMeshComponent {
 
     fn bounds(&self) -> Option<(glam::Vec3, glam::Vec3)> {
         self.bounds
+    }
+
+    fn as_static_mesh(&self) -> Option<&StaticMeshComponent> {
+        Some(self)
     }
 
     fn as_static_mesh_mut(&mut self) -> Option<&mut StaticMeshComponent> {

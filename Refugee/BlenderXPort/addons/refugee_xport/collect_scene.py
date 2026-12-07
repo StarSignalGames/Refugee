@@ -13,7 +13,7 @@ from . import geonodes_export as gne
 from . import scenefmt as sf
 from . import settings as xsettings
 from . import skeletal
-from .collect import _matrix_row_major, _mesh_geometry, _store_path, _texture_path, material_factors
+from .collect import _matrix_row_major, _mesh_geometry, _store_path, _texture_path, material_alpha_cutoff, material_factors
 from .collect_skeletal import collect_armature, is_skinned
 
 # Object types that become nodes. Anything else in the scene (curves, text, ...) is reported and left out.
@@ -165,7 +165,7 @@ def _mesh_file(obj, output_dir, out, taken, warnings, label=None):
         material = materials[slot_index] if slot_index < len(materials) else None
         names.append(material.name if material is not None and out.library.track(material) else "")
         texture = _store_path(_texture_path(material, warnings), output_dir) if material else ""
-        submeshes.append(rfmt.Submesh(texture, len(triangle_indices), material_factors(material)))
+        submeshes.append(rfmt.Submesh(texture, len(triangle_indices), material_factors(material), material_alpha_cutoff(material)))
         indices.extend(triangle_indices)
     name = label or data.name
     file_name = sf.safe_name(name, taken, ".rfmesh")
@@ -279,6 +279,21 @@ def _sample_row(obj, world):
     else:
         row += [0.0] * 6
     return row
+
+
+def _node_props(obj):
+    """The object's game properties: its custom properties named rf_*, without the prefix (numbers, bools, strings or lists of
+    numbers). The engine hands them to the game untouched (see SceneNode::props)."""
+    props = {}
+    for key in obj.keys():
+        if not key.startswith("rf_"):
+            continue
+        value = obj[key]
+        if hasattr(value, "to_list"):
+            value = value.to_list()
+        if isinstance(value, (bool, int, float, str, list)):
+            props[key[3:]] = value
+    return props
 
 
 def collect_scene(context, output_dir):
@@ -398,6 +413,7 @@ def collect_scene(context, output_dir):
             "skeletal": None,
             "camera": None,
             "light": None,
+            "props": _node_props(obj) or None,
             "animated": _has_keyframes(obj),
         }
         state_files = None

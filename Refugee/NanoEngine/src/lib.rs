@@ -7,11 +7,13 @@ mod app;
 mod audio;
 mod console;
 mod font;
+mod gamepad;
 mod input;
 pub mod properties;
 mod renderer;
 pub mod debug;
 pub mod post;
+pub mod profile;
 pub mod render3d;
 pub mod scene;
 mod screenshot;
@@ -42,6 +44,7 @@ pub use screenshot::Screenshot;
 pub use scripting::{HostFunction, RubyBridge, register_host_function, take_log as take_script_log};
 pub use video::GameVideo;
 pub use input::{Input, KeyCode, MouseButton};
+pub use gamepad::Gamepad;
 pub use debug::{DebugTools, RendererChoice};
 pub use state::{AppState, StateContext, StateStack};
 pub use transform::Camera;
@@ -96,6 +99,7 @@ struct Runner<A: App> {
     app: A,
     fps: FpsCounter,
     input: Input,
+    gamepads: gamepad::Gamepads,
     last_frame: Instant,
     audio: Option<GameAudio>,
     theme: Option<Rc<dyn AppTheme>>,
@@ -218,9 +222,14 @@ impl<A: App> ApplicationHandler for Runner<A> {
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
+                profile::frame_begin();
                 self.input.begin_frame(now.duration_since(self.last_frame).as_secs_f32());
                 self.last_frame = now;
-                self.app.update(&self.input);
+                self.input.set_gamepad(self.gamepads.poll());
+                {
+                    let _p = profile::scope("update");
+                    self.app.update(&self.input);
+                }
                 self.input.end_frame();
                 if let Some(audio) = &self.audio {
                     audio.update(); // keep streamed music fed
@@ -234,7 +243,10 @@ impl<A: App> ApplicationHandler for Runner<A> {
                 if self.app.wants_screenshot() {
                     r.request_capture();
                 }
-                self.app.post_process(r.post_stack());
+                {
+                    let _p = profile::scope("post settings");
+                    self.app.post_process(r.post_stack());
+                }
                 let (app, sd, overlay) = (&mut self.app, &mut self.sd, &mut self.overlay_sd);
                 let result = r.render(self.config.clear_color, |stage| match stage {
                     renderer::FrameStage::Pre(pre) => app.pre_draw(pre),
@@ -253,6 +265,7 @@ impl<A: App> ApplicationHandler for Runner<A> {
                         }
                     }
                 });
+                profile::frame_end();
                 match result {
                     Ok(true) => {
                         if let Some(shot) = r.take_capture() {
@@ -264,6 +277,12 @@ impl<A: App> ApplicationHandler for Runner<A> {
                                 "[engine] FPS: {fps:.1} ({ms:.2} ms/frame) | SmartDraw: {} quads, {} draw calls",
                                 stats.quads, stats.draw_calls
                             );
+                            // In a window, the frame rate shows in the title bar too.
+                            if self.config.window_mode == WindowMode::Windowed
+                                && let Some(window) = &self.window
+                            {
+                                window.set_title(&format!("{} | {fps:.0} FPS ({ms:.1} ms)", self.config.title));
+                            }
                         }
                     }
                     Ok(false) => {}
@@ -288,6 +307,7 @@ impl<A: App> ApplicationHandler for Runner<A> {
 pub fn run<A: App>(app: A) {
     let config = app.config();
     console::ensure_visible(&format!("{} - console", config.title));
+    profile::init_from_env();
     println!("[engine] NanoEngine v{}", env!("CARGO_PKG_VERSION"));
     println!("[engine] starting \"{}\"", config.title);
 
@@ -298,6 +318,7 @@ pub fn run<A: App>(app: A) {
         app,
         fps: FpsCounter::new(),
         input: Input::default(),
+        gamepads: gamepad::Gamepads::new(),
         last_frame: Instant::now(),
         audio: None,
         theme: None,

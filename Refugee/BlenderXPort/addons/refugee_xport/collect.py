@@ -113,6 +113,17 @@ def material_factors(material):
     return (base[0], base[1], base[2], base[3], emission[0], emission[1], emission[2], strength, metallic, roughness)
 
 
+def material_alpha_cutoff(material):
+    """A cut-out material (its Principled Alpha fed by an image's alpha): the alpha below which nothing is drawn; 0 if opaque."""
+    if material is None or not material.use_nodes or material.node_tree is None:
+        return 0.0
+    principled = next((n for n in material.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+    alpha = principled.inputs.get("Alpha") if principled is not None else None
+    if alpha is not None and alpha.is_linked and alpha.links[0].from_node.bl_idname == "ShaderNodeTexImage":
+        return 0.5
+    return 0.0
+
+
 def _store_path(absolute, output_dir):
     """Relative to the output file's folder when the file is under it, otherwise absolute."""
     try:
@@ -122,6 +133,11 @@ def _store_path(absolute, output_dir):
     if relative.startswith("..") or os.path.isabs(relative):
         return absolute
     return relative.replace(os.sep, "/")
+
+
+def engine_uv(uv):
+    """Blender's uv (v = 0 at the bottom of the image) as the engine reads it (v = 0 at the top, as in Vulkan and glTF)."""
+    return (float(uv[0]), 1.0 - float(uv[1]))
 
 
 def _corner_normals(mesh):
@@ -144,7 +160,7 @@ def _mesh_geometry(mesh):
     def vertex_index(loop_index):
         loop = mesh.loops[loop_index]
         normal = normals[loop_index]
-        uv = tuple(uv_layer[loop_index].uv) if uv_layer else (0.0, 0.0)
+        uv = engine_uv(uv_layer[loop_index].uv) if uv_layer else (0.0, 0.0)
         co = tuple(mesh.vertices[loop.vertex_index].co)
         key = (
             loop.vertex_index,
@@ -242,7 +258,7 @@ def collect_scene(context, output_dir):
                 continue
             material = slot.material if slot is not None else None
             texture = _store_path(_texture_path(material, warnings), output_dir) if material else ""
-            submeshes.append(rfmt.Submesh(texture, len(triangle_indices), material_factors(material)))
+            submeshes.append(rfmt.Submesh(texture, len(triangle_indices), material_factors(material), material_alpha_cutoff(material)))
             indices.extend(triangle_indices)
 
         index_of[obj.as_pointer()] = len(meshes)

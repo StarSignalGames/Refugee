@@ -20,6 +20,8 @@ Layout (all values little-endian):
             index_count u32      number of indices in this submesh
             factors     10 x f32 the material's factors: base colour rgba (4), emissive rgb (3), emissive strength (1),
                                  metallic (1), roughness (1). Without them the engine would draw every surface grey.
+            alpha_cutoff f32     (version 3) a cut-out: nothing is drawn where the colour texture's alpha is below this;
+                                 0 for an opaque surface
         vertex_count    u32
         vertices        vertex_count x 8 x f32   position xyz, normal xyz, uv xy
         index_count     u32      total of the submesh index counts
@@ -39,7 +41,7 @@ from dataclasses import dataclass, field
 from typing import BinaryIO
 
 MAGIC = b"RFMS"
-FORMAT_VERSION = 2  # 2 adds each submesh's material factors (version 1 files have none; the engine still reads them)
+FORMAT_VERSION = 3  # 2 added each submesh's material factors, 3 its alpha cutoff (the engine still reads 1 and 2)
 NO_PARENT = -1
 FACTOR_COUNT = 10
 DEFAULT_FACTORS = (1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.0)
@@ -53,6 +55,7 @@ class Submesh:
     index_count: int
     # base colour rgba, emissive rgb, emissive strength, metallic, roughness (see FACTOR_COUNT)
     factors: tuple = DEFAULT_FACTORS
+    alpha_cutoff: float = 0.0  # a cut-out below this alpha; 0 is opaque
 
 
 @dataclass
@@ -129,6 +132,7 @@ def write_rfmesh(out: BinaryIO, meshes: list[MeshData]) -> None:
             _write_string(out, sub.texture)
             out.write(struct.pack("<I", sub.index_count))
             _write_floats(out, list(sub.factors))
+            _write_floats(out, [float(sub.alpha_cutoff)])
         out.write(struct.pack("<I", mesh.vertex_count))
         _write_floats(out, mesh.vertices)
         out.write(struct.pack("<I", len(mesh.indices)))
@@ -170,7 +174,7 @@ def read_rfmesh(src: BinaryIO) -> list[MeshData]:
     magic, version, count = _read_struct(src, "<4sII")
     if magic != MAGIC:
         raise FormatError("not an .rfmesh file (bad magic)")
-    if version != FORMAT_VERSION:
+    if version not in (2, FORMAT_VERSION):
         raise FormatError(f"unsupported .rfmesh version {version}")
     meshes: list[MeshData] = []
     for _ in range(count):
@@ -183,7 +187,8 @@ def read_rfmesh(src: BinaryIO) -> list[MeshData]:
             texture = _read_string(src)
             (index_count,) = _read_struct(src, "<I")
             factors = tuple(_read_array(src, "f", FACTOR_COUNT))
-            submeshes.append(Submesh(texture, index_count, factors))
+            cutoff = _read_array(src, "f", 1)[0] if version >= 3 else 0.0
+            submeshes.append(Submesh(texture, index_count, factors, cutoff))
         (vertex_count,) = _read_struct(src, "<I")
         vertices = _read_array(src, "f", vertex_count * FLOATS_PER_VERTEX)
         (index_count,) = _read_struct(src, "<I")

@@ -1,0 +1,33 @@
+[engine] RefugeeEngine v0.1.0
+[engine] starting "Refugee Lab"
+[engine] window created: 1280x720 (Windowed)
+[vulkan] GPU: AMD Radeon RX 7700 XT (Vulkan 1.4.359)
+[vulkan] ray tracing: available
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[audio] Creative Labs Inc. / Software / OpenAL 1.1
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[fps] 3057.5 fps, 0.33 ms per frame (raytracing test)
+[engine] FPS: 3054.3 (0.33 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3352.2 fps, 0.30 ms per frame (raytracing test)
+[engine] FPS: 3343.1 (0.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3316.0 fps, 0.30 ms per frame (raytracing test)
+[engine] FPS: 3327.4 (0.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3368.3 fps, 0.30 ms per frame (raytracing test)
+[engine] FPS: 3368.9 (0.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3372.4 fps, 0.30 ms per frame (raytracing test)
+[engine] FPS: 3374.3 (0.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3411.7 fps, 0.29 ms per frame (raytracing test)
+[engine] FPS: 3410.0 (0.29 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3249.0 fps, 0.31 ms per frame (raytracing test)
+[engine] FPS: 3249.7 (0.31 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3362.9 fps, 0.30 ms per frame (raytracing test)
+[engine] FPS: 3351.7 (0.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3351.8 fps, 0.30 ms per frame (raytracing test)
+[engine] FPS: 3362.6 (0.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3162.9 fps, 0.32 ms per frame (raytracing test)
+[engine] FPS: 3159.3 (0.32 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3360.3 fps, 0.30 ms per frame (raytracing test)
+[engine] FPS: 3364.3 (0.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 3136.4 fps, 0.32 ms per frame (raytracing test)
+[engine] FPS: 3134.9 (0.32 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] close requested, shutting down

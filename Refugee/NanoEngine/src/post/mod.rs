@@ -13,6 +13,7 @@ mod gi;
 mod depth_of_field;
 mod motion_blur;
 mod raytrace;
+mod skin_scatter;
 mod ssr;
 mod taa;
 mod volume;
@@ -34,9 +35,30 @@ pub enum ToneCurve {
     /// AgX, as Blender's AgX view transform (Medium High Contrast look): highlights roll off to white without hard clipping.
     AgX,
 }
+/// The colour grade of a 3D frame, applied after the tone curve at the end of the chain. The default changes nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorGrade {
+    /// 1 leaves the colours, 0 is grey, more is richer.
+    pub saturation: f32,
+    /// 1 leaves the picture, more pulls darks and lights apart around mid grey.
+    pub contrast: f32,
+    /// A colour the darks are multiplied by, and the lights (white leaves them).
+    pub shadows: [f32; 3],
+    pub highlights: [f32; 3],
+    /// How much the corners darken (0 not at all).
+    pub vignette: f32,
+}
+
+impl Default for ColorGrade {
+    fn default() -> Self {
+        Self { saturation: 1.0, contrast: 1.0, shadows: [1.0; 3], highlights: [1.0; 3], vignette: 0.0 }
+    }
+}
+
 pub use gi::GlobalIllumination;
 pub use depth_of_field::DepthOfField;
 pub use motion_blur::MotionBlur;
+pub use skin_scatter::SkinScattering;
 pub use raytrace::{RayTracing, RayTracingQuality, RtCamera};
 pub use clouds::Clouds;
 pub use ssr::{Ssr, SsrDebug};
@@ -125,6 +147,11 @@ pub trait PostProcess: Any {
     }
     fn set_enabled(&mut self, on: bool) {
         self.base_mut().enabled = on;
+    }
+
+    /// Whether an enabled effect has anything to do in this frame (the chain skips it when not).
+    fn active(&self, _scene: &SceneInputs) -> bool {
+        true
     }
 
     /// Makes the effect's own targets for a picture of `extent`. Called when the size changes,
@@ -295,6 +322,8 @@ pub struct SceneInputs {
     pub surface: vk::ImageView,
     /// The scene's own depth, from the frame's main pass (always valid).
     pub scene_depth: vk::ImageView,
+    /// The G-buffer's skin, in frames that drew any (see [`SkinScattering`]).
+    pub(crate) skin: Option<crate::renderer::SkinFrame>,
 }
 
 /// What a post process records with: the command buffer, and the passes it can draw.
@@ -431,6 +460,7 @@ pub struct PostStack {
     /// The exposure the tone curve applies to a 3D frame (see [`set_exposure`](Self::set_exposure)).
     exposure: f32,
     tone_curve: ToneCurve,
+    grade: ColorGrade,
 }
 
 impl PostStack {
@@ -492,12 +522,22 @@ impl PostStack {
             extent: vk::Extent2D::default(),
             exposure: 1.0,
             tone_curve: ToneCurve::default(),
+            grade: ColorGrade::default(),
         })
     }
 
     /// The curve that turns a 3D frame's light into the picture (see [`ToneCurve`]).
     pub fn set_tone_curve(&mut self, curve: ToneCurve) {
         self.tone_curve = curve;
+    }
+
+    /// The colour grade of 3D frames (see [`ColorGrade`]).
+    pub fn set_grade(&mut self, grade: ColorGrade) {
+        self.grade = grade;
+    }
+
+    pub fn grade(&self) -> ColorGrade {
+        self.grade
     }
 
     pub fn tone_curve(&self) -> ToneCurve {
@@ -608,12 +648,13 @@ impl PostStack {
         }
         let cx = PostContext { device, cmd, pool: self.pools[frame], set_layout: self.set_layout, layout: self.layout, sampler: self.sampler };
         let mut src = self.scene[frame].view;
-        let scene = SceneInputs { velocity: self.motion[frame].0.view(), depth: self.motion[frame].1.view(), surface: self.motion[frame].2.view(), scene_depth };
+        let scene = SceneInputs { velocity: self.motion[frame].0.view(), depth: self.motion[frame].1.view(), surface: self.motion[frame].2.view(), scene_depth, skin: gfx.take_skin() };
         let mut last = None;
-        for process in self.processes.iter_mut().filter(|p| p.enabled()) {
+        for process in self.processes.iter_mut().filter(|p| p.enabled() && p.active(&scene)) {
             // Write the picture not being read: the scene, or the other pong.
             let k = if last == Some(0) { 1 } else { 0 };
             let dst = &self.pong[frame][k];
+            let _p = crate::profile::both(cmd, process.name());
             process.record(&cx, src, dst, frame, &scene)?;
             src = dst.view;
             last = Some(k);
@@ -621,8 +662,13 @@ impl PostStack {
         let extent = self.extent;
         // A frame the 3D renderer drew is tone mapped here, once, with the exposure (see post_output.frag).
         let tone_map = if gfx.take_3d_frame() { 1.0 } else { 0.0 };
+        let _p = crate::profile::both(cmd, "output (tone map)");
         cx.begin_output(target, extent);
-        cx.draw(self.output, &[src], PostPush::for_target(extent, [tone_map, self.exposure, if self.tone_curve == ToneCurve::AgX { 1.0 } else { 0.0 }, 0.0], [0.0; 3]))?;
+        let g = self.grade;
+        let mut push = PostPush::for_target(extent, [tone_map, self.exposure, if self.tone_curve == ToneCurve::AgX { 1.0 } else { 0.0 }, g.saturation], g.highlights)
+            .with_rows([[g.shadows[0], g.shadows[1], g.shadows[2], g.vignette], [0.0; 4], [0.0; 4]]);
+        push.tint[3] = g.contrast;
+        cx.draw(self.output, &[src], push)?;
         cx.end_output();
         Ok(())
     }

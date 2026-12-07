@@ -1,0 +1,203 @@
+[engine] RefugeeEngine v0.1.0
+[engine] starting "Refugee Lab"
+[engine] window created: 1280x720 (Windowed)
+[vulkan] GPU: AMD Radeon RX 7700 XT (Vulkan 1.4.359)
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[audio] Creative Labs Inc. / Software / OpenAL 1.1
+[engine] cube map loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/earlytest/env/sky' (256x256 x6, 9 levels)
+11 lamps from C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior/lights.json
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+world probes: 495 baked in 2820 ms (454 of 495 valid, mean light 0.983 1.077 1.419)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Wood_Painted3_BaseColor-MASTER_Wood_Painted3_BaseColor.002.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Wood_Painted3_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Bistro_Main_Door_BaseColor-MASTER_Bistro_Main_Door_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Bistro_Main_Door_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Glass_Exterior_BaseColor-MASTER_Glass_Exterior_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Glass_Exterior_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete1_BaseColor-MASTER_Concrete1_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete1_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete_Yellow_BaseColor-MASTER_Concrete_Yellow_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete_Yellow_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete_Grooved_BaseColor-MASTER_Concrete_Grooved_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete_Grooved_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete_BaseColor-MASTER_Concrete_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Concrete_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Cashregister_BaseColor-Paris_Cashregister_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Cashregister_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Cashregister_Buttons_BaseColor-Paris_Cashregister_Buttons_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Cashregister_Buttons_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Cashregister_Glass_BaseColor-Paris_Cashregister_Glass_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Cashregister_Glass_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Coasters_01_BaseColor-Paris_Coasters_01_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Coasters_01_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\ToffeeJar_Metal_BaseColor-ToffeeJar_Metal_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\ToffeeJar_Metal_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\ToffeeJar_Label_BaseColor-ToffeeJar_Label_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\ToffeeJar_Label_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\CookieJar_Cookies_BaseColor-CookieJar_Cookies_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\CookieJar_Cookies_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\TransparentGlass_BaseColor-TransparentGlass_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\TransparentGlass_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_01_Glass_Wine_BaseColor-Paris_LiquorBottle_01_Glass_Wine_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_01_Glass_Wine_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_01_Caps_BaseColor-Paris_LiquorBottle_01_Caps_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_01_Caps_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Metal_Chrome1_BaseColor-Metal_Chrome1_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Metal_Chrome1_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Cloth_BaseColor-Cloth_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Cloth_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Table_cloth_01_BaseColor-Paris_Table_cloth_01_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Table_cloth_01_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\curtainA_BaseColor-curtainA_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\curtainA_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\curtainB1_BaseColor-curtainB1_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\curtainB1_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Cutlery_chrome_BaseColor-Cutlery_chrome_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Cutlery_chrome_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Cutlery_details_BaseColor-Cutlery_details_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Cutlery_details_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Doormat_BaseColor-Paris_Doormat_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Doormat_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\NapkinHolder_01_BaseColor-NapkinHolder_01_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\NapkinHolder_01_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Trolley_Plastic_BaseColor-Trolley_Plastic_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Trolley_Plastic_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Trolley_Wheels_BaseColor-Trolley_Wheels_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Trolley_Wheels_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Trolley_Wood_Painted_BaseColor-Trolley_Wood_Painted_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Trolley_Wood_Painted_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_BarStool_BaseColor-Paris_BarStool_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_BarStool_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Beertap_BaseColor-Paris_Beertap_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Beertap_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Plaster_BaseColor-MASTER_Interior_01_Plaster_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Plaster_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Wood_BaseColor-MASTER_Interior_01_Wood_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Wood_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Wooden_stuco_BaseColor-MASTER_Interior_01_Wooden_stuco_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Wooden_stuco_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Plaster_Red_BaseColor-MASTER_Interior_01_Plaster_Red_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Plaster_Red_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Wood_Painted3_BaseColor-MASTER_Wood_Painted3_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Grid_BaseColor-MASTER_Interior_01_Grid_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Grid_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Brushed_Metal_BaseColor-MASTER_Interior_01_Brushed_Metal_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Brushed_Metal_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Plaster2_BaseColor-MASTER_Interior_01_Plaster2_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Plaster2_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Frozen_Glass_BaseColor-MASTER_Interior_01_Frozen_Glass_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Frozen_Glass_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Floor_Tile_Hexagonal_BLENDSHADER_BaseColor-MASTER_Interior_01_Floor_Tile_Hexagonal_BLENDSHADER_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Floor_Tile_Hexagonal_BLENDSHADER_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Paris_Bartrim_BaseColor-MASTER_Interior_01_Paris_Bartrim_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Paris_Bartrim_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_White_Plastic_BaseColor-MASTER_Interior_01_White_Plastic_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_White_Plastic_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Grid1_BaseColor-MASTER_Interior_01_Grid1_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Grid1_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Material_BaseColor-MASTER_Interior_01_Material_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Material_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Paris_Lantern_BaseColor-MASTER_Interior_01_Paris_Lantern_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Paris_Lantern_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\MASTER_Interior_01_Paris_Lantern_Emissive.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Ceiling_Lamp_BaseColor-Paris_Ceiling_Lamp_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Ceiling_Lamp_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Ceiling_Lamp_Emissive.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_CeilingFan_BaseColor-Paris_CeilingFan_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_CeilingFan_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_CeilingFan_Emissive.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Table_03_BaseColor-Paris_Table_03_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Table_03_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Metal_Worn_01_BaseColor-Metal_Worn_01_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Metal_Worn_01_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Wood_BaseColor-Wood_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Wood_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plastic_02_BaseColor-Plastic_02_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plastic_02_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plants_Metal_Base_01_BaseColor-Plants_Metal_Base_01_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plants_Metal_Base_01_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plants_plants_BaseColor-Plants_plants_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plants_plants_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_02_Glass_BaseColor-Paris_LiquorBottle_02_Glass_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_02_Glass_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_01_Glass_BaseColor-Paris_LiquorBottle_01_Glass_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_01_Glass_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_03_Glass_BaseColor-Paris_LiquorBottle_03_Glass_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_LiquorBottle_03_Glass_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Painting_Metal_BaseColor-Paris_Painting_Metal_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Painting_Metal_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Paintings_BaseColor-Paris_Paintings_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Paintings_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Paintings_Glass_BaseColor-Paris_Paintings_Glass_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Paintings_Glass_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plates_Details_BaseColor-Plates_Details_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plates_Details_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plates_Ceramic_BaseColor-Plates_Ceramic_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plates_Ceramic_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Radiator_BaseColor-Paris_Radiator_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Radiator_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Rubber_Bar_Mat_01_BaseColor-Rubber_Bar_Mat_01_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Rubber_Bar_Mat_01_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plastic_01_BaseColor-Plastic_01_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Plastic_01_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\ToffeeJar_Toffee_BaseColor-ToffeeJar_Toffee_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\ToffeeJar_Toffee_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Wall_Light_Interior_BaseColor-Paris_Wall_Light_Interior_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Wall_Light_Interior_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Wall_Light_Interior_Emissive.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Wall_Bulb_Light_BaseColor-Paris_Wall_Bulb_Light_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Paris_Wall_Bulb_Light_Normal.png' (1x1)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Wall_Lamp_BaseColor-Wall_Lamp_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Wall_Lamp_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Metal_Bronze_01_BaseColor-Metal_Bronze_01_BaseColor.001.png' (16x16)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\Metal_Bronze_01_Normal.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\WickerBasket_BaseColor-WickerBasket_BaseColor.001.png' (2048x2048)
+[engine] Tex2D loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/testscenes/bistro/interior\WickerBasket_Normal.png' (2048x2048)
+[engine] FPS: 0.1 (7590.96 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 0.3 fps, 3795.96 ms per frame, scene true
+[engine] FPS: 46.3 (21.60 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 46.3 fps, 21.59 ms per frame, scene true
+[engine] FPS: 42.0 (23.79 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 42.0 fps, 23.79 ms per frame, scene true
+[engine] FPS: 42.5 (23.53 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 42.5 fps, 23.53 ms per frame, scene true
+[engine] FPS: 42.5 (23.54 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 42.5 fps, 23.55 ms per frame, scene true
+[engine] FPS: 42.6 (23.50 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 42.6 fps, 23.50 ms per frame, scene true
+[engine] FPS: 42.9 (23.30 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 42.9 fps, 23.30 ms per frame, scene true
+[engine] FPS: 39.0 (25.66 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 38.8 fps, 25.75 ms per frame, scene true
+[engine] FPS: 34.9 (28.69 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 34.9 fps, 28.69 ms per frame, scene true
+[engine] FPS: 36.2 (27.64 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 36.3 fps, 27.55 ms per frame, scene true
+[engine] FPS: 36.1 (27.73 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 36.1 fps, 27.73 ms per frame, scene true
+[engine] FPS: 38.8 (25.78 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 38.8 fps, 25.80 ms per frame, scene true
+[engine] FPS: 54.2 (18.47 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 54.2 fps, 18.46 ms per frame, scene true
+[engine] FPS: 77.2 (12.95 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 77.0 fps, 12.99 ms per frame, scene true
+[engine] FPS: 67.4 (14.84 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 67.7 fps, 14.77 ms per frame, scene true
+[engine] FPS: 87.7 (11.40 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 87.5 fps, 11.43 ms per frame, scene true
+[engine] FPS: 90.3 (11.07 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 90.3 fps, 11.07 ms per frame, scene true
+[engine] FPS: 90.1 (11.10 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 90.1 fps, 11.10 ms per frame, scene true
+[engine] FPS: 89.6 (11.17 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 89.6 fps, 11.17 ms per frame, scene true
+[engine] FPS: 86.1 (11.61 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 86.4 fps, 11.57 ms per frame, scene true
+[engine] FPS: 73.9 (13.54 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 73.9 fps, 13.54 ms per frame, scene true
+[engine] FPS: 75.9 (13.17 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 75.7 fps, 13.21 ms per frame, scene true
+[engine] FPS: 71.4 (14.01 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 71.4 fps, 14.01 ms per frame, scene true
+[engine] FPS: 74.3 (13.46 ms/frame) | SmartDraw: 0 quads, 0 draw calls
+[fps] 74.3 fps, 13.46 ms per frame, scene true

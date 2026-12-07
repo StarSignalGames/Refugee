@@ -281,13 +281,18 @@ pub fn extrude_faces(mesh: &MeshGeo, offset: f32) -> MeshGeo {
     out
 }
 
+/// How far a sweep's profile reaches from the line it follows (0 with no profile).
+pub fn profile_radius(profile: Option<&CurveGeo>) -> f32 {
+    profile.and_then(|p| p.positions.iter().map(|q| q.truncate().length()).reduce(f32::max)).unwrap_or(0.0)
+}
+
 /// Sweeps `profile` (one curve in the XY plane, or None for a bare line of edges) along every curve. The profile's x runs along each
 /// point's normal and its y along the binormal; a curve in the XY plane has the Z axis for its normal.
 pub fn curve_to_mesh(curves: &CurveGeo, profile: Option<&CurveGeo>, scale: f32, min_half: f32) -> MeshGeo {
     let mut mesh = MeshGeo::default();
     // A line thinner than a pixel flickers as it moves (it is there in one frame's samples and gone in the next): the sweep is never
     // narrower than `min_half` (half a width, in the curve's own space).
-    let radius = profile.and_then(|p| p.positions.iter().map(|q| q.truncate().length()).reduce(f32::max)).unwrap_or(0.0);
+    let radius = profile_radius(profile);
     let scale = if radius > 0.0 && radius * scale < min_half { min_half / radius } else { scale };
     let profile_points: Option<(Vec<Vec3>, bool)> = profile.filter(|p| p.curve_count() > 0 && p.range(0).len() >= 2).map(|p| (p.positions[p.range(0)].to_vec(), p.cyclic[0]));
     for c in 0..curves.curve_count() {

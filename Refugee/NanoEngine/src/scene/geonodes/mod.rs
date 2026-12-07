@@ -105,6 +105,9 @@ pub struct Library {
     pub strengths: HashMap<String, (i32, Vec<f32>)>,
     /// Groups that could not be read (a node the engine does not have yet), each with the reason.
     pub problems: Vec<String>,
+    /// A material's colour texture (its other maps are found by name beside it), when it has one. The meshes the graphs make
+    /// carry texture coordinates laid flat across the whole of what they make (see [`to_mesh`]).
+    pub textures: HashMap<String, std::path::PathBuf>,
 }
 
 /// A value for a group input.
@@ -161,7 +164,13 @@ impl Library {
     /// Reads `geonodes.json` (its text) from `folder`: the fonts it names are read from there.
     pub fn parse(bytes: &[u8], folder: &Path) -> Result<Library, String> {
         let doc: Value = serde_json::from_slice(bytes).map_err(|e| format!("geonodes.json: {e}"))?;
-        Self::from_value(&doc, &|file| std::fs::read(folder.join(file)).map_err(|e| format!("{file}: {e}")))
+        let mut lib = Self::from_value(&doc, &|file| std::fs::read(folder.join(file)).map_err(|e| format!("{file}: {e}")))?;
+        for (name, file) in doc["textures"].as_object().into_iter().flatten() {
+            if let Some(file) = file.as_str() {
+                lib.textures.insert(name.clone(), folder.join(file));
+            }
+        }
+        Ok(lib)
     }
 
     pub fn from_value(doc: &Value, read: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<Library, String> {
@@ -199,6 +208,10 @@ impl Library {
 pub struct Evaluated {
     pub geometry: Geometry,
     pub materials: Vec<String>,
+    /// Whether the result depends on the frame it was evaluated at (apart from the materials' keyed strengths).
+    pub time_used: bool,
+    /// A `min_half_width` up to this leaves the result as it is (infinite when no line is swept).
+    pub narrowest: f32,
 }
 
 /// Evaluates `group` at `frame` (the scene's frame number, at `fps`) with the given input values, by identifier.
@@ -207,8 +220,10 @@ pub struct Evaluated {
 pub fn evaluate(lib: &Library, group: &str, inputs: &HashMap<String, InputValue>, frame: f32, fps: f32, min_half_width: f32) -> Result<Evaluated, String> {
     let graph = lib.groups.get(group).ok_or_else(|| format!("no node group named {group:?}"))?;
     let mut eval = eval::Eval::new(lib, graph, inputs, frame, fps, min_half_width);
+    field::take_time_read();
     let geometry = eval.run()?;
-    Ok(Evaluated { geometry: geometry.realized(), materials: eval.materials })
+    let time_used = field::take_time_read();
+    Ok(Evaluated { geometry: geometry.realized(), materials: eval.materials, time_used, narrowest: eval.narrowest })
 }
 
 /// A Blender curve object with a round bevel: its polylines, the bevel's radius and roundness, and the material it is drawn with.
@@ -235,7 +250,8 @@ pub fn evaluate_curve(spec: &CurveSpec, start: f32, end: f32, min_half_width: f3
     if !materials.is_empty() {
         mesh.face_material.iter_mut().for_each(|m| *m = 0);
     }
-    Evaluated { geometry: Geometry::from_mesh(mesh), materials }
+    let radius = ops::profile_radius(Some(&profile));
+    Evaluated { geometry: Geometry::from_mesh(mesh), materials, time_used: false, narrowest: if radius > 0.0 { radius } else { f32::INFINITY } }
 }
 
 impl Library {
@@ -264,6 +280,15 @@ pub fn to_mesh(evaluated: &Evaluated, lib: &Library, name: &str, frame: i32) -> 
     let Some(source) = &evaluated.geometry.mesh else { return mesh };
     let fade = source.point_attrs.get("fade");
     let reveal = source.point_attrs.get("lx").zip(source.point_attrs.get("edge"));
+    // Texture coordinates laid flat (the graph's x and y) across the whole of what it made: u from left to right, v from the top
+    // down. All its points count, the ones a wipe or a trim leaves out too, so the texture does not slide as they come in.
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for p in &source.positions {
+        lo = lo.min(*p);
+        hi = hi.max(*p);
+    }
+    let span = (hi - lo).max(Vec3::splat(1e-6));
+    let uv_of = |p: Vec3| [(p.x - lo.x) / span.x, (hi.y - p.y) / span.y];
     // Face groups: (material, fade bucket) -> faces.
     let mut groups: std::collections::BTreeMap<(u32, i32), Vec<usize>> = std::collections::BTreeMap::new();
     for (i, face) in source.faces.iter().enumerate() {
@@ -305,7 +330,7 @@ pub fn to_mesh(evaluated: &Evaluated, lib: &Library, name: &str, frame: i32) -> 
             let base = mesh.vertices.len() as u32;
             for &v in face {
                 let p = source.positions[v as usize];
-                mesh.vertices.push(Vertex { position: p.to_array(), normal: n.to_array(), uv: [0.0, 0.0] });
+                mesh.vertices.push(Vertex { position: p.to_array(), normal: n.to_array(), uv: uv_of(p) });
             }
             for k in 1..face.len() as u32 - 1 {
                 mesh.indices.extend([base, base + k, base + k + 1]);
@@ -319,7 +344,15 @@ pub fn to_mesh(evaluated: &Evaluated, lib: &Library, name: &str, frame: i32) -> 
         if let (Some(f), true) = (factors.as_mut(), fade.is_some()) {
             f.emissive_strength *= bucket as f32 / 16.0;
         }
-        mesh.submeshes.push(Submesh { texture: String::new(), first_index: first, index_count: mesh.indices.len() as u32 - first, maps: None, alpha_mask: None, factors });
+        let texture = material_name.and_then(|m| lib.textures.get(m));
+        mesh.submeshes.push(Submesh {
+            texture: texture.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+            first_index: first,
+            index_count: mesh.indices.len() as u32 - first,
+            maps: texture.map(|p| crate::scene::textures::find_maps(p)),
+            alpha_mask: None,
+            factors,
+        });
     }
     mesh
 }

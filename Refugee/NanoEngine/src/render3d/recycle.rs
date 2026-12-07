@@ -10,11 +10,13 @@ use crate::renderer::FRAMES_IN_FLIGHT;
 pub(super) struct Recycler<K, V> {
     entries: HashMap<K, (V, u64)>,
     capacity: usize,
+    /// How many times values were taken out: what a caller holding on to values (without `get`) checks.
+    pub(super) evictions: u64,
 }
 
 impl<K: Hash + Eq + Clone, V> Recycler<K, V> {
     pub(super) fn new(capacity: usize) -> Self {
-        Self { entries: HashMap::new(), capacity }
+        Self { entries: HashMap::new(), capacity, evictions: 0 }
     }
 
     /// The value for `key`, marked as used by frame `now`.
@@ -42,6 +44,7 @@ impl<K: Hash + Eq + Clone, V> Recycler<K, V> {
         }
         idle.sort_by_key(|(used, _)| *used);
         idle.truncate((self.capacity / 4).max(1));
+        self.evictions += 1;
         Some(idle.into_iter().filter_map(|(_, key)| self.entries.remove(&key).map(|(value, _)| value)).collect())
     }
 

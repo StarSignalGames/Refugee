@@ -1,0 +1,46 @@
+[engine] RefugeeEngine v0.1.0
+[engine] starting "Refugee Lab"
+[engine] window created: 1280x720 (Windowed)
+[vulkan] GPU: AMD Radeon RX 7700 XT (Vulkan 1.4.359)
+[vulkan] ray tracing: available
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[audio] Creative Labs Inc. / Software / OpenAL 1.1
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[engine] FPS: 2072.1 (0.48 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2071.4 fps, 0.48 ms per frame (raytracing test)
+[engine] FPS: 2442.8 (0.41 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2442.9 fps, 0.41 ms per frame (raytracing test)
+[engine] FPS: 2461.4 (0.41 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2462.4 fps, 0.41 ms per frame (raytracing test)
+[engine] FPS: 2456.7 (0.41 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2456.4 fps, 0.41 ms per frame (raytracing test)
+[engine] FPS: 2258.4 (0.44 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2258.8 fps, 0.44 ms per frame (raytracing test)
+[engine] FPS: 2450.4 (0.41 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2450.3 fps, 0.41 ms per frame (raytracing test)
+[engine] FPS: 2522.9 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2521.6 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2528.2 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2521.5 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2499.3 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2499.2 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2508.9 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2516.7 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2518.8 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2511.3 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2494.0 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2501.8 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2513.2 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2505.0 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2494.4 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2502.7 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2517.7 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2509.3 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2495.0 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2495.3 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2493.8 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2501.0 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2515.4 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2508.5 fps, 0.40 ms per frame (raytracing test)
+[engine] FPS: 2497.3 (0.40 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[fps] 2496.9 fps, 0.40 ms per frame (raytracing test)

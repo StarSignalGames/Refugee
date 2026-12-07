@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use ash::vk;
 
-use super::sky_clouds::{CLOUD_SHADOW_SIZE, CloudFrame, CloudResources, CloudShadowMap, CloudShadowPush, HostBuffer, WeatherParams, as_bytes};
+use super::sky_clouds::{CLOUD_SHADOW_SIZE, CloudFrame, CloudResources, CloudShadowMap, CloudShadowPush, HostBuffer, Image, WeatherParams, as_bytes, create_image, destroy_image};
 use super::{Result, SKY_VERT_SPV, build_pipeline, create_shader};
 use crate::renderer::FRAMES_IN_FLIGHT;
 use crate::{Graphics, TexCube};
@@ -23,6 +23,10 @@ const CUBE_SPV: &[u8] = include_bytes!("../../shaders/sky_cube.comp.spv");
 const DOWN_SPV: &[u8] = include_bytes!("../../shaders/sky_cube_down.comp.spv");
 const SHADOW_SPV: &[u8] = include_bytes!("../../shaders/cloud_shadow.comp.spv");
 const SKY_FRAG_SPV: &[u8] = include_bytes!("../../shaders/sky_procedural.frag.spv");
+const VIEW_SPV: &[u8] = include_bytes!("../../shaders/sky_view.comp.spv");
+/// The sky-view table's size (see sky_view.glsl: they must match).
+const VIEW_W: u32 = 384;
+const VIEW_H: u32 = 256;
 
 /// The environment cube's face size, in texels.
 const CUBE_SIZE: u32 = 64;
@@ -64,6 +68,13 @@ pub(crate) struct SkyGpu {
     shadow_layout: vk::PipelineLayout,
     shadow_pipeline: vk::Pipeline,
     shadow_sets: Vec<vk::DescriptorSet>,
+    /// The sky-view table (see sky_view.glsl): the atmosphere in every direction, remade with the cube; the sky draw reads it.
+    view_table: Image,
+    view_sampler: vk::Sampler,
+    view_set_layout: vk::DescriptorSetLayout,
+    view_layout: vk::PipelineLayout,
+    view_pipeline: vk::Pipeline,
+    view_sets: Vec<vk::DescriptorSet>,
 }
 
 impl SkyGpu {
@@ -89,6 +100,8 @@ impl SkyGpu {
         let down_set_layout = compute_bindings(&[storage, storage])?;
         // The clouds' shadow map: the map, the noise volumes, the weather maps and the frame's block.
         let shadow_set_layout = compute_bindings(&[storage, sampler, sampler, sampler, vk::DescriptorType::UNIFORM_BUFFER])?;
+        // The sky-view table: the table, the multiple-scattering table and the frame's block.
+        let view_set_layout = compute_bindings(&[storage, sampler, vk::DescriptorType::UNIFORM_BUFFER])?;
         let draw_set_layout = {
             let bindings = [
                 vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(sampler).descriptor_count(1).stage_flags(vk::ShaderStageFlags::FRAGMENT),
@@ -107,16 +120,31 @@ impl SkyGpu {
         let shadow_pipeline = compute_pipeline(&device, SHADOW_SPV, shadow_layout)?;
         let write = compute_pipeline(&device, CUBE_SPV, write_layout)?;
         let down = compute_pipeline(&device, DOWN_SPV, down_layout)?;
+        let view_layout = compute_layout(view_set_layout, 16)?;
+        let view_pipeline = compute_pipeline(&device, VIEW_SPV, view_layout)?;
+        let view_table = create_image(gfx, "sky-view table", vk::ImageType::TYPE_2D, vk::Format::R16G16B16A16_SFLOAT, [VIEW_W, VIEW_H, 1], 2)?;
+        // Round the azimuth it wraps; up and down it stops at the zenith and the nadir.
+        let view_sampler = unsafe {
+            device.create_sampler(
+                &vk::SamplerCreateInfo::default()
+                    .mag_filter(vk::Filter::LINEAR)
+                    .min_filter(vk::Filter::LINEAR)
+                    .address_mode_u(vk::SamplerAddressMode::REPEAT)
+                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE),
+                None,
+            )?
+        };
 
         // The descriptors: the base level to write (per frame in flight), and each level's source and destination.
         let frames = FRAMES_IN_FLIGHT as u32;
         let down_count = levels - 1;
         let pool = unsafe {
             device.create_descriptor_pool(
-                &vk::DescriptorPoolCreateInfo::default().max_sets(3 * frames + down_count).pool_sizes(&[
-                    vk::DescriptorPoolSize::default().ty(storage).descriptor_count(2 * frames + 2 * down_count),
-                    vk::DescriptorPoolSize::default().ty(sampler).descriptor_count(8 * frames),
-                    vk::DescriptorPoolSize::default().ty(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(3 * frames),
+                &vk::DescriptorPoolCreateInfo::default().max_sets(4 * frames + down_count).pool_sizes(&[
+                    vk::DescriptorPoolSize::default().ty(storage).descriptor_count(3 * frames + 2 * down_count),
+                    vk::DescriptorPoolSize::default().ty(sampler).descriptor_count(9 * frames),
+                    vk::DescriptorPoolSize::default().ty(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(4 * frames),
                 ]),
                 None,
             )?
@@ -128,6 +156,7 @@ impl SkyGpu {
         let write_sets = (0..FRAMES_IN_FLIGHT).map(|_| alloc(write_set_layout)).collect::<Result<Vec<_>>>()?;
         let shadow_sets = (0..FRAMES_IN_FLIGHT).map(|_| alloc(shadow_set_layout)).collect::<Result<Vec<_>>>()?;
         let draw_sets = (0..FRAMES_IN_FLIGHT).map(|_| alloc(draw_set_layout)).collect::<Result<Vec<_>>>()?;
+        let view_sets = (0..FRAMES_IN_FLIGHT).map(|_| alloc(view_set_layout)).collect::<Result<Vec<_>>>()?;
         let down_sets = (0..down_count).map(|_| alloc(down_set_layout)).collect::<Result<Vec<_>>>()?;
         let frame_buffers = (0..FRAMES_IN_FLIGHT).map(|_| HostBuffer::new(gfx, "sky cloud frame", std::mem::size_of::<CloudFrame>() as u64)).collect::<Result<Vec<_>>>()?;
 
@@ -163,8 +192,15 @@ impl SkyGpu {
             writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(3).descriptor_type(sampler).image_info(&weather));
             writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(4).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(buffer));
         }
+        let view_store = general_view(view_table.view);
+        let view_read = [vk::DescriptorImageInfo::default().image_view(view_table.view).sampler(view_sampler).image_layout(read_only)];
+        for (set, buffer) in view_sets.iter().zip(&buffer_infos) {
+            writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(0).descriptor_type(storage).image_info(&view_store));
+            writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(1).descriptor_type(sampler).image_info(&ms));
+            writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(2).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(buffer));
+        }
         for (set, buffer) in draw_sets.iter().zip(&buffer_infos) {
-            writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(0).descriptor_type(sampler).image_info(&ms));
+            writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(0).descriptor_type(sampler).image_info(&view_read));
             writes.push(vk::WriteDescriptorSet::default().dst_set(*set).dst_binding(1).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(buffer));
         }
         for (k, (source, destination)) in infos.iter().enumerate() {
@@ -173,7 +209,7 @@ impl SkyGpu {
         }
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
-        // The sky draw: the table in a descriptor set, the sky in the push constants.
+        // The sky draw: the sky-view table and the frame's block in a descriptor set, the camera in the push constants.
         let vert = create_shader(&device, SKY_VERT_SPV)?;
         let frag = create_shader(&device, SKY_FRAG_SPV)?;
         let range = [vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::FRAGMENT).offset(0).size(std::mem::size_of::<DrawPush>() as u32)];
@@ -186,7 +222,7 @@ impl SkyGpu {
         }
         let draw = draw?;
 
-        Ok(Self { gfx: gfx.clone(), resources, draw_set_layout, draw_sets, cube, pool, write_set_layout, down_set_layout, write_layout, down_layout, write, down, write_sets, frame_buffers, down_sets, draw_layout, draw, shadow_map, shadow_set_layout, shadow_layout, shadow_pipeline, shadow_sets })
+        Ok(Self { gfx: gfx.clone(), resources, draw_set_layout, draw_sets, cube, pool, write_set_layout, down_set_layout, write_layout, down_layout, write, down, write_sets, frame_buffers, down_sets, draw_layout, draw, shadow_map, shadow_set_layout, shadow_layout, shadow_pipeline, shadow_sets, view_table, view_sampler, view_set_layout, view_layout, view_pipeline, view_sets })
     }
 
     /// Records the update of the weather maps, then the remaking of the environment cube from `frame` (the sky and the clouds)
@@ -216,6 +252,32 @@ impl SkyGpu {
                 .image(image)
                 .subresource_range(range)];
             device.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().image_memory_barriers(&to_general));
+
+            // The sky-view table, which the sky draw reads (the frames before may still read it: wait for them).
+            let view_range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 2 };
+            let view_to_general = [vk::ImageMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .src_access_mask(vk::AccessFlags2::NONE)
+                .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                .dst_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                .old_layout(vk::ImageLayout::UNDEFINED)
+                .new_layout(vk::ImageLayout::GENERAL)
+                .image(self.view_table.image)
+                .subresource_range(view_range)];
+            device.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().image_memory_barriers(&view_to_general));
+            device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.view_pipeline);
+            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.view_layout, 0, &[self.view_sets[slot]], &[]);
+            device.cmd_dispatch(cmd, VIEW_W.div_ceil(8), VIEW_H.div_ceil(8), 1);
+            let view_to_read = [vk::ImageMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+                .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
+                .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
+                .old_layout(vk::ImageLayout::GENERAL)
+                .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                .image(self.view_table.image)
+                .subresource_range(view_range)];
+            device.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().image_memory_barriers(&view_to_read));
 
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.write);
             device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.write_layout, 0, &[self.write_sets[slot]], &[]);
@@ -329,6 +391,10 @@ impl Drop for SkyGpu {
             device.destroy_pipeline(self.write, None);
             device.destroy_pipeline(self.down, None);
             device.destroy_pipeline(self.shadow_pipeline, None);
+            device.destroy_pipeline(self.view_pipeline, None);
+            device.destroy_pipeline_layout(self.view_layout, None);
+            device.destroy_descriptor_set_layout(self.view_set_layout, None);
+            device.destroy_sampler(self.view_sampler, None);
             device.destroy_pipeline_layout(self.shadow_layout, None);
             device.destroy_descriptor_set_layout(self.shadow_set_layout, None);
             device.destroy_pipeline_layout(self.write_layout, None);
@@ -341,6 +407,7 @@ impl Drop for SkyGpu {
         for buffer in &mut self.frame_buffers {
             buffer.destroy(&gfx);
         }
+        destroy_image(&gfx, &mut self.view_table);
     }
 }
 

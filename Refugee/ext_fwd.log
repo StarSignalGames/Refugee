@@ -1,0 +1,8 @@
+[engine] RefugeeEngine v0.1.0
+[engine] starting "Refugee Lab"
+[engine] window created: 1280x720 (Windowed)
+[vulkan] GPU: AMD Radeon RX 7700 XT (Vulkan 1.4.359)
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[audio] Creative Labs Inc. / Software / OpenAL 1.1
+[engine] cube map loaded 'C:\StarSignal\Refugee\RefugeeLab/assets/earlytest/env/sky' (256x256 x6, 9 levels)
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE

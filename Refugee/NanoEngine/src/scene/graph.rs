@@ -646,6 +646,12 @@ impl SceneGraph {
         }
     }
 
+    /// A layer's shadow casters as of the last [`update`](Self::update): its meshes and its skinned meshes.
+    pub fn shadow_layer(&self, layer: Movement) -> (&[DrawItem], &[SkinnedDrawItem]) {
+        let casters = &self.shadow_casters[layer as usize];
+        (&casters.items, &casters.skinned)
+    }
+
     /// Sets how a node moves, and everything below it (see [`Movement`]).
     pub fn set_movement(&mut self, id: NodeId, movement: Movement) {
         let mut stack = vec![id];
@@ -657,7 +663,7 @@ impl SceneGraph {
     }
 
     /// The version of the static (`Movement::Static`) or the dynamic nodes: it changes whenever
-    /// one of them is added, removed or moved. Set by [`update`](Self::update).
+    /// one of them is added, removed, moved or given another mesh. Set by [`update`](Self::update).
     pub fn layer_version(&self, movement: Movement) -> u64 {
         self.layer_versions[movement as usize]
     }
@@ -678,6 +684,14 @@ impl SceneGraph {
             id.hash(hasher);
             for column in node.world.to_cols_array() {
                 column.to_bits().hash(hasher);
+            }
+            // A mesh swapped on a node that holds still changes its shadow too. (The caster list keeps the old mesh alive
+            // until it is rebuilt, so a new one cannot have its address.)
+            node.casts_shadows.hash(hasher);
+            for component in &node.components {
+                if let Some(drawn) = component.as_static_mesh() {
+                    Rc::as_ptr(&drawn.mesh).hash(hasher);
+                }
             }
         }
         [hashers[0].finish(), hashers[1].finish()]
@@ -768,6 +782,47 @@ impl SceneGraph {
     /// Reports the motion pass: every mesh with its transform as of the last update, and the one
     /// before it (see [`RenderSink::set_prior_world`]), from the active camera. `false`, and nothing
     /// reported, if there is no camera.
+    /// As [`render_motion`](Self::render_motion), without the rasterised nodes' (unskinned) meshes: for a renderer that draws
+    /// those from its own list (see the motion pass in render3d), the skinned and the ray traced ones are still drawn here.
+    pub fn render_motion_unlisted(&self, sink: &mut dyn RenderSink, aspect: f32) -> bool {
+        struct SkinnedOnly<'a>(&'a mut dyn RenderSink);
+        impl RenderSink for SkinnedOnly<'_> {
+            fn set_camera(&mut self, view: Mat4, projection: Mat4) {
+                self.0.set_camera(view, projection);
+            }
+            fn begin_pass(&mut self, pass: Pass) {
+                self.0.begin_pass(pass);
+            }
+            fn draw_mesh(&mut self, _mesh: &Rc<Mesh>, _world: Mat4) {}
+            fn draw_skinned(&mut self, instance: &Rc<crate::scene::SkinInstance>, world: Mat4) {
+                self.0.draw_skinned(instance, world);
+            }
+            fn set_prior_world(&mut self, prior: Mat4) {
+                self.0.set_prior_world(prior);
+            }
+        }
+        let Some(camera_id) = self.active_camera() else { return false };
+        let Some(camera_node) = self.get(camera_id) else { return false };
+        let Some(camera) = camera_node.camera() else { return false };
+        sink.set_camera(CameraComponent::view_matrix(&camera_node.world), camera.projection_matrix(aspect));
+        for id in self.nodes_in_order() {
+            let Some(node) = self.get(id) else { continue };
+            if !self.is_drawn(id) {
+                continue;
+            }
+            sink.set_prior_world(node.prior_world);
+            let rasterized = node.render_type.rasterized();
+            for component in &node.components {
+                if rasterized {
+                    component.render(&node.world, &mut SkinnedOnly(&mut *sink));
+                } else {
+                    component.render(&node.world, sink);
+                }
+            }
+        }
+        true
+    }
+
     pub fn render_motion(&self, sink: &mut dyn RenderSink, aspect: f32) -> bool {
         let Some(camera_id) = self.active_camera() else { return false };
         let Some(camera_node) = self.get(camera_id) else { return false };
@@ -1189,6 +1244,24 @@ mod tests {
             indices: vec![0, 1, 2],
             submeshes: vec![Submesh { texture: String::new(), first_index: 0, index_count: 3, maps: None, alpha_mask: None, factors: None }],
         })
+    }
+
+    #[test]
+    fn a_new_mesh_on_a_still_node_changes_its_shadow_layer() {
+        let mut g = SceneGraph::new();
+        let a = g.add("a", None).unwrap();
+        let first = quad("first");
+        g.get_mut(a).unwrap().add_component(StaticMeshComponent::new(first.clone()));
+        g.update(0.1);
+        let layer = g.get(a).unwrap().layer();
+        let version = g.layer_version(layer);
+        g.update(0.1);
+        assert_eq!(g.layer_version(layer), version);
+        let second = quad("second");
+        g.get_mut(a).unwrap().static_mesh_mut().unwrap().set_mesh(second.clone());
+        g.update(0.1);
+        assert_ne!(g.layer_version(layer), version);
+        assert!(Rc::ptr_eq(&g.shadow_layer(layer).0[0].mesh, &second));
     }
 
     #[test]

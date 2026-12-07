@@ -25,7 +25,7 @@ fn font_candidates() -> [String; 7] {
 }
 
 /// Loads the first font that works, at `size` pixels.
-fn load_font(gfx: &Graphics, size: f32) -> Option<Font> {
+pub fn load_font(gfx: &Graphics, size: f32) -> Option<Font> {
     for path in font_candidates() {
         if Path::new(&path).exists() {
             match Font::load(gfx, &path, size) {

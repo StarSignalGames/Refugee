@@ -1,0 +1,3 @@
+Human skin texture set "Skin 0001" from https://www.texturecan.com/details/574/
+Licence: CC0 1.0 (https://www.texturecan.com/terms/). Downloaded 2026-12-04.
+Used by make_player_finish.py for the skin material.

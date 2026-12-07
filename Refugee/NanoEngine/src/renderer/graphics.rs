@@ -23,6 +23,7 @@ pub(crate) struct GpuShared {
     /// Whether the 3D renderer drew into this frame (set by `Renderer3d::begin`, read once by the post chain):
     /// such a frame holds linear HDR light and is tone mapped at the end.
     drew_3d: AtomicBool,
+    skin_frame: std::sync::Mutex<Option<SkinFrame>>,
     /// How many frames have been submitted.
     frame_serial: AtomicU64,
 }
@@ -37,6 +38,15 @@ impl Drop for GpuShared {
             self.device.destroy_device(None);
         }
     }
+}
+
+/// What the skin scattering pass reads of a frame with skin in it (see post/skin_scatter.rs).
+#[derive(Clone, Copy)]
+pub(crate) struct SkinFrame {
+    pub albedo: ash::vk::ImageView,
+    pub material: ash::vk::ImageView,
+    /// The projection's terms: [pixels per world unit at distance 1 (per pixel of height), m22, m32].
+    pub projection: [f32; 3],
 }
 
 /// Shared handle to the GPU. Clone it freely; the device is destroyed when the
@@ -72,6 +82,7 @@ impl Graphics {
                 upload_pool,
                 accel,
                 drew_3d: AtomicBool::new(false),
+                skin_frame: Default::default(),
                 frame_serial: AtomicU64::new(0),
             }),
         })
@@ -95,6 +106,16 @@ impl Graphics {
     /// Whether the 3D renderer drew into this frame, clearing the mark for the next.
     pub(crate) fn take_3d_frame(&self) -> bool {
         self.shared.drew_3d.swap(false, Ordering::Relaxed)
+    }
+
+    /// Says that this frame's G-buffer holds skin, and where the skin scattering pass finds it.
+    pub(crate) fn mark_skin(&self, skin: SkinFrame) {
+        *self.shared.skin_frame.lock().unwrap_or_else(|e| e.into_inner()) = Some(skin);
+    }
+
+    /// This frame's skin, if any was drawn, clearing it for the next.
+    pub(crate) fn take_skin(&self) -> Option<SkinFrame> {
+        self.shared.skin_frame.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
     /// The serial number of the frame being recorded. A frame at least `FRAMES_IN_FLIGHT` behind it

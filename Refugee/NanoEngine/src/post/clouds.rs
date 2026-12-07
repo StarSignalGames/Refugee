@@ -200,6 +200,9 @@ impl Clouds {
         let (block, _) = sky.cloud_frame(self.counter);
         self.block = Some(block);
         self.base.enabled = self.global_on && self.resources.is_some() && sky.has_clouds();
+        if std::env::var("REFUGEE_CLOUD_DEBUG").is_ok() && self.counter % 120 == 1 {
+            eprintln!("CLOUDS enabled={} global={} res={} has={} info={:?}", self.base.enabled, self.global_on, self.resources.is_some(), sky.has_clouds(), block.info);
+        }
     }
 
     /// Whether the effect is switched on (see [`PostProcess::set_enabled`]; the sky having no clouds turns it off as well).

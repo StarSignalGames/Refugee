@@ -65,6 +65,13 @@ class RefugeePostSettings(PropertyGroup):
     bloom_smoothing: FloatProperty(name="Smoothing", description="How much of the last frame's bloom is kept: it damps the flare of a thin line that appears or moves", default=0.0, min=0.0, max=0.95)
     bloom_stable: BoolProperty(name="Stable", description="A prefilter that makes a thin bright line bloom the same wherever it falls on the pixels, and limits a single very bright pixel", default=False)
 
+    grade_on: BoolProperty(name="Colour grade", description="Grade the picture after the tone curve (film look: split toning, contrast, vignette)", default=False)
+    grade_saturation: FloatProperty(name="Saturation", default=1.0, min=0.0, max=3.0)
+    grade_contrast: FloatProperty(name="Contrast", default=1.0, min=0.2, max=3.0)
+    grade_shadows: FloatVectorProperty(name="Shadows", description="What the darks are multiplied by (cool for a film look)", size=3, default=(1.0, 1.0, 1.0), min=0.0, max=2.0, subtype="COLOR")
+    grade_highlights: FloatVectorProperty(name="Highlights", description="What the lights are multiplied by (warm for a film look)", size=3, default=(1.0, 1.0, 1.0), min=0.0, max=2.0, subtype="COLOR")
+    grade_vignette: FloatProperty(name="Vignette", default=0.0, min=0.0, max=2.0)
+
     motion_on: BoolProperty(name="Motion blur", default=False)
     motion_shutter: FloatProperty(name="Shutter", description="The shutter's open fraction of a 24 fps frame (0.5 is 180 degrees)", default=0.5, min=0.0, max=2.0)
 
@@ -124,6 +131,8 @@ class RefugeeSkySettings(PropertyGroup):
     cumulus: FloatProperty(name="Cumulus", description="How much of the sky it covers (0: none)", default=0.4, min=0.0, max=1.0)
     stratus: FloatProperty(name="Stratus", default=0.0, min=0.0, max=1.0)
     cirrus: FloatProperty(name="Cirrus", default=0.0, min=0.0, max=1.0)
+    cloud_density: FloatProperty(name="Cloud density", description="How thick the clouds are (1: as usual); with a low coverage, a few thin small clouds", default=1.0, min=0.05, max=4.0)
+    cloud_height: FloatProperty(name="Cloud height", description="Scales how high the clouds float (1: as usual); lower clouds stand higher in the view from the ground", default=1.0, min=0.1, max=3.0)
     cloud_brightness: FloatProperty(name="Cloud brightness", default=1.2, min=0.0, max=8.0)
     cloud_wind: FloatProperty(name="Wind (m/s)", default=8.0, min=0.0, max=100.0)
     cloud_wind_direction: FloatProperty(name="Wind towards (deg)", default=60.0, min=0.0, max=360.0)
@@ -231,7 +240,7 @@ def _sky(scene):
         "type": sky.second_sun, "longitude": float(sky.second_sun_longitude), "latitude": float(sky.second_sun_latitude)}
     block["moon"] = None if sky.moon == "none" else {
         "type": sky.moon, "radius": float(sky.moon_radius), "phase": float(sky.moon_phase) if sky.moon_phase >= 0.0 else None}
-    block["clouds"] = [{"type": name, "coverage": float(getattr(sky, name))}
+    block["clouds"] = [{"type": name, "coverage": float(getattr(sky, name)), "density_scale": float(sky.cloud_density), "height_scale": float(sky.cloud_height)}
                        for name in ("cumulus", "stratus", "cirrus") if getattr(sky, name) > 0.0]
     return block
 
@@ -248,6 +257,8 @@ def scene_settings(scene):
         # How Blender shows the render: its view transform, and its exposure in stops (the film's exposure is a multiplier: log2 of it).
         "tonemap": {"transform": view.view_transform, "look": view.look, "exposure": _exposure(scene)},
         "sky": _sky(scene),
+        "grade": {"saturation": float(s.grade_saturation), "contrast": float(s.grade_contrast), "shadows": [float(c) for c in s.grade_shadows],
+                  "highlights": [float(c) for c in s.grade_highlights], "vignette": float(s.grade_vignette)} if s.grade_on else None,
     }
     return block, source
 
@@ -360,6 +371,7 @@ class REFUGEE_PT_scene(Panel):
             ("motion_on", "Motion blur"),
             ("dof_on", "Depth of field"),
             ("gi_on", "Indirect light"),
+            ("grade_on", "Colour grade"),
         ):
             box = layout.box()
             box.prop(s, on_prop, text=label)
@@ -387,6 +399,9 @@ class REFUGEE_PT_scene(Panel):
                 col.prop(s, "bloom_stable")
             elif on_prop == "motion_on":
                 col.prop(s, "motion_shutter")
+            elif on_prop == "grade_on":
+                for name in ("grade_saturation", "grade_contrast", "grade_shadows", "grade_highlights", "grade_vignette"):
+                    col.prop(s, name)
             elif on_prop == "dof_on":
                 col.prop(s, "dof_focus_distance")
                 col.prop(s, "dof_f_stop")
@@ -419,7 +434,7 @@ class REFUGEE_PT_sky(Panel):
             ("Time and place", ("time", "day", "day_length", "latitude", "seed")),
             ("Light and air", ("sun_intensity", "ambient", "exposure_bias", "aerosol", "alien", "alien_hue", "stars")),
             ("Suns and moon", ("second_sun", "second_sun_longitude", "second_sun_latitude", "moon", "moon_radius", "moon_phase")),
-            ("Clouds", ("cumulus", "stratus", "cirrus", "cloud_brightness", "cloud_wind", "cloud_wind_direction",
+            ("Clouds", ("cumulus", "stratus", "cirrus", "cloud_density", "cloud_height", "cloud_brightness", "cloud_wind", "cloud_wind_direction",
                         "cloud_motion_scale", "cloud_shadows")),
         ):
             box = layout.box()

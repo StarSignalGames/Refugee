@@ -11,6 +11,13 @@
 //! Everything is redrawn when the light turns or the quality changes, or when the caller says the
 //! scene moved.
 //!
+//! Each cascade keeps two maps. The static map holds only the casters that do not move (the scene's
+//! static layer, see `Movement`), scrolled as above and redrawn whole only when that layer changes.
+//! The map the lit pass reads is the static map with the moving casters drawn over it: each frame
+//! the tiles (see [`SHADOW_TILE`]) where they were drawn last frame or are drawn now are copied back
+//! from the static map, and the moving casters drawn again. So a moving character costs a few tiles
+//! a frame, not the whole map.
+//!
 //! The lit pass filters at lookup instead: it takes a small disk of taps around the shaded point,
 //! each compared with the depth stored at its own texel (percentage-closer filtering, as the point
 //! lights do). A margin is kept clear of the window's edges, so every tap reads a texel this window
@@ -60,6 +67,41 @@ pub(crate) fn sphere_reaches_piece(sphere: [f32; 4], piece: TexelRect, texel: f3
     let (y0, y1) = (piece.y0 as f32 * texel, piece.y1 as f32 * texel);
     cx + r >= x0 && cx - r <= x1 && cy + r >= y0 && cy - r <= y1
 }
+
+/// The texels (absolute: see [`TexelRect`]) a world-space bounding sphere covers in the light's view, within `window`; `None`
+/// when it misses the window.
+pub(crate) fn sphere_rect(sphere: [f32; 4], texel: f32, basis: (Vec3, Vec3, Vec3), window: TexelRect) -> Option<TexelRect> {
+    if sphere[3] >= f32::MAX {
+        return Some(window);
+    }
+    let (right, up, _) = basis;
+    let center = Vec3::new(sphere[0], sphere[1], sphere[2]);
+    let (cx, cy, r) = (center.dot(right), center.dot(up), sphere[3]);
+    let rect = TexelRect {
+        x0: (((cx - r) / texel).floor() as i64 - 1).max(window.x0),
+        y0: (((cy - r) / texel).floor() as i64 - 1).max(window.y0),
+        x1: (((cx + r) / texel).ceil() as i64 + 1).min(window.x1),
+        y1: (((cy + r) / texel).ceil() as i64 + 1).min(window.y1),
+    };
+    (!rect.is_empty()).then_some(rect)
+}
+
+/// How much wider than needed a cascade's window is drawn, and how far the need may shrink below it before it is redrawn.
+const EXTENT_MARGIN: f32 = 1.03;
+const EXTENT_SLACK: f32 = 0.92;
+
+/// The width of a cascade's window: the `drawn` one while it still covers the `wanted` width without being much wider, else
+/// a new one a little wider than wanted. The wanted width follows the camera's field of view, so a slowly zooming lens would
+/// otherwise redraw the whole map every frame.
+pub(crate) fn kept_extent(drawn: Option<f32>, wanted: f32) -> f32 {
+    match drawn {
+        Some(drawn) if wanted <= drawn && wanted >= drawn * EXTENT_SLACK => drawn,
+        _ => wanted * EXTENT_MARGIN,
+    }
+}
+
+/// The side of the tiles (texels) the moving casters' area is tracked in (see the module's notes).
+pub(crate) const SHADOW_TILE: u32 = 64;
 
 /// The resolution of cascade `cascade` (0 near, the last far) for a base resolution. The far
 /// cascade covers the whole shadow distance, so its texels are larger already: half the resolution.
@@ -320,7 +362,13 @@ pub(crate) struct DirShadowMap {
     /// Light-space depth, `DEPTH_FORMAT`. Kept between frames: scrolling redraws only the newly
     /// exposed strips. The lit pass reads it with `texelFetch`, so the sampler is only a placeholder.
     depth: GpuImage,
+    /// The static casters only (see the module's notes), kept in `TRANSFER_SRC_OPTIMAL` between updates.
+    static_depth: GpuImage,
     sampler: vk::Sampler,
+    /// The static layer's version the static map was drawn from.
+    pub(crate) static_version: u64,
+    /// The tiles (row-major, `tiles() x tiles()`, in the map's own wrapped texels) the moving casters were drawn into last.
+    pub(crate) moving_tiles: Vec<bool>,
     /// The window origin (texels) of what the map holds; `None` before the first update.
     pub(crate) origin: Option<(i64, i64)>,
     pub(crate) to_light: Vec3,
@@ -336,10 +384,19 @@ impl DirShadowMap {
             gfx,
             "dir shadow depth",
             DEPTH_FORMAT,
-            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
             vk::ImageAspectFlags::DEPTH,
             resolution,
         )?;
+        let static_depth = GpuImage::new(
+            gfx,
+            "dir shadow static depth",
+            DEPTH_FORMAT,
+            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
+            vk::ImageAspectFlags::DEPTH,
+            resolution,
+        )?;
+        let tiles = resolution.div_ceil(SHADOW_TILE) as usize;
         let sampler = unsafe {
             device.create_sampler(
                 &vk::SamplerCreateInfo::default()
@@ -351,11 +408,83 @@ impl DirShadowMap {
                 None,
             )?
         };
-        Ok(Self { gfx: gfx.clone(), resolution, depth, sampler, origin: None, to_light: Vec3::ZERO, extent: 0.0, z0: 0.0, z1: 0.0 })
+        Ok(Self {
+            gfx: gfx.clone(),
+            resolution,
+            depth,
+            static_depth,
+            sampler,
+            static_version: 0,
+            moving_tiles: vec![false; tiles * tiles],
+            origin: None,
+            to_light: Vec3::ZERO,
+            extent: 0.0,
+            z0: 0.0,
+            z1: 0.0,
+        })
     }
 
     pub(crate) fn depth_image(&self) -> (vk::Image, vk::ImageView) {
         (self.depth.image, self.depth.view)
+    }
+
+    pub(crate) fn static_image(&self) -> (vk::Image, vk::ImageView) {
+        (self.static_depth.image, self.static_depth.view)
+    }
+
+    /// The tiles across (and down) the map.
+    pub(crate) fn tiles(&self) -> usize {
+        self.resolution.div_ceil(SHADOW_TILE) as usize
+    }
+
+    /// Marks in `mask` the tiles a rectangle (in absolute texels: wrapped onto the map) touches.
+    pub(crate) fn mark_tiles(&self, mask: &mut [bool], rect: TexelRect) {
+        let res = self.resolution as i64;
+        let tiles = self.tiles();
+        for piece in split_wrapped(rect, res) {
+            let r = piece_rect(piece, res);
+            let (x0, y0) = (r.offset.x as u32 / SHADOW_TILE, r.offset.y as u32 / SHADOW_TILE);
+            let x1 = (r.offset.x as u32 + r.extent.width).div_ceil(SHADOW_TILE).min(tiles as u32);
+            let y1 = (r.offset.y as u32 + r.extent.height).div_ceil(SHADOW_TILE).min(tiles as u32);
+            for ty in y0..y1 {
+                for tx in x0..x1 {
+                    mask[ty as usize * tiles + tx as usize] = true;
+                }
+            }
+        }
+    }
+
+    /// The copy regions for the tiles of `mask`: each row's runs of marked tiles as one region.
+    pub(crate) fn tile_regions(&self, mask: &[bool]) -> Vec<vk::ImageCopy> {
+        let tiles = self.tiles();
+        let layer = vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::DEPTH, mip_level: 0, base_array_layer: 0, layer_count: 1 };
+        let mut regions = Vec::new();
+        for ty in 0..tiles {
+            let mut tx = 0;
+            while tx < tiles {
+                if !mask[ty * tiles + tx] {
+                    tx += 1;
+                    continue;
+                }
+                let start = tx;
+                while tx < tiles && mask[ty * tiles + tx] {
+                    tx += 1;
+                }
+                let x = start as u32 * SHADOW_TILE;
+                let y = ty as u32 * SHADOW_TILE;
+                let w = (tx as u32 * SHADOW_TILE).min(self.resolution) - x;
+                let h = (y + SHADOW_TILE).min(self.resolution) - y;
+                let offset = vk::Offset3D { x: x as i32, y: y as i32, z: 0 };
+                regions.push(vk::ImageCopy {
+                    src_subresource: layer,
+                    src_offset: offset,
+                    dst_subresource: layer,
+                    dst_offset: offset,
+                    extent: vk::Extent3D { width: w, height: h, depth: 1 },
+                });
+            }
+        }
+        regions
     }
 
     /// One texel's size in world units.
@@ -382,6 +511,7 @@ impl Drop for DirShadowMap {
         let gfx = self.gfx.clone();
         unsafe { gfx.device().destroy_sampler(self.sampler, None) };
         self.depth.destroy(&gfx);
+        self.static_depth.destroy(&gfx);
     }
 }
 
@@ -452,6 +582,23 @@ impl Drop for DirLight {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn a_slow_zoom_keeps_the_window_and_a_big_one_replaces_it() {
+        let first = kept_extent(None, 100.0);
+        assert!(first >= 100.0);
+        // Zooming in and out a little each frame: the same window, which always covers what is wanted.
+        for step in 0..200 {
+            let wanted = 100.0 - 0.02 * step as f32;
+            assert_eq!(kept_extent(Some(first), wanted), first);
+        }
+        assert_eq!(kept_extent(Some(first), first), first);
+        // Wider than the window, or far narrower: a new one that covers it.
+        for wanted in [first * 1.001, 200.0, first * 0.9, 20.0] {
+            let next = kept_extent(Some(first), wanted);
+            assert!(next != first && next >= wanted && next <= wanted * 1.05);
+        }
+    }
 
     fn texels(rects: &[TexelRect]) -> HashSet<(i64, i64)> {
         let mut out = HashSet::new();

@@ -21,7 +21,10 @@ layout(set = 0, binding = 3) uniform sampler2D metallic_map;
 layout(set = 0, binding = 4) uniform sampler2D occlusion_map;
 layout(set = 0, binding = 5) uniform sampler2D emissive_map;
 // The material's factors (see MaterialUniform in render3d/mod.rs): each one scales its map, or is the
-// value itself when the material has no map for it (surface.z: 1 metallic map, 2 roughness map).
+// value itself when the material has no map for it (surface.z: 1 metallic map, 2 roughness map, 4 skin).
+// Skin writes 2 + its thinness (from the map in the emissive slot) to material.a, and gives off no light.
+// Hair (surface.z: 8) writes 4 to material.a, and to the emissive target its strands' world direction (xyz, root to tip) and
+// highlight shift (w), from the flow map in the emissive slot.
 layout(set = 0, binding = 6) uniform MaterialFactors {
     vec4 base_color;
     vec4 emissive;
@@ -43,7 +46,14 @@ layout(push_constant) uniform Push {
 
 void main() {
     // An alpha mask (a cut-out): nothing is drawn where the colour texture is transparent.
-    if (pc.material.y > 0.5 && texture(base_color, v_uv).a * mf.base_color.a < pc.material.x) {
+    // Hair's cut-off is spread over a range by a fine screen pattern, so thin tips and the hairline fade instead of
+    // ending on a hard line.
+    bool hair = mf.surface.z >= 8.0;
+    float cutoff = pc.material.x;
+    if (hair) {
+        cutoff *= mix(0.25, 1.05, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
+    }
+    if (pc.material.y > 0.5 && texture(base_color, v_uv).a * mf.base_color.a < cutoff) {
         discard;
     }
     out_albedo = vec4(texture(base_color, v_uv).rgb * mf.base_color.rgb, 1.0);
@@ -69,4 +79,14 @@ void main() {
 
     out_normal = vec4(n, 1.0);
     out_material = vec4(metallic, roughness, occlusion, 1.0);
+    if (hair) {
+        vec3 flow = texture(emissive_map, v_uv).rgb;
+        vec2 along = flow.rg * 2.0 - 1.0;
+        vec3 strand = normalize(t) * along.x + normalize(b) * along.y;
+        out_material.a = 4.0;
+        out_emissive = vec4(normalize(strand + vec3(0.0, -1e-4, 0.0)), flow.b);
+    } else if (mf.surface.z >= 4.0) {
+        out_material.a = 2.0 + clamp(texture(emissive_map, v_uv).r, 0.0, 1.0);
+        out_emissive = vec4(0.0);
+    }
 }

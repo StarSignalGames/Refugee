@@ -1,4 +1,4 @@
 [workspace]
 resolver = "3"
-members = ["NanoEngine", "RefugeeGame", "RefugeeLab", "RefugeeSceneTest"]
+members = ["NanoEngine", "RefugeeGame", "RefugeeCineViewer", "RefugeeLab", "RefugeeSceneTest"]
 default-members = ["RefugeeGame"]

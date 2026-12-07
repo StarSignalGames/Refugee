@@ -16,6 +16,13 @@ const NORMAL_TOKENS: &[&str] = &["normal", "normals", "normalgl", "normaldx", "n
 const ROUGHNESS_TOKENS: &[&str] = &["roughness", "rough", "rgh"];
 const METALLIC_TOKENS: &[&str] = &["metallic", "metalness", "metal", "mtl", "met"];
 const OCCLUSION_TOKENS: &[&str] = &["ambientocclusion", "ambient_occlusion", "ambient occlusion", "occlusion", "ao"];
+const EMISSIVE_TOKENS: &[&str] = &["emissive", "emission", "emit", "glow"];
+/// A skin thickness map: how thin the surface is (white: light shines through). Its presence makes the material skin.
+const SUBSURFACE_TOKENS: &[&str] = &["subsurface", "sss", "thickness"];
+
+/// A hair strand-direction map (red, green: the direction from root to tip in texture space, 0.5 is zero; blue: a per-strand
+/// shift of the highlights). Its presence makes the material hair.
+const FLOW_TOKENS: &[&str] = &["flow"];
 
 const SEPARATORS: &[&str] = &["_", "-", ".", " ", ""];
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "tga", "bmp"];
@@ -35,6 +42,10 @@ pub struct PbrMaps {
     pub ambient_occlusion: Option<PathBuf>,
     /// The emission map (colour, multiplied by the material's emissive factor).
     pub emissive: Option<PathBuf>,
+    /// The thinness map of a skin material (see [`PbrMaterial::skin`]).
+    pub subsurface: Option<PathBuf>,
+    /// The strand-direction map of a hair material (see [`PbrMaterial::hair`]).
+    pub flow: Option<PathBuf>,
 }
 
 impl PbrMaps {
@@ -130,6 +141,9 @@ pub fn find_maps(color_texture: &Path) -> PbrMaps {
     maps.roughness = find_map(&files, prefix, ROUGHNESS_TOKENS);
     maps.metallic = find_map(&files, prefix, METALLIC_TOKENS);
     maps.ambient_occlusion = find_map(&files, prefix, OCCLUSION_TOKENS);
+    maps.emissive = find_map(&files, prefix, EMISSIVE_TOKENS);
+    maps.subsurface = find_map(&files, prefix, SUBSURFACE_TOKENS);
+    maps.flow = find_map(&files, prefix, FLOW_TOKENS);
     maps
 }
 
@@ -246,6 +260,12 @@ pub struct PbrMaterial {
     pub ambient_occlusion: MapSource,
     /// The emission (colour) input.
     pub emissive: MapSource,
+    /// Skin: lit with light scattering under the surface (deferred renderer). The emissive input then holds the thinness
+    /// map instead (skin gives off no light).
+    pub skin: bool,
+    /// Hair: lit by its strands, with two highlights stretched across them (deferred renderer). The emissive input then holds
+    /// the flow map instead (hair gives off no light).
+    pub hair: bool,
     /// The alpha mask's cutoff in thousandths, when the surface is a cut-out (see
     /// [`Submesh::alpha_mask`](super::Submesh::alpha_mask)).
     pub alpha_mask: Option<u16>,
@@ -257,7 +277,7 @@ impl PbrMaterial {
     /// Whether the material emits light (an emissive factor, or an emission map). Such a surface is a
     /// lamp or a light source: its own shadows are left out (see the point-light shadow pass).
     pub fn emits(&self) -> bool {
-        (self.factors.emissive.iter().any(|&c| c > 0.0) && self.factors.emissive_strength > 0.0) || !self.emissive.is_default()
+        (self.factors.emissive.iter().any(|&c| c > 0.0) && self.factors.emissive_strength > 0.0) || (!self.skin && !self.hair && !self.emissive.is_default())
     }
 }
 
@@ -330,6 +350,8 @@ impl PbrMaterial {
             metallic: MapSource::Default(DefaultMap::Metallic),
             ambient_occlusion: MapSource::Default(DefaultMap::Occlusion),
             emissive: MapSource::Default(DefaultMap::Emissive),
+            skin: false,
+            hair: false,
             alpha_mask: None,
             factors: MaterialFactors::for_maps(None),
         }
@@ -361,6 +383,14 @@ impl PbrMaterial {
             m.emissive = src;
         }
         m.factors = MaterialFactors::for_maps(Some(maps));
+        if let Some(src) = present(&maps.subsurface) {
+            m.emissive = src;
+            m.skin = true;
+        }
+        if let Some(src) = present(&maps.flow) {
+            m.emissive = src;
+            m.hair = true;
+        }
         m
     }
 
@@ -396,6 +426,16 @@ mod tests {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
         dir
+    }
+
+    #[test]
+    fn a_flow_map_makes_the_material_hair() {
+        let dir = folder_with("hair", &["Locks_BaseColor.png", "Locks_Flow.png"]);
+        let material = PbrMaterial::from_maps(Some(&find_maps(&dir.join("Locks_BaseColor.png"))));
+        assert!(material.hair && !material.skin);
+        assert_eq!(material.emissive, MapSource::File(dir.join("Locks_Flow.png")));
+        assert!(!material.emits(), "the flow map is not light");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

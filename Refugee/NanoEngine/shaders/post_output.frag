@@ -3,7 +3,9 @@
 // A frame the 3D renderer drew holds linear light (any brightness, the sun far above 1): it is scaled by the
 // exposure and put through the tone curve here, once, after every post effect has worked on the real light values.
 // A frame of 2D drawing only (menus) is shown as drawn, limited to the displayable range.
-// params: x = 1 to tone map (a 3D frame), 0 not; y = exposure; z = the curve (0 the extended Reinhard below, 1 AgX).
+// params: x = 1 to tone map (a 3D frame), 0 not; y = exposure; z = the curve (0 the extended Reinhard below, 1 AgX); w = saturation.
+// The colour grade of a 3D frame, after the curve: tint.rgb the highlights' multiplier, tint.w the contrast, ext[0].rgb the shadows'
+// multiplier, ext[0].w the vignette (how much the corners darken).
 
 #include "post_common.glsl"
 
@@ -51,6 +53,12 @@ void main() {
     vec3 colour = max(texture(src, uv).rgb, vec3(0.0));
     if (pc.params.x > 0.5) {
         colour = pc.params.z > 0.5 ? agx(colour * pc.params.y) : tonemap(colour * pc.params.y);
+        float luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+        colour = mix(vec3(luma), colour, pc.params.w);
+        colour = clamp((colour - 0.5) * pc.tint.w + 0.5, 0.0, 1.0);
+        colour *= mix(pc.ext[0].rgb, pc.tint.rgb, smoothstep(0.0, 0.8, luma));
+        vec2 corner = (uv - 0.5) * vec2(pc.screen.w / pc.screen.z, 1.0) * 1.6;
+        colour *= 1.0 - pc.ext[0].w * clamp(dot(corner, corner), 0.0, 1.0);
     }
     out_color = vec4(clamp(colour, 0.0, 1.0), 1.0);
 }

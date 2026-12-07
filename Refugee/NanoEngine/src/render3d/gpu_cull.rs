@@ -22,6 +22,8 @@ struct InstanceRecord {
     model: [f32; 16],
     sphere: [f32; 4],
     info: [u32; 4],
+    /// The transform last frame (the motion pass's; see velocity_instanced.vert).
+    prior: [f32; 16],
 }
 
 /// Matches `Source` in `draw_cmds.comp`: one indirect command before its instance count is known.
@@ -49,7 +51,7 @@ struct CommandPush {
 }
 
 /// Bytes of one `VkDrawIndexedIndirectCommand`.
-const COMMAND_BYTES: u64 = 20;
+pub(super) const COMMAND_BYTES: u64 = 20;
 const INSTANCE_BYTES: u64 = std::mem::size_of::<InstanceRecord>() as u64;
 const SOURCE_BYTES: u64 = std::mem::size_of::<SourceRecord>() as u64;
 const WORKGROUP: u32 = 64;
@@ -84,16 +86,88 @@ struct CullFrame {
 }
 
 /// One mesh of the frame: its draws are commands `first_command..first_command + submeshes`.
+#[derive(Clone)]
 pub(super) struct StaticDraw {
-    mesh: Rc<Mesh>,
-    first_command: u32,
-    submeshes: u32,
+    pub(super) mesh: Rc<Mesh>,
+    pub(super) first_command: u32,
+    pub(super) submeshes: u32,
 }
 
 /// The frame's static draws, recorded and ready for the G-buffer pass.
+#[derive(Clone)]
 pub(super) struct StaticPlan {
-    frame: usize,
-    draws: Vec<StaticDraw>,
+    pub(super) frame: usize,
+    pub(super) draws: Rc<Vec<StaticDraw>>,
+}
+
+/// The static plan's structure, kept between frames (the scene rarely changes which meshes it draws, only where some are): the
+/// mesh of each item in the frame's draw list, and where its instance record goes. Per frame in flight, the transforms its
+/// instance buffer holds, so only the instances that moved are written again.
+#[derive(Default)]
+pub(super) struct PlanCache {
+    /// Each item's mesh (its address), in the draw list's order.
+    meshes: Vec<usize>,
+    bounds: Vec<Option<(Vec3, Vec3)>>,
+    /// Each item's place in the instance list, and its bucket and the bucket's first place.
+    instance_of: Vec<u32>,
+    /// Bucket, the bucket's first place, and the mesh's wind strength (its bits).
+    info: Vec<[u32; 3]>,
+    sources: Vec<SourceRecord>,
+    draws: Rc<Vec<StaticDraw>>,
+    bucket_count: u32,
+    /// Per frame in flight: the transforms now and last frame (in item order) its instance buffer holds; `None`: it must be
+    /// written whole.
+    uploaded: Vec<Option<Vec<(Mat4, Mat4)>>>,
+    /// Each item's transform last frame (empty when the plan is new: nothing moved).
+    previous: Vec<Mat4>,
+    /// Per frame in flight: its sources are still to be written.
+    sources_pending: Vec<bool>,
+}
+
+impl PlanCache {
+    /// The plan of `items`: grouped by mesh, in first-seen order.
+    fn build(items: &[DrawItem], wind: &HashMap<usize, (Rc<Mesh>, f32)>) -> Self {
+        // (A mesh's bounds are found from its vertices: once per mesh, not per instance.)
+        let mut order: Vec<(Rc<Mesh>, Option<(Vec3, Vec3)>, Vec<usize>)> = Vec::new();
+        let mut index_of: HashMap<usize, usize> = HashMap::new();
+        for (i, item) in items.iter().enumerate() {
+            let key = Rc::as_ptr(&item.mesh) as usize;
+            let slot = *index_of.entry(key).or_insert_with(|| {
+                order.push((item.mesh.clone(), item.mesh.bounds(), Vec::new()));
+                order.len() - 1
+            });
+            order[slot].2.push(i);
+        }
+        let mut cache = PlanCache {
+            meshes: items.iter().map(|item| Rc::as_ptr(&item.mesh) as usize).collect(),
+            bounds: vec![None; items.len()],
+            instance_of: vec![0; items.len()],
+            info: vec![[0; 3]; items.len()],
+            bucket_count: order.len() as u32,
+            uploaded: (0..FRAMES_IN_FLIGHT).map(|_| None).collect(),
+            sources_pending: vec![true; FRAMES_IN_FLIGHT],
+            ..PlanCache::default()
+        };
+        let mut draws = Vec::new();
+        let mut next = 0u32;
+        for (bucket, (mesh, bounds, members)) in order.iter().enumerate() {
+            let base = next;
+            let sway = wind.get(&(Rc::as_ptr(mesh) as usize)).map_or(0.0f32, |(_, strength)| *strength).to_bits();
+            for &i in members {
+                cache.bounds[i] = *bounds;
+                cache.instance_of[i] = next;
+                cache.info[i] = [bucket as u32, base, sway];
+                next += 1;
+            }
+            let first_command = cache.sources.len() as u32;
+            for submesh in &mesh.submeshes {
+                cache.sources.push(SourceRecord { bucket: bucket as u32, base, index_count: submesh.index_count, first_index: submesh.first_index });
+            }
+            draws.push(StaticDraw { mesh: mesh.clone(), first_command, submeshes: mesh.submeshes.len() as u32 });
+        }
+        cache.draws = Rc::new(draws);
+        cache
+    }
 }
 
 /// The forward renderer's culled draws for this frame: the plan recorded in pre-render, and
@@ -119,6 +193,8 @@ pub(super) struct GpuCulling {
     pub(super) forward_ambient: vk::Pipeline,
     pub(super) forward_light: vk::Pipeline,
     frames: Vec<Option<CullFrame>>,
+    /// The static plan kept between frames.
+    plan_cache: PlanCache,
     stats: CullStats,
 }
 
@@ -257,7 +333,9 @@ impl GpuCulling {
             instanced_vert,
             Some(gbuffer_frag),
             true,
-            &[super::deferred::GBUFFER_FORMAT; 3],
+            // All four G-buffer targets (albedo, normal, material, emission): with three, the emission target was never
+            // written for the culled (static) meshes, so nothing they emit showed with the deferred renderer.
+            &[super::deferred::GBUFFER_FORMAT; 4],
             Some((vk::CompareOp::LESS, true)),
             false,
             vk::SampleCountFlags::TYPE_1,
@@ -292,6 +370,7 @@ impl GpuCulling {
             forward_ambient: forward_ambient?,
             forward_light: forward_light?,
             frames: (0..FRAMES_IN_FLIGHT).map(|_| None).collect(),
+            plan_cache: PlanCache::default(),
             stats: CullStats::default(),
         })
     }
@@ -330,52 +409,59 @@ impl Renderer3d {
         self.culling.stats
     }
 
+    /// Makes `mesh` sway in the wind wherever it is drawn as a static mesh (0 holds it still): leaves, grass, vines. The
+    /// camera's picture and its motion vectors sway; shadows are cast by the mesh at rest, so that a sun's static shadow map
+    /// stays valid. See `shaders/wind.glsl`, and [`set_wind_time`](Self::set_wind_time).
+    pub fn set_mesh_wind(&mut self, mesh: &Rc<Mesh>, strength: f32) {
+        let key = Rc::as_ptr(mesh) as usize;
+        if strength > 0.0 {
+            self.wind_meshes.insert(key, (mesh.clone(), strength));
+        } else {
+            self.wind_meshes.remove(&key);
+        }
+        self.culling.plan_cache = PlanCache::default();       // its instances are written again
+    }
+
+    /// The wind's clock this frame and last frame (seconds), for the swaying meshes and their motion vectors. Call before
+    /// the frame is drawn; pass the same value twice at a cut, or to hold the wind still.
+    pub fn set_wind_time(&mut self, now: f32, previous: f32) {
+        self.wind_time = [now, previous];
+    }
+
     /// Gathers the scene's static mesh draws into the frame's instance lists, uploads them, and
     /// records the culling and command passes into `cmd`. Call outside any rendering pass.
     /// Returns the plan the G-buffer pass draws from.
     pub(super) fn plan_static_draws(&mut self, cmd: vk::CommandBuffer, frame: usize, items: &[DrawItem], view_proj: Mat4) -> Result<StaticPlan> {
-        // Group the draws by mesh, in first-seen order. Each group keeps its instances' transforms.
-        let mut order: Vec<(Rc<Mesh>, Option<(Vec3, Vec3)>, Vec<Mat4>)> = Vec::new();
-        let mut index_of: HashMap<usize, usize> = HashMap::new();
-        for item in items {
-            let key = Rc::as_ptr(&item.mesh) as usize;
-            let slot = *index_of.entry(key).or_insert_with(|| {
-                order.push((item.mesh.clone(), item.mesh.bounds(), Vec::new()));
-                order.len() - 1
-            });
-            order[slot].2.push(item.world);
-        }
-
-        // The flat lists: instances by mesh, each mesh's visible slots starting at its bucket base.
-        let mut instances: Vec<InstanceRecord> = Vec::new();
-        let mut sources: Vec<SourceRecord> = Vec::new();
-        let mut draws: Vec<StaticDraw> = Vec::new();
-        for (bucket, (mesh, bounds, worlds)) in order.iter().enumerate() {
-            let base = instances.len() as u32;
-            for world in worlds {
-                let sphere = instance_sphere(*bounds, *world);
-                let mut info = [bucket as u32, base, 0, 0];
-                info[0] = bucket as u32;
-                instances.push(InstanceRecord { model: world.to_cols_array(), sphere, info });
+        // The plan's structure (which mesh each instance draws, grouped by mesh) is kept from frame to frame: while the scene
+        // draws the same meshes in the same order, only the instances that moved are written again (see PlanCache).
+        let same = self.culling.plan_cache.meshes.len() == items.len()
+            && items.iter().zip(&self.culling.plan_cache.meshes).all(|(item, &mesh)| Rc::as_ptr(&item.mesh) as usize == mesh);
+        if !same {
+            // The items keep their order (the scene's) when only meshes change, such as a title rebuilt: their transforms last
+            // frame still hold.
+            let previous = std::mem::take(&mut self.culling.plan_cache.previous);
+            self.culling.plan_cache = PlanCache::build(items, &self.wind_meshes);
+            if previous.len() == items.len() {
+                self.culling.plan_cache.previous = previous;
             }
-            let first_command = sources.len() as u32;
-            for submesh in &mesh.submeshes {
-                sources.push(SourceRecord { bucket: bucket as u32, base, index_count: submesh.index_count, first_index: submesh.first_index });
-            }
-            draws.push(StaticDraw { mesh: mesh.clone(), first_command, submeshes: mesh.submeshes.len() as u32 });
         }
-        let instance_count = instances.len() as u32;
-        let bucket_count = order.len() as u32;
-        let command_count = sources.len() as u32;
-        let plan = StaticPlan { frame, draws };
+        let cache = &self.culling.plan_cache;
+        let instance_count = items.len() as u32;
+        let bucket_count = cache.bucket_count;
+        let command_count = cache.sources.len() as u32;
+        let plan = StaticPlan { frame, draws: cache.draws.clone() };
         if instance_count == 0 || command_count == 0 {
             self.culling.stats = CullStats::default();
             return Ok(plan);
         }
 
-        self.ensure_cull_frame(frame, instance_count, bucket_count, command_count)?;
+        let grew = self.ensure_cull_frame(frame, instance_count, bucket_count, command_count)?;
         let gfx = self.gfx.clone();
         let device = gfx.device().clone();
+        let cache = &mut self.culling.plan_cache;
+        if grew {
+            cache.uploaded[frame] = None;
+        }
         let state = self.culling.frames[frame].as_mut().expect("made above");
 
         // This slot's last culling has finished (the frame fence was waited on), so its readback
@@ -390,14 +476,61 @@ impl Renderer3d {
         self.culling.stats = CullStats { total: state.last_total, visible: counted };
         let readback = state.readback.buffer;
 
-        // Upload this frame's lists (the buffers are mapped: the GPU reads them after the barrier).
+        // Upload this frame's lists (the buffers are mapped: the GPU reads them after the barrier): all of them the first time
+        // this slot draws the plan, then only the instances that moved since it last did.
+        // Each item's transform last frame: what the plan drew it with then (a new plan: where it is now). One that appears or
+        // vanishes by changing scale did not move (as the scene graph's prior transform: see SceneGraph::update).
+        let priors: Vec<Mat4> = if cache.previous.len() == items.len() {
+            items
+                .iter()
+                .zip(&cache.previous)
+                .map(|(item, prior)| {
+                    let (before, after) = (prior.determinant().abs().cbrt(), item.world.determinant().abs().cbrt());
+                    if before.max(after) > 100.0 * before.min(after) { item.world } else { *prior }
+                })
+                .collect()
+        } else {
+            items.iter().map(|item| item.world).collect()
+        };
+        let record = |i: usize, world: &Mat4, prior: &Mat4| InstanceRecord {
+            model: world.to_cols_array(),
+            sphere: instance_sphere(cache.bounds[i], *world),
+            info: [cache.info[i][0], cache.info[i][1], cache.info[i][2], 0],
+            prior: prior.to_cols_array(),
+        };
         if let Some(bytes) = state.instances.allocation.as_mut().and_then(|a| a.mapped_slice_mut()) {
-            let data = unsafe { std::slice::from_raw_parts(instances.as_ptr() as *const u8, instances.len() * std::mem::size_of::<InstanceRecord>()) };
-            bytes[..data.len()].copy_from_slice(data);
+            let mut write = |i: usize, world: &Mat4, prior: &Mat4| {
+                let r = record(i, world, prior);
+                let at = cache.instance_of[i] as usize * INSTANCE_BYTES as usize;
+                let data = unsafe { std::slice::from_raw_parts((&r as *const InstanceRecord).cast::<u8>(), INSTANCE_BYTES as usize) };
+                bytes[at..at + data.len()].copy_from_slice(data);
+            };
+            match &mut cache.uploaded[frame] {
+                Some(held) => {
+                    for (i, item) in items.iter().enumerate() {
+                        let now = (item.world, priors[i]);
+                        if now != held[i] {
+                            write(i, &now.0, &now.1);
+                            held[i] = now;
+                        }
+                    }
+                }
+                slot @ None => {
+                    for (i, item) in items.iter().enumerate() {
+                        write(i, &item.world, &priors[i]);
+                    }
+                    *slot = Some(items.iter().zip(&priors).map(|(item, prior)| (item.world, *prior)).collect());
+                    cache.sources_pending[frame] = true;
+                }
+            }
         }
-        if let Some(bytes) = state.sources.allocation.as_mut().and_then(|a| a.mapped_slice_mut()) {
-            let data = unsafe { std::slice::from_raw_parts(sources.as_ptr() as *const u8, sources.len() * std::mem::size_of::<SourceRecord>()) };
-            bytes[..data.len()].copy_from_slice(data);
+        cache.previous = items.iter().map(|item| item.world).collect();
+        if cache.sources_pending[frame] {
+            if let Some(bytes) = state.sources.allocation.as_mut().and_then(|a| a.mapped_slice_mut()) {
+                let data = unsafe { std::slice::from_raw_parts(cache.sources.as_ptr() as *const u8, cache.sources.len() * std::mem::size_of::<SourceRecord>()) };
+                bytes[..data.len()].copy_from_slice(data);
+            }
+            cache.sources_pending[frame] = false;
         }
 
         let planes = frustum_planes(view_proj);
@@ -514,7 +647,7 @@ impl Renderer3d {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
             device.cmd_push_constants(cmd, self.culling.instanced_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, push_bytes(push));
         }
-        for draw in &plan.draws {
+        for draw in plan.draws.iter() {
             let (vertices, indices, submeshes) = self.mesh(&draw.mesh)?;
             unsafe {
                 device.cmd_bind_vertex_buffers(cmd, 0, &[vertices], &[0]);
@@ -525,10 +658,12 @@ impl Renderer3d {
                 if material.factors.transmission > 0.0 {
                     continue;
                 }
+                self.skin_drawn |= material.skin;
                 let set = self.material_set(material)?;
                 let sets = [set, env, shadow, instance_set];
                 let command = draw.first_command as u64 + k as u64;
                 let mut masked = *push;
+                masked.model[0] = self.wind_time[0];
                 masked.material = alpha_mask_push(material.alpha_mask);
                 masked.material[2] = if super::shadow_vis_debug() { 1.0 } else { 0.0 };
                 unsafe {
@@ -556,17 +691,26 @@ impl Renderer3d {
         let mut list = DrawList::default();
         scene.draw_meshes(&mut list);
         let plan = self.plan_static_draws(frame.cmd, frame.frame_index, &list.items, view_proj)?;
+        self.motion_plan = Some((self.gfx.frame_serial(), plan.clone()));
         self.forward_plan = Some(ForwardPlan { plan, has_skinned: !list.skinned.is_empty() });
         Ok(())
     }
 
     /// Makes sure frame `frame` has buffers and sets for these counts, growing them if needed.
-    fn ensure_cull_frame(&mut self, frame: usize, instances: u32, buckets: u32, commands: u32) -> Result<()> {
+    /// The instance list's descriptor set (see mesh_instanced.vert) and the indirect commands of frame `frame`'s plan, and the
+    /// set's layout.
+    pub(super) fn plan_buffers(&self, frame: usize) -> Option<(vk::DescriptorSet, vk::Buffer, vk::DescriptorSetLayout)> {
+        let state = self.culling.frames.get(frame)?.as_ref()?;
+        Some((state.instance_set, state.commands.buffer, self.culling.instance_layout))
+    }
+
+    /// Makes sure frame `frame` has buffers big enough; true when it made new ones (empty).
+    fn ensure_cull_frame(&mut self, frame: usize, instances: u32, buckets: u32, commands: u32) -> Result<bool> {
         let fits = self.culling.frames[frame]
             .as_ref()
             .is_some_and(|f| f.instance_capacity >= instances && f.bucket_capacity >= buckets && f.command_capacity >= commands);
         if fits {
-            return Ok(());
+            return Ok(false);
         }
         let gfx = self.gfx.clone();
         let device = gfx.device().clone();
@@ -626,7 +770,7 @@ impl Renderer3d {
             }
         }
         self.culling.frames[frame] = Some(frame_buffers);
-        Ok(())
+        Ok(true)
     }
 }
 

@@ -1,0 +1,26 @@
+#version 450
+#define MS_LUT_BINDING 1
+#include "atmosphere.glsl"
+#include "sky_view.glsl"
+// Fills the sky-view table (see sky_view.glsl) from the frame's block, whenever the sky changes (see render3d/sky_render.rs).
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, rgba16f) uniform writeonly image2DArray table;
+
+layout(set = 0, binding = 2, std140) uniform SkyBlock {
+    SkyParams sky;
+} block;
+
+void main() {
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (id.x >= SKY_VIEW_W || id.y >= SKY_VIEW_H) {
+        return;
+    }
+    float horizon = sky_horizon(sky_misc(block.sky).w);
+    vec3 dir = sky_view_direction(id, horizon);
+    vec3 transmittance;
+    bool on_ground;
+    vec3 colour = sky_base(block.sky, dir, transmittance, on_ground);
+    imageStore(table, ivec3(id, 0), vec4(colour, 1.0));
+    imageStore(table, ivec3(id, 1), vec4(transmittance, 1.0));
+}

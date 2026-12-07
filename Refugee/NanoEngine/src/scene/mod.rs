@@ -11,6 +11,7 @@
 
 pub mod components;
 pub mod emitters;
+pub mod fx;
 pub mod graph;
 pub mod mesh;
 pub mod render;
@@ -19,8 +20,10 @@ pub mod gltf_import;
 pub mod rfmesh;
 pub mod rfscene;
 pub mod rfskel;
+pub mod ragdoll;
 pub mod skeletal;
 pub mod textures;
+pub mod water;
 
 pub use components::{
     CameraComponent, Component, LightComponent, LightData, LightKind, StaticMeshComponent,

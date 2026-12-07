@@ -12,7 +12,7 @@ import re
 
 import bpy
 
-from .collect import material_factors
+from .collect import _texture_path, material_factors
 
 # Kept in step with NanoEngine/src/scene/geonodes/mod.rs (SUPPORTED).
 SUPPORTED = {
@@ -308,6 +308,25 @@ class Library:
             files[file_name] = data
             fonts[name] = file_name
         materials = {}
+        textures = {}
+        for name in sorted(self.used["materials"]):
+            # A material whose colour is an image: the image goes with the export, and so do the maps named after it (its
+            # normal, roughness, emission ...), which the engine finds by name.
+            material = bpy.data.materials.get(name)
+            path = _texture_path(material, warnings) if material is not None else ""
+            if not path:
+                continue
+            folder, base = os.path.split(path)
+            stem = os.path.splitext(base)[0]
+            prefix = stem
+            for token in ("_BaseColor", "_Base_Color", "_Albedo", "_Diffuse", "_Color", "_Colour"):
+                if stem.lower().endswith(token.lower()):
+                    prefix = stem[: -len(token)]
+            for file in sorted(os.listdir(folder)):
+                if file.startswith(prefix + "_") or file == base:
+                    with open(os.path.join(folder, file), "rb") as source:
+                        files["textures/" + file] = source.read()
+            textures[name] = "textures/" + base
         original = scene.frame_current
         for name in sorted(self.used["materials"]):
             material = bpy.data.materials.get(name)
@@ -320,6 +339,7 @@ class Library:
         scene.frame_set(original)
         for name in self.used["materials"]:
             self.track(bpy.data.materials.get(name))
-        document = {"version": 1, "fonts": fonts, "materials": materials, "material_strength": self.strengths, "groups": self.groups}
+        document = {"version": 1, "fonts": fonts, "materials": materials, "material_strength": self.strengths, "groups": self.groups,
+                    "textures": textures}
         files["geonodes.json"] = (json.dumps(document, indent=1) + "\n").encode("utf-8")
         return files

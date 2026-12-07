@@ -1,0 +1,17 @@
+[engine] RefugeeEngine v0.1.0
+[engine] starting "Refugee Lab"
+[engine] window created: 1280x720 (Windowed)
+[vulkan] GPU: AMD Radeon RX 7700 XT (Vulkan 1.4.359)
+[vulkan] ray tracing: available
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[audio] Creative Labs Inc. / Software / OpenAL 1.1
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[engine] FPS: 752.8 (1.33 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 818.4 (1.22 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 890.2 (1.12 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 747.3 (1.34 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 748.1 (1.34 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 737.9 (1.36 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 797.8 (1.25 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 810.2 (1.23 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] close requested, shutting down

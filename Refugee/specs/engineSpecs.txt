@@ -327,6 +327,11 @@ lights per pixel (better with many lights; static meshes are GPU-culled). Same p
 Lighting model: PBR (metal/rough), an ambient pass (image-based light from the environment, plus
 world probes) and one additive pass per light. Shadows: section 12.
 Stats: renderer.shadow_cull_stats(), cull_stats(), directional_shadow_status().
+Wind sway (deferred static meshes): renderer.set_mesh_wind(&mesh, strength) marks a mesh (0 = still; about 1 for leaves),
+  and renderer.set_wind_time(now, previous) each frame before drawing moves it (previous: for motion vectors; pass now twice
+  on a camera cut). The offset (shaders/wind.glsl) depends only on the rest position and time, so touching parts stay
+  together; it grows with height from the node origin. Shadows are cast from the rest pose (the cached sun map stays
+  valid), culling bounds are not enlarged (keep the sway small) and skinned meshes do not sway.
 
 
 12. SHADOWS
@@ -349,6 +354,8 @@ The sun (directional, casts_shadows = true): three cascades around the camera (1
   ShadowView.distance), scrolled toroidally in whole texels so they do not shimmer; only newly
   exposed strips are redrawn. Pass scene_changed = true to update_directional_shadows when
   anything moved (redraws everything). PCF disk at lookup; cascades blend at their edges.
+  A window is drawn 3% wider than needed and kept while it covers the view without being over 8% too wide, so a zooming
+  lens (a changing field of view) does not redraw it every frame (dirshadow.rs, kept_extent).
 renderer.sun_volume(&scene) returns the sun's maps and parameters for the volumetric haze.
 
 
@@ -811,6 +818,32 @@ Screenshot: App::wants_screenshot / StateContext::request_screenshot -> on_scree
 Version::from_json(r#"{"major":0,"minor":1,"patch":0}"#).
 
 
+18b. THE PROFILER (nano_engine::profile)
+---------------------------------------
+NANO_PROFILE=1 turns it on (or profile::set_enabled(true)); off, a scope costs one atomic load. It measures about 1% of the frame.
+  CPU scope:   let _p = profile::scope("name");            timed until the guard drops (nests)
+  GPU scope:   let _p = profile::gpu(cmd, "name");         timestamp queries around what is recorded into cmd
+  both:        let _p = profile::both(cmd, "name");        the CPU time to record it and the GPU time to run it
+GPU timestamps are read back when the frame's slot comes round again (its fence has signalled), so nothing waits on the GPU.
+Already timed: the frame (update, post settings, wait for GPU, acquire, pre-draw, scene draw, post processing and each effect,
+overlay, submit), and in Renderer3d: sky cube and weather, skinning, point shadows, sun shadows, motion vectors, G-buffer, each
+lighting pass (ambient, point light, sun/moon light), sky draw, glass.
+Output: every NANO_PROFILE_INTERVAL seconds (2) a table of each scope's ms per frame, worst and calls per frame, GPU and CPU,
+nested. "wait for GPU" is the CPU idle on the GPU (GPU-bound when it is large). NANO_PROFILE_TRACE=file.json writes a timeline of
+NANO_PROFILE_TRACE_FRAMES (start,count; 300,120) for https://ui.perfetto.dev or chrome://tracing.
+
+18c. WHAT IS KEPT BETWEEN FRAMES (so unchanged work is not redone)
+-----------------------------------------------------------------
+Procedural sky: a sky-view lookup table (shaders/sky_view.comp) is remade only when the sky changes; the full screen draw
+samples it and adds the sun, moons and stars.
+G-buffer: the GPU-culled instanced draw plan is kept; only instances that moved are rewritten. Motion vectors draw from the same
+plan (each instance carries last frame's transform); only skinned and non-rasterized meshes are drawn one by one.
+Sun shadows: each cascade keeps a static map. Moving casters are put back from it tile by tile and redrawn, so static geometry
+is redrawn only when it changes or the cascade scrolls. NANO_SHADOW_FULL=1 redraws everything (the reference picture).
+Geometry nodes and curves: a node's mesh is remade only when its inputs, its materials' keyed strengths, its minimum line width
+(where that widens a line) or, for a graph that reads Scene Time, the frame has changed. A Math multiply by a constant zero is
+folded, so an effect turned all the way down does not count as reading the time.
+
 19. REFUGEELAB (THE TEST HARNESS)
 ---------------------------------
 Run target\release\refugee_lab.exe and pick a test from the menu, or start one directly with
@@ -973,6 +1006,19 @@ Test scenes: RefugeeLab/assets/testscenes (classroom2.glb CC0, polypizza_house/h
   keep it; see LICENSE-NOTE.txt for attributions). PBR texture sets: RefugeeLab/assets/pbr.
 
 
+19b. SKIN AND CUT-OUT HAIR
+--------------------------
+Skin: a material with a map named like its colour map but ending _Subsurface (or _SSS, _Thickness) is lit as skin; the map is
+how much light gets through it (white = thin: ears, nose wings, lips). Deferred path only (forward and ray traced draw it as
+ordinary PBR). Dual-lobe specular at F0 0.028, a slight wrap of the diffuse light, warm soft shadows, and sun light coming
+through thin parts. The map goes in the emission slot, so a skin material cannot also glow.
+Light under the skin is spread by a screen-space pass, post::SkinScattering ("Skin scattering"), first in the post chain: the
+normalized diffusion profile (Christensen-Burley), 24 samples, d = 1.3 / 0.6 / 0.35 mm for red / green / blue, over the lit
+colour less its specular light (kept in a skin pixel's alpha), divided by the skin's colour so pores stay sharp. It runs only
+in frames that drew skin, and leaves skin too small on screen to spread untouched.
+Cut-outs on characters: .rfskel version 3 stores each submesh's alpha cutoff (0 = opaque), as .rfmesh version 3 does; such a
+submesh is drawn two-sided. Used by the hair, beard and brow cards.
+
 20. KNOWN LIMITS / NOT DONE YET
 -------------------------------
   - Volumetrics: at most 4 point/spot lights (the first drawn ones), and only one sun.
@@ -988,3 +1034,11 @@ Test scenes: RefugeeLab/assets/testscenes (classroom2.glb CC0, polypizza_house/h
   - GI is screen-space only (no off-screen bounces); world probes are static (rebake on change).
   - glTF: no lights/skins/animations/cameras import.
   - Motion blur: a skinned mesh's previous pose is not kept (only object motion).
+
+
+ADDITIONS FOR GAMEPLAY
+----------------------
+Gamepad: input.gamepad() -> Gamepad { connected, left_stick, dpad, right_trigger, start, south }. The first pad only. No
+  library: Linux reads /dev/input/js*, Windows calls XInput (xinput1_4.dll).
+Animation blending: SkeletalMeshComponent::crossfade(name, seconds) starts a clip, blending from the pose now shown.
+Scene node properties: SceneNode::props holds a Blender object's rf_* custom properties (see BlenderXPort/README.md).

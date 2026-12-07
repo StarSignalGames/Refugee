@@ -313,15 +313,14 @@ vec3 moon_body(vec3 dir, SkyParams p, int j, vec3 transmittance) {
     return colour * transmittance;
 }
 
-// The sky in a direction: the atmosphere (under every sun), the ground below the horizon, the night glow and, if `bodies`, the
-// suns, the moons and the stars (the environment cube leaves them out: they are lights, or too small to light anything).
-vec3 sky_colour(SkyParams p, vec3 dir, bool bodies) {
+// The sky in a direction without the suns, moons and stars: the atmosphere (under every sun), the ground below the horizon and
+// the night glow; with the transmittance along the ray, and whether it ends on the ground. It changes smoothly with the
+// direction, so sky_view.comp tabulates it once per sky (see sky_view.glsl) and the sky draw reads the table.
+vec3 sky_base(SkyParams p, vec3 dir, out vec3 transmittance, out bool on_ground) {
     set_air(p);
     vec3 origin = vec3(0.0, PLANET_R + sky_misc(p).w, 0.0);
     int suns = int(sky_counts(p).x + 0.5);
     int moons = int(sky_counts(p).y + 0.5);
-    vec3 transmittance;
-    bool on_ground;
     vec3 colour = sky_atmosphere(p, origin, dir, 1e30, transmittance, on_ground);
     vec3 glow = sky_misc(p).z * vec3(0.5, 0.7, 1.0);
     if (on_ground) {
@@ -339,8 +338,15 @@ vec3 sky_colour(SkyParams p, vec3 dir, bool bodies) {
         vec3 radiance = sky_counts(p).z * (sunlight + ambient);
         return colour + transmittance * radiance;
     }
-    colour += glow;
-    if (bodies) {
+    return colour + glow;
+}
+
+// The suns, the moons and the stars seen in a direction above the horizon, added to the sky behind them (`colour`, from
+// sky_base, and its transmittance).
+vec3 sky_bodies(SkyParams p, vec3 dir, vec3 colour, vec3 transmittance) {
+    int suns = int(sky_counts(p).x + 0.5);
+    int moons = int(sky_counts(p).y + 0.5);
+    {
         // The suns' discs, reddened by the air in their way (the transmittance), darker at their edge.
         for (int i = 0; i < MAX_SUNS; i++) {
             if (i >= suns) {
@@ -364,7 +370,22 @@ vec3 sky_colour(SkyParams p, vec3 dir, bool bodies) {
         }
         // Stars show only against a dark sky.
         float brightness = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-        colour += star_field(dir, sky_stars(p), sky_extra(p).x) * sky_misc(p).x * transmittance * exp(-brightness * 60.0);
+        float stars = sky_misc(p).x * exp(-brightness * 60.0);
+        if (stars > 1e-6) {   // (in daylight they cannot show: skip them)
+            colour += star_field(dir, sky_stars(p), sky_extra(p).x) * stars * transmittance;
+        }
+    }
+    return colour;
+}
+
+// The sky in a direction: sky_base and, if `bodies`, the suns, the moons and the stars (the environment cube leaves them out:
+// they are lights, or too small to light anything).
+vec3 sky_colour(SkyParams p, vec3 dir, bool bodies) {
+    vec3 transmittance;
+    bool on_ground;
+    vec3 colour = sky_base(p, dir, transmittance, on_ground);
+    if (bodies && !on_ground) {
+        colour = sky_bodies(p, dir, colour, transmittance);
     }
     return colour;
 }

@@ -16,7 +16,8 @@ five seconds, and every shot starts on, or leads into, one of its phrases:
 
 The sun, sky and clouds are the engine's procedural sky, switched on in this scene (Scene properties > Refugee sky) and
 exported in scene.json; the scene also holds the
-geometry, the man (an armature, exported as .rfskel), the camera, the extra lights and the post settings. `cine.json`,
+geometry, the man (the player character, appended from scenes/Characters/Player/Player.blend and animated by
+introcine_player.py; exported as .rfskel), the camera, the extra lights and the post settings. `cine.json`,
 written beside the export, gives the game the cut times and the per-shot sun shadow distance and fog.
 
 Run:  blender -b --python BlenderXPort/scenes/make_introcine_scene.py      (with the Refugee Exporter enabled)
@@ -28,6 +29,7 @@ import math
 import os
 import random
 import shutil
+import sys
 
 import addon_utils
 import bpy
@@ -214,7 +216,7 @@ M = {
     "gold": material("City_Gold", (0.85, 0.48, 0.12), 0.22, 1.0),
     "window": material("City_Light", (0.3, 0.5, 0.6), 0.3, emission=(0.45, 0.85, 1.0), strength=2.2),
     "park": material("City_Park", (0.035, 0.14, 0.035), 0.9),
-    "water": material("City_Water", (0.015, 0.13, 0.19), 0.06, 0.85),
+    "water": material("City_Water", (0.004, 0.05, 0.14), 0.45, 0.0, emission=(0.03, 0.22, 0.55), strength=0.9),
     "plaza": material("City_Plaza", (0.34, 0.31, 0.25), 0.6),
     "mountain": material("Mountain", (0.045, 0.095, 0.15), 0.95),
     "planet": material("Planet", (0.28, 0.12, 0.08), 0.9, emission=(0.40, 0.15, 0.10), strength=0.22),
@@ -730,58 +732,20 @@ motes()
 
 
 # ================================================================ the city
-def tower_mesh(name, kind):
-    b = Builder()
-    if kind == 0:      # a needle with rings
-        b.lathe([(11, 0), (8, 12), (6.2, 50), (5.4, 100), (4.0, 128), (1.2, 150), (0.2, 185)], "ivory", 20)
-        for z, r in [(48, 12), (86, 10), (116, 8)]:
-            b.lathe([(5.0, z - 1.5), (r, z), (r, z + 1.2), (5.0, z + 2.2)], "pearl", 24)
-            b.lathe([(r + 0.12, z + 0.25), (r + 0.12, z + 0.9)], "window", 24)
-        for z in (20, 30, 60, 70, 100):
-            b.lathe([(7.4 - z * 0.022, z), (7.4 - z * 0.022, z + 3.0)], "glass", 20)
-    elif kind == 1:    # a twisted glass spire
-        profile = [(11 - 7 * (k / 20) ** 1.3 + math.sin(k / 20 * math.pi) * 2.5, k * 6.0) for k in range(21)]
-        b.lathe(profile, "glass", 7, twist=0.017)
-        for k in range(2, 20, 3):
-            r, z = profile[k]
-            b.lathe([(r + 0.6, z), (r + 0.6, z + 0.9)], "ivory", 7, twist=0.017)
-        b.lathe([(profile[-1][0], 120), (0.15, 148)], "gold", 7)
-    elif kind == 2:    # a sail: two curved blades with a lit core
-        for sign in (-1, 1):
-            rows = []
-            for k in range(17):
-                t = k / 16
-                w = 13 * (1 - t ** 2.2) + 0.4
-                bulge = sign * (3.5 + math.sin(t * math.pi) * 3.0) * (1 - t * 0.8)
-                rows.append([(w * math.cos(a), bulge + sign * math.sin(a) * 2.0 * (1 - t), t * 120) for a in (i / 18 * math.tau for i in range(18))])
-            b.grid(rows, "pearl")
-        b.lathe([(2.2, 0), (2.0, 90), (0.2, 105)], "window", 10)
-    elif kind == 3:    # a mushroom: a stem carrying garden discs
-        b.lathe([(9, 0), (4.0, 14), (3.0, 66), (4.5, 80)], "ivory", 18)
-        for z, r in [(36, 15), (58, 19), (80, 24)]:
-            b.lathe([(3.0, z - 7), (r * 0.6, z - 3), (r, z), (r, z + 1.6), (r - 1.5, z + 2.0)], "ivory", 28)
-            b.lathe([(r - 1.5, z + 2.0), (r * 0.5, z + 2.6), (0.5, z + 2.8)], "park", 28)
-            b.lathe([(r + 0.15, z + 0.3), (r + 0.15, z + 1.1)], "window", 28)
-        b.lathe([(7, 82), (6, 88), (3, 94), (0.2, 97)], "glass", 18)
-    elif kind == 4:    # a dome
-        b.lathe([(math.cos(t) * 20, math.sin(t) * 15) for t in (k / 10 * math.pi / 2 for k in range(10))] + [(0.3, 15.2)], "glass", 28)
-        b.lathe([(22, 0), (22, 2.2), (20.2, 2.6)], "ivory", 28)
-        b.lathe([(22.2, 0.8), (22.2, 1.5)], "window", 28)
-        b.lathe([(1.0, 14.5), (0.6, 22), (0.1, 27)], "gold", 8)
-    else:              # a stepped garden tower
-        z, r = 0.0, 13.0
-        for step in range(5):
-            h = 17 - step * 1.5
-            b.lathe([(r, z), (r * 0.94, z + h)], "ivory", 6)
-            b.lathe([(r * 0.965, z + h * 0.35), (r * 0.95, z + h * 0.65)], "window" if step % 2 else "glass", 6)
-            b.lathe([(r * 0.94, z + h), (r * 1.04, z + h + 0.8), (r * 0.7, z + h + 1.4)], "park", 6)
-            z += h + 1.2
-            r *= 0.75
-        b.lathe([(r, z), (0.2, z + 16)], "gold", 6)
-    return b.mesh(name, smooth_faces=kind != 5)
+# Near the ridge, real towers (city_towers.py: twelve designs with tileable PBR facades); beyond, flat cards carrying the same
+# towers rendered into an impostor atlas (make_city_impostors.py, run it first), sprawling off to the mountains.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import city_towers  # noqa: E402
 
-
-towers = [tower_mesh(f"Tower_{k}", k) for k in range(6)]
+_before_city = random.getstate()     # restored after the city: what follows (mountains, groves, flyers) stays as it was
+CITY_ASSETS = os.path.join(ROOT, "scenes", "CityAssets")
+for file in os.listdir(os.path.join(CITY_ASSETS, "textures")):
+    shutil.copyfile(os.path.join(CITY_ASSETS, "textures", file), os.path.join(TEXTURES, file))
+CITY = city_towers.materials(TEXTURES)
+towers = [city_towers.build(k, CITY) for k in range(len(city_towers.DESIGNS))]
+NEEDLE, TWISTED, SAIL, MUSHROOM, DOME, STEPPED, TWINS, HALO, SLAB, CLUSTER, ANTENNA, TERRACED, HELIX, HOURGLASS, TRIAD, ARCH, \
+    CRYSTAL, PODS, GRAND_DOME, BLADE, CRESCENT, GARDEN_HILL, HALL, FINS, PLATFORM, ORBS, LATTICE = range(27)
+FAR_SCALE = 3.0       # how far the far city (and the mountains beyond it) reaches, against the first city's 900 m
 
 
 def add_tower(kind, x, y, scale, z_scale=1.0, label="City"):
@@ -790,31 +754,129 @@ def add_tower(kind, x, y, scale, z_scale=1.0, label="City"):
                (0, 0, random.uniform(0, math.tau)), (scale, scale, scale * z_scale))
 
 
-# the landmarks, composed for the view from the ridge
-add_tower(0, 6, 330, 1.45, 1.05, "Spire")
-add_tower(1, -62, 292, 1.05, 1.1)
-add_tower(2, 78, 300, 1.15)
-add_tower(3, -128, 262, 1.05)
-add_tower(1, 138, 350, 1.1, 1.2)
-add_tower(5, -30, 232, 0.85)
-add_tower(3, 48, 220, 0.7)
-add_tower(0, -190, 380, 1.1)
-add_tower(2, 205, 400, 1.2)
-add_tower(4, 14, 190, 0.9)
-add_tower(4, -92, 188, 0.75)
-add_tower(4, 112, 232, 0.8)
-
+OX, OY = -122.0, -40.0           # the title picture's city, moved to stand round the spire the cinematic's camera is aimed at
+# The city of the title picture: not a field of towers but a handful of great, different buildings, grouped. A tall back rank of
+# slender silver spires of different shapes and heights; a middle rank of arches, orbs and fins; on the shore in front, a glass dome
+# flanked by long halls and garden terraces; low gardens and a few small pavilions between, with groves. Each stands apart, so
+# each is seen whole, and the skyline rises to a centre and falls away on both sides.
+LANDMARKS = [
+    # back rank (tall)
+    (NEEDLE, 128, 410, 1.7), (BLADE, 62, 384, 1.35), (BLADE, 198, 396, 1.45), (LATTICE, 262, 372, 1.15), (HELIX, 160, 352, 1.25),
+    (TWISTED, 22, 360, 1.2), (TWINS, 312, 392, 1.1), (HALO, -22, 428, 1.15), (ANTENNA, 232, 436, 1.3), (TRIAD, 96, 346, 1.1),
+    (HOURGLASS, 208, 340, 1.0), (SAIL, -64, 344, 1.0),
+    # middle rank
+    (CRESCENT, 150, 300, 1.25), (ORBS, 44, 296, 0.95), (FINS, 280, 308, 1.0), (STEPPED, 6, 306, 0.8), (TERRACED, -96, 330, 0.9),
+    (ARCH, 330, 330, 0.9), (CRYSTAL, -130, 360, 0.8),
+    # the shore
+    (GRAND_DOME, 150, 236, 1.05), (HALL, 52, 214, 0.95), (PLATFORM, 262, 244, 0.8), (GARDEN_HILL, -36, 244, 1.05),
+    (GARDEN_HILL, 340, 252, 0.85), (DOME, 96, 252, 0.55), (MUSHROOM, -100, 280, 0.8), (PODS, 218, 262, 0.6), (DOME, 330, 280, 0.6),
+]
 taken = []
-for _ in range(2000):
-    if len(taken) >= 150:
+for kind, x, y, size in LANDMARKS:
+    x, y = x + OX, y + OY
+    add_tower(kind, x, y, size, 1.0, "Spire" if kind == NEEDLE else "City")
+    taken.append((x, y))
+# low pavilions and gardens between them (never tall), well spaced
+LOW = [HALL, PLATFORM, GARDEN_HILL, DOME, MUSHROOM, TERRACED, PODS, STEPPED, ORBS]
+for _ in range(4000):
+    if len(taken) >= len(LANDMARKS) + 34:
         break
-    x, y = random.uniform(-380, 380), random.uniform(150, 560)
-    if any(math.hypot(x - a, y - b) < 27 for a, b in taken):
+    x, y = random.uniform(-190, 380) + OX, random.uniform(205, 440) + OY
+    if any(math.hypot(x - a, y - c) < 42 for a, c in taken):
         continue
     taken.append((x, y))
-    kind = random.choices(range(6), weights=[2, 2, 2, 1, 4, 3])[0]
-    near = smooth((y - 150) / 220)
-    add_tower(kind, x, y, random.uniform(0.3, 0.55) + near * 0.25, random.uniform(0.7, 1.15))
+    add_tower(random.choice(LOW), x, y, random.uniform(0.22, 0.4) * (1.4 - 0.5 * smooth((y - 205) / 235)), random.uniform(0.8, 1.2))
+
+
+def city_impostors():
+    """The far city: one card per tower, standing on the valley floor and turned to face the ridge."""
+    layout = json.load(open(os.path.join(CITY_ASSETS, "impostors.json")))
+    cols, rows, cells = layout["cols"], layout["rows"], layout["cells"]
+    m = bpy.data.materials.new("City_Impostor")
+    m.use_nodes = True
+    t = m.node_tree
+    p = next(n for n in t.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+    image = t.nodes.new("ShaderNodeTexImage")
+    image.image = bpy.data.images.load(os.path.join(TEXTURES, "CityImpostors_BaseColor.png"))
+    t.links.new(image.outputs["Color"], p.inputs["Base Color"])
+    t.links.new(image.outputs["Alpha"], p.inputs["Alpha"])         # a cut-out (the exporter writes its cutoff)
+    p.inputs["Base Color"].default_value = (1, 1, 1, 1)
+    p.inputs["Metallic"].default_value = 1.0                       # its maps (found by name) carry the values
+    p.inputs["Roughness"].default_value = 1.0
+    p.inputs["Emission Color"].default_value = (1, 1, 1, 1)
+    p.inputs["Emission Strength"].default_value = 2.0
+    verts, faces, uvs = [], [], []
+    rng = random.Random(91)
+    reach = 870 * FAR_SCALE * 0.97
+    spots, grid, cell = [], {}, 60.0
+
+    def spacing(x, y):
+        return 130.0 * (1.0 + 1.0 * smooth((math.hypot(x, y - 10) - 500) / 2000))
+
+    tries = 0
+    while tries < 400000 and len(spots) < 700:
+        tries += 1
+        x, y = rng.uniform(-reach, reach), rng.uniform(150, reach)
+        inside = math.hypot(x, (y - 180) * 1.05) < 840 * FAR_SCALE * 0.87
+        outside_near = y > 485 or abs(x) > 405
+        if not (inside and outside_near):
+            continue
+        gap = spacing(x, y)
+        gx, gy = int(x // cell), int(y // cell)
+        if any(math.hypot(x - a, y - b) < gap for dx in (-1, 0, 1) for dy in (-1, 0, 1) for a, b in grid.get((gx + dx, gy + dy), ())):
+            continue
+        spots.append((x, y))
+        grid.setdefault((gx, gy), []).append((x, y))
+    for x, y in spots:
+        cell = cells[rng.randrange(len(cells))]
+        far = smooth((math.hypot(x, y - 10) - 450) / 2000)
+        scale = rng.uniform(0.35, 0.65) + far * 0.75
+        w, h = cell["width"] * scale, cell["height"] * scale * rng.uniform(0.85, 1.15)
+        d = Vector((0 - x, 10 - y, 0)).normalized()
+        right = Vector((-d.y, d.x, 0))                             # turned so the card's front looks along d
+        base = Vector((x, y, VALLEY - 1.5)) + right * (cell["offset_x"] * scale)
+        k = len(verts)
+        verts += [base - right * (w / 2), base + right * (w / 2), base + right * (w / 2) + Vector((0, 0, h)),
+                  base - right * (w / 2) + Vector((0, 0, h))]
+        faces.append([k, k + 1, k + 2, k + 3])
+        u0, u1 = cell["col"] / cols, (cell["col"] + 1) / cols
+        v0, v1 = cell["row"] / rows, (cell["row"] + 1) / rows
+        uvs.append([(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+    mesh = bpy.data.meshes.new("CityImpostors")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(m)
+    layer = mesh.uv_layers.new(name="UVMap")
+    for poly, uv in zip(mesh.polygons, uvs):
+        for loop, value in zip(poly.loop_indices, uv):
+            layer.data[loop].uv = value
+    add_object("CityImpostors", mesh)
+    print(f"INTROCINE city: {len(taken)} towers, {len(spots)} impostor cards")
+
+
+city_impostors()
+
+
+def _replay_first_city():
+    """Draws the random numbers the first version of the city drew (12 landmarks, then up to 150 towers), so what follows the
+    city (the mountains, the groves, the flyers) comes out as it always has."""
+    random.setstate(_before_city)
+    for _ in range(12):
+        random.uniform(0, math.tau)
+    placed = []
+    for _ in range(2000):
+        if len(placed) >= 150:
+            break
+        x, y = random.uniform(-380, 380), random.uniform(150, 560)
+        if any(math.hypot(x - a, y - b) < 27 for a, b in placed):
+            continue
+        placed.append((x, y))
+        random.choices(range(6), weights=[2, 2, 2, 1, 4, 3])
+        random.uniform(0.3, 0.55)
+        random.uniform(0.7, 1.15)
+        random.uniform(0, math.tau)
+
+
+_replay_first_city()
 
 
 def city_floor():
@@ -840,16 +902,19 @@ city_floor()
 
 def bridges():
     b = Builder()
-    spans = [((6, 330, 40), (-62, 292, 24)), ((6, 330, 40), (78, 300, 30)), ((-62, 292, 48), (-128, 262, 36)),
-             ((78, 300, 52), (138, 350, 66)), ((6, 330, 86), (-62, 292, 76))]
+    ox, oy = -122.0, -40.0
+    spans = [((150, 236, 30), (52, 214, 20)), ((150, 300, 60), (44, 296, 50)), ((150, 300, 60), (280, 308, 50)),
+             ((128, 410, 50), (62, 384, 50)), ((128, 410, 50), (198, 396, 50)), ((160, 352, 40), (96, 346, 40)),
+             ((262, 244, 24), (150, 236, 24))]
+    spans = [((a[0] + ox, a[1] + oy, a[2]), (c[0] + ox, c[1] + oy, c[2])) for a, c in spans]
     for a, c in spans:
         a, c = Vector((a[0], a[1], VALLEY + a[2])), Vector((c[0], c[1], VALLEY + c[2]))
         points = [a.lerp(c, t) + Vector((0, 0, math.sin(t * math.pi) * 9)) for t in (k / 16 for k in range(17))]
         b.tube(points, [1.1] * 17, "ivory", 8)
-        b.tube([p + Vector((0, -1.05, 0.2)) for p in points], [0.22] * 17, "window", 4)
+        b.tube([p + Vector((0, -1.7, 0.3)) for p in points], [0.25] * 17, "window", 4)
     # great rings floating over the centre
-    for radius, height, tube_r, key in [(34, 232, 1.5, "ivory"), (35.8, 232, 0.35, "window"), (21, 252, 0.9, "gold")]:
-        pts = [(6 + math.cos(a) * radius, 330 + math.sin(a) * radius, VALLEY + height) for a in (i / 64 * math.tau for i in range(65))]
+    for radius, height, tube_r, key in [(34, 232, 1.5, "ivory"), (36.6, 232, 0.4, "window"), (21, 252, 0.9, "gold")]:
+        pts = [(6 + math.cos(a) * radius, 370 + math.sin(a) * radius, VALLEY + height) for a in (i / 64 * math.tau for i in range(65))]
         b.tube(pts, [tube_r] * 65, key, 8)
     add_object("Bridges", b.mesh("Bridges"))
 
@@ -857,13 +922,42 @@ def bridges():
 bridges()
 
 
+def far_ground():
+    """The valley floor beyond the terrain's own edge (x +-900, y 900), out under the far city and the mountains: it meets
+    the terrain at its edges and does not overlap it."""
+    b = Builder()
+    edge, out, z = 900.0, 4200.0, VALLEY
+    for (x0, x1, y0, y1) in ((-out, out, edge, out), (edge, out, -out, edge), (-out, -edge, -out, edge)):
+        quad = [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+        b.verts.extend(Vector(p) for p in quad)
+        k = len(b.verts) - 4
+        b.faces.append([k, k + 1, k + 2, k + 3])
+        b.mats.append(b.slot("park"))
+        b.uvs.append([(p[0] / 30, p[1] / 30) for p in quad])
+    add_object("FarGround", b.mesh("FarGround"))
+
+
+far_ground()
+
+
+def lake():
+    """The lake between the ridge and the city, as in the main menu's picture."""
+    b = Builder()
+    z = VALLEY + 0.8
+    b.face([(-1400, 28, z), (1400, 28, z), (1400, 186, z), (-1400, 186, z)], "water", [(0, 0), (1, 0), (1, 1), (0, 1)])
+    add_object("Lake", b.mesh("Lake"))
+
+
+lake()
+
+
 def mountains():
     b = Builder()
     for _ in range(38):
         a = random.uniform(0.02, math.pi - 0.02)
-        r = random.uniform(760, 1000)
+        r = random.uniform(760, 1000) * FAR_SCALE              # beyond the far city
         centre = (math.cos(a) * r, 180 + math.sin(a) * r * 0.85, VALLEY - 4)
-        radius, height = random.uniform(110, 240), random.uniform(60, 185)
+        radius, height = random.uniform(110, 240) * FAR_SCALE * 0.8, random.uniform(60, 185) * FAR_SCALE * 0.75
         rows = []
         seed = random.uniform(0, 100)
         for k in range(8):
@@ -884,9 +978,44 @@ mountains()
 # groves between the buildings
 for i in range(260):
     x, y = random.uniform(-330, 330), random.uniform(68, 330)
-    if 98 < y - math.sin(x * 0.011) * 22 < 146:
+    if y < 190:                      # the lake is in front of the city
         continue
     place(random.choice(["tree", "tree", "palm"]), x, y, random.uniform(0.7, 1.3), z=VALLEY - 0.5)
+
+# the greening of the city: groves of trees with palms and ferns, flower beds and mossy rocks, standing round and between the
+# buildings (each clear of them), so the towers rise out of gardens
+def city_greens(min_y):
+    state = random.getstate()
+    rng = random.Random(404)
+    xs, ys = [t[0] for t in taken], [t[1] for t in taken]
+    x0, x1, y0, y1 = min(xs) - 70, max(xs) + 70, max(min(ys) - 30, min_y), max(ys) + 50
+
+    def clear(x, y, r):
+        return all(math.hypot(x - a, y - b) > r for a, b in taken)
+
+    for _ in range(260):
+        cx, cy = rng.uniform(x0, x1), rng.uniform(y0, y1)
+        spread = rng.uniform(14, 30)
+        for _ in range(rng.randint(9, 20)):
+            x, y = cx + rng.gauss(0, spread * 0.55), cy + rng.gauss(0, spread * 0.55)
+            if y > min_y and clear(x, y, 34):
+                place(rng.choice(["tree", "tree", "palm"]), x, y, rng.uniform(3.2, 6.0), z=VALLEY - 0.5)
+        for _ in range(rng.randint(8, 18)):
+            x, y = cx + rng.gauss(0, spread * 0.7), cy + rng.gauss(0, spread * 0.7)
+            if y > min_y and clear(x, y, 32):
+                place(rng.choice(["broad", "broad", "fern"]), x, y, rng.uniform(5.0, 9.0), z=VALLEY - 0.5)
+        for _ in range(rng.randint(0, 4)):
+            x, y = cx + rng.gauss(0, spread * 0.5), cy + rng.gauss(0, spread * 0.5)
+            if y > min_y and clear(x, y, 32):
+                place("flower", x, y, rng.uniform(3.5, 6.0), z=VALLEY - 0.5)
+        if rng.random() < 0.35:
+            x, y = cx + rng.gauss(0, spread * 0.4), cy + rng.gauss(0, spread * 0.4)
+            if y > min_y and clear(x, y, 34):
+                place("rock", x, y, rng.uniform(3.0, 7.0), z=VALLEY - 0.5)
+    random.setstate(state)
+
+
+city_greens(150)
 
 
 def planet():
@@ -906,7 +1035,47 @@ def planet():
     return add_object("Planet", b.mesh("Planet"), (-1150, 3300, 1220), (math.radians(14), math.radians(-24), 0))
 
 
-planet()
+def world_texture(name, seed, tint_a, tint_b, craters):
+    """A blue, cratered world: soft continents of two tints, with craters (dark floors, bright rims) over them."""
+    w, h = 1024, 512
+    base = fbm(w, 8, seed, 6)[:h, :]
+    rgb = colour_by(base * 1.5 - 0.25, [(0.0, tint_a), (1.0, tint_b)])
+    rng = numpy.random.default_rng(seed)
+    u = numpy.linspace(0, 1, w)[None, :].repeat(h, 0)
+    v = numpy.linspace(0, 1, h)[:, None].repeat(w, 1)
+    for _ in range(craters):
+        cu, cv, r = rng.random(), 0.1 + 0.8 * rng.random(), 0.006 + rng.random() ** 3 * 0.05
+        d = numpy.hypot((u - cu + 0.5) % 1.0 - 0.5, (v - cv) * 2.0) / r
+        rgb = rgb * (1 - 0.35 * numpy.clip(1.2 - d, 0, 1)[..., None]) + 0.12 * numpy.exp(-((d - 1.05) / 0.12) ** 2)[..., None]
+    return save_image(name, rgb)
+
+
+world_a = world_texture("World_BaseColor", 61, (0.06, 0.14, 0.34), (0.22, 0.42, 0.72), 90)
+world_b = world_texture("Moon_BaseColor", 62, (0.10, 0.18, 0.30), (0.30, 0.46, 0.66), 30)
+M["world"] = material("World", rough=0.85, emission=(0.10, 0.22, 0.45), strength=0.35, texture=world_a)
+M["moon"] = material("Moonlet", rough=0.85, emission=(0.12, 0.2, 0.38), strength=0.3, texture=world_b)
+
+
+def sphere_object(name, key, radius, location):
+    b = Builder()
+    rows = [[(math.cos(a) * math.cos(math.pi * k / 40 - math.pi / 2) * radius,
+              math.sin(a) * math.cos(math.pi * k / 40 - math.pi / 2) * radius,
+              math.sin(math.pi * k / 40 - math.pi / 2) * radius)
+             for a in (i / 64 * math.tau for i in range(65))] for k in range(41)]
+    start = len(b.verts)
+    n = 65
+    for row in rows:
+        b.verts.extend(Vector(p) for p in row)
+    slot = b.slot(key)
+    for r in range(40):
+        for i in range(64):
+            b.faces.append([start + r * n + i, start + r * n + i + 1, start + (r + 1) * n + i + 1, start + (r + 1) * n + i])
+            b.mats.append(slot)
+            b.uvs.append([(i / 64, r / 40), ((i + 1) / 64, r / 40), ((i + 1) / 64, (r + 1) / 40), (i / 64, (r + 1) / 40)])
+    return add_object(name, b.mesh(name), location, (math.radians(70), 0, math.radians(30)))
+
+
+sphere_object("World", "world", 820.0, (-1150, 3300, 1220))
 
 
 def moonlet():
@@ -915,18 +1084,13 @@ def moonlet():
     add_object("Moonlet", b.mesh("Moonlet"), (520, 3300, 1620))
 
 
-moonlet()
+sphere_object("Moonlet", "moon", 95.0, (520, 3300, 1620))
 
 
 def flyers():
-    """Craft gliding between the towers."""
-    b = Builder()
-    b.ball((0, 0, 0), (1.1, 3.4, 0.55), "ivory", 14, 8)
-    b.ball((0, 0.8, 0.35), (0.7, 1.4, 0.42), "glass", 12, 6)
-    for s in (-1, 1):
-        b.face([(0, 0.4, 0), (s * 3.2, -2.0, -0.1), (s * 3.0, -2.6, -0.1), (0, -1.4, 0)], "pearl")
-        b.ball((s * 0.7, -3.0, 0), (0.28, 0.28, 0.28), "window", 8, 6)
-    mesh = b.mesh("Flyer")
+    """Craft gliding between the towers: the city's detailed flying car (flying_car.py, shared with the main menu)."""
+    import flying_car
+    mesh = flying_car.build("Flyer")
 
     def fly(name, a, c, t0, t1, scale):
         a, c = Vector(a), Vector(c)
@@ -951,395 +1115,13 @@ flyers()
 
 
 # ================================================================ the man
-# He is modelled standing, facing +Y, arms held a little away from the body, so +X is his right.
-J = {  # joint positions
-    "hips": (0, 0, 0.98), "spine": (0, 0, 1.10), "chest": (0, 0, 1.28), "neck": (0, 0, 1.50), "head": (0, 0.005, 1.59),
-    "crown": (0, 0.005, 1.80),
-}
-for s, side in ((1, "R"), (-1, "L")):
-    J.update({
-        f"shoulder{side}": (s * 0.19, 0, 1.435), f"elbow{side}": (s * 0.34, -0.012, 1.175), f"wrist{side}": (s * 0.475, 0.012, 0.935),
-        f"tip{side}": (s * 0.545, 0.025, 0.81), f"hip{side}": (s * 0.095, 0, 0.95), f"knee{side}": (s * 0.12, 0.014, 0.52),
-        f"ankle{side}": (s * 0.14, -0.012, 0.09), f"toe{side}": (s * 0.15, 0.17, 0.03),
-    })
+# The player character (scenes/Characters/Player/Player.blend, built by make_player_character.py), appended, with his
+# performance (introcine_player.py). Nothing above draws on the random numbers after this point, so the jungle and the
+# city come out the same whatever he does.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import introcine_player  # noqa: E402
 
-BONES = [  # name, head, tail, parent, radius used for the skin weights
-    ("hips", "hips", "spine", None, 0.14), ("spine", "spine", "chest", "hips", 0.135), ("chest", "chest", "neck", "spine", 0.16),
-    ("neck", "neck", "head", "chest", 0.06), ("head", "head", "crown", "neck", 0.10),
-]
-for side in "RL":
-    BONES += [
-        (f"upperarm.{side}", f"shoulder{side}", f"elbow{side}", "chest", 0.065),
-        (f"forearm.{side}", f"elbow{side}", f"wrist{side}", f"upperarm.{side}", 0.05),
-        (f"hand.{side}", f"wrist{side}", f"tip{side}", f"forearm.{side}", 0.04),
-        (f"thigh.{side}", f"hip{side}", f"knee{side}", "hips", 0.085),
-        (f"shin.{side}", f"knee{side}", f"ankle{side}", f"thigh.{side}", 0.065),
-        (f"foot.{side}", f"ankle{side}", f"toe{side}", f"shin.{side}", 0.055),
-    ]
-
-
-def man_body():
-    """The body as overlapping forms, fused into one skin by a voxel remesh."""
-    b = Builder()
-
-    def limb(points, radii):
-        pts = [Vector(p) for p in points]
-        b.tube(pts, radii, "shirt", 14)
-        for p, r in ((pts[0], radii[0]), (pts[-1], radii[-1])):
-            b.ball(p, (r, r, r), "shirt", 14, 8)
-
-    def torso(rows):
-        grid = []
-        for z, w, d, y in rows:
-            grid.append([(math.cos(a) * w, y + math.sin(a) * d, z) for a in (i / 20 * math.tau for i in range(20))])
-        b.grid(grid, "shirt")
-        for z, w, d, y in (rows[0], rows[-1]):
-            b.ball((0, y, z), (w, d, 0.03), "shirt", 20, 6)
-
-    torso([(0.90, 0.145, 0.095, 0), (0.99, 0.16, 0.11, 0), (1.09, 0.135, 0.095, 0), (1.20, 0.152, 0.108, 0.005),
-           (1.33, 0.185, 0.125, 0.008), (1.42, 0.19, 0.11, 0), (1.47, 0.13, 0.08, -0.005)])
-    limb([(0, -0.005, 1.44), J["head"]], [0.058, 0.052])
-    for side in "RL":
-        s = 1 if side == "R" else -1
-        limb([(s * 0.08, -0.005, 1.43), J[f"shoulder{side}"]], [0.065, 0.068])
-        mid = Vector(J[f"shoulder{side}"]).lerp(Vector(J[f"elbow{side}"]), 0.45)
-        limb([J[f"shoulder{side}"], mid, J[f"elbow{side}"]], [0.064, 0.055, 0.045])
-        mid = Vector(J[f"elbow{side}"]).lerp(Vector(J[f"wrist{side}"]), 0.3)
-        limb([J[f"elbow{side}"], mid, J[f"wrist{side}"]], [0.045, 0.047, 0.029])
-        wrist, tip = Vector(J[f"wrist{side}"]), Vector(J[f"tip{side}"])
-        limb([wrist, wrist.lerp(tip, 0.55), tip], [0.029, 0.038, 0.018])
-        limb([wrist.lerp(tip, 0.2), wrist.lerp(tip, 0.5) + Vector((-s * 0.012, 0.052, 0.0))], [0.019, 0.012])
-        hip, knee, ankle = Vector(J[f"hip{side}"]), Vector(J[f"knee{side}"]), Vector(J[f"ankle{side}"])
-        limb([hip, hip.lerp(knee, 0.5), knee], [0.09, 0.073, 0.056])
-        limb([knee, knee.lerp(ankle, 0.35), ankle + Vector((0, 0, 0.11))], [0.056, 0.058, 0.05])
-        limb([ankle + Vector((0, 0, 0.17)), ankle + Vector((0, -0.005, -0.01))], [0.062, 0.06])
-        limb([ankle + Vector((0, -0.02, -0.035)), Vector(J[f"toe{side}"]) + Vector((0, 0, 0.022))], [0.058, 0.048])
-
-    raw = add_object("ManRaw", b.mesh("ManRaw"))
-    for slot in range(len(raw.data.materials)):
-        raw.data.materials[slot] = M["shirt"]
-    bpy.context.view_layer.objects.active = raw
-    raw.select_set(True)
-    modifier = raw.modifiers.new("Remesh", "REMESH")
-    modifier.mode, modifier.voxel_size, modifier.use_smooth_shade = "VOXEL", 0.0095, True
-    smoother = raw.modifiers.new("Smooth", "SMOOTH")
-    smoother.factor, smoother.iterations = 0.55, 5
-    reduce = raw.modifiers.new("Decimate", "DECIMATE")
-    reduce.ratio = 0.85
-    mesh = bpy.data.meshes.new_from_object(raw.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(raw, do_unlink=True)
-    return mesh
-
-
-def segment_distance(p, a, b):
-    ab = b - a
-    t = min(max((p - a).dot(ab) / ab.length_squared, 0.0), 1.0)
-    return (p - (a + ab * t)).length
-
-
-def clothe(mesh):
-    """Gives each face of the skin the material of what is worn there."""
-    order = ["shirt", "jacket", "pants", "boots", "skin", "belt"]
-    mesh.materials.clear()
-    for key in order:
-        mesh.materials.append(M[key])
-    arms = [(Vector(J[f"shoulder{s}"]), Vector(J[f"elbow{s}"]), Vector(J[f"wrist{s}"]), Vector(J[f"tip{s}"])) for s in "RL"]
-    for poly in mesh.polygons:
-        p = poly.center
-        on_arm = None
-        for shoulder, elbow, wrist, tip in arms:
-            d = min(segment_distance(p, shoulder, elbow), segment_distance(p, elbow, wrist), segment_distance(p, wrist, tip))
-            if d < 0.085 and abs(p.x) > 0.175:
-                on_arm = (wrist - elbow).normalized(), wrist
-        if on_arm:
-            axis, wrist = on_arm
-            key = "skin" if (p - wrist).dot(axis) > -0.025 else "jacket"
-        elif p.z < 0.27:
-            key = "boots"
-        elif p.z < 0.975:
-            key = "pants"
-        elif p.z < 1.025:
-            key = "belt"
-        elif p.z > 1.505 or (p.z > 1.47 and math.hypot(p.x, p.y) < 0.062):
-            key = "skin"
-        elif abs(p.x) < 0.018 + max(p.z - 1.18, 0) * 0.2 and p.y > 0.03:
-            key = "shirt"       # the open front of his jacket
-        else:
-            key = "jacket"
-        poly.material_index = order.index(key)
-
-
-def man_head():
-    """The head's features: separate forms that follow the head bone."""
-    b = Builder()
-    b.ball((0, 0.008, 1.668), (0.086, 0.102, 0.112), "skin", 28, 20)
-    b.ball((0, 0.028, 1.614), (0.064, 0.064, 0.046), "skin", 20, 12)      # jaw
-    b.ball((0, 0.108, 1.655), (0.015, 0.022, 0.017), "skin", 10, 8)       # nose
-    b.tube([(0, 0.098, 1.69), (0, 0.112, 1.66)], [0.008, 0.012], "skin", 8)
-    b.ball((0, 0.091, 1.619), (0.023, 0.009, 0.0065), "lip", 12, 6)
-    for s in (-1, 1):
-        b.ball((s * 0.032, 0.0945, 1.677), (0.015, 0.007, 0.008), "white", 12, 8)
-        b.ball((s * 0.031, 0.1005, 1.677), (0.0062, 0.003, 0.0062), "eye", 10, 8)
-        b.tube([(s * 0.013, 0.103, 1.696), (s * 0.036, 0.103, 1.701), (s * 0.058, 0.087, 1.695)], [0.004, 0.0055, 0.003], "hair", 6)
-        b.ball((s * 0.088, 0.0, 1.662), (0.011, 0.02, 0.03), "skin", 10, 8)  # ears
-    # hair: a cap over the top and back of the skull, with tufts
-    rows = []
-    for k in range(10):
-        row = []
-        for i in range(32):
-            a = i / 32 * math.tau
-            # from the nape, over the ears, to the line of the forehead
-            side = smooth((math.sin(a) + 0.65) / 0.55)
-            front = smooth((math.sin(a) - 0.35) / 0.45)
-            lowest = math.radians(-30 + 40 * side + 31 * front)
-            t = mix(lowest, math.radians(90), k / 9)
-            row.append((math.cos(a) * math.cos(t) * 0.096, 0.004 + math.sin(a) * math.cos(t) * 0.112,
-                        1.668 + math.sin(t) * 0.124))
-        rows.append(row)
-    b.grid(rows, "hair")
-    for _ in range(170):
-        a, t = random.uniform(0, math.tau), random.uniform(0.35, 1.5)
-        n = Vector((math.cos(a) * math.cos(t) * 0.093, 0.004 + math.sin(a) * math.cos(t) * 0.108, math.sin(t) * 0.12))
-        if math.sin(a) > 0.4 and t < 0.8 or t < 0.55:
-            continue
-        p = n + Vector((0, 0, 1.668))
-        tip = p + Vector((n.x * 0.12, -0.03, 0.012 + random.uniform(-0.01, 0.012)))
-        b.tube([p, tip], [0.009, 0.001], "hair", 4)
-    # a belt buckle
-    b.ball((0, 0.108, 1.0), (0.028, 0.01, 0.019), "metal", 10, 6)
-    return b
-
-
-def build_man():
-    body = man_body()
-    clothe(body)
-    head_obj = add_object("ManHead", man_head().mesh("ManHead"))
-    body_obj = add_object("ManBody", body)
-
-    arm_data = bpy.data.armatures.new("ManRig")
-    rig = add_object("Man", arm_data)
-    bpy.context.view_layer.objects.active = rig
-    rig.select_set(True)
-    bpy.ops.object.mode_set(mode="EDIT")
-    made = {}
-    for name, head, tail, parent, _ in BONES:
-        bone = arm_data.edit_bones.new(name)
-        bone.head, bone.tail = J[head], J[tail]
-        bone.parent = made.get(parent)
-        made[name] = bone
-    bpy.ops.object.mode_set(mode="OBJECT")
-
-    segments = [(name, Vector(J[h]), Vector(J[t]), r) for name, h, t, _, r in BONES]
-    for obj in (body_obj, head_obj):
-        groups = {name: obj.vertex_groups.new(name=name) for name, *_ in segments}
-        for v in obj.data.vertices:
-            if obj is head_obj:
-                bone = "head" if v.co.z > 1.55 else ("chest" if v.co.z > 1.2 else "hips")
-                groups[bone].add([v.index], 1.0, "REPLACE")
-                continue
-            p = v.co
-            scored = []
-            for name, a, b_, r in segments:
-                side = name[-1]
-                if name[-2] == "." and ((side == "R" and p.x < 0.0) or (side == "L" and p.x > 0.0)):
-                    continue
-                if name.startswith(("upperarm", "forearm", "hand")) and abs(p.x) < 0.15:
-                    continue
-                scored.append((max(segment_distance(p, a, b_) / r, 0.25), name))
-            scored.sort()
-            weights = [(d ** -6, name) for d, name in scored[:3]]
-            total = sum(w for w, _ in weights)
-            for w, name in weights:
-                if w / total > 0.02:
-                    groups[name].add([v.index], w / total, "REPLACE")
-        obj.parent = rig
-        modifier = obj.modifiers.new("Armature", "ARMATURE")
-        modifier.object = rig
-    return rig
-
-
-rig = build_man()
-
-
-# ---------------------------------------------------------------- his performance
-X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
-
-
-def turn(*steps):
-    """A rotation from (axis, degrees) steps, applied in order, in the rest pose's axes. With him facing +Y: about X, positive
-    swings a hanging limb forward (and tips an upright part back); about Z, positive turns him to his left."""
-    q = Quaternion()
-    for axis, degrees in steps:
-        q = Quaternion(axis, math.radians(degrees)) @ q
-    return q
-
-
-def both(name, sides_steps):
-    """The same movement for both sides, mirrored."""
-    out = {}
-    for side, s in (("R", 1), ("L", -1)):
-        out[f"{name}.{side}"] = turn(*[(axis, deg if axis == X else deg * s) for axis, deg in sides_steps])
-    return out
-
-
-def pose(*parts, **extra):
-    out = {}
-    for part in parts:
-        out.update(part)
-    for key, value in extra.items():
-        out[key.replace("_", ".")] = value
-    return out
-
-
-# arms: about Y, positive brings the right arm in towards the body from its rest angle
-RELAXED = pose(both("upperarm", [(Y, 21), (X, 3)]), both("forearm", [(X, 13), (Y, 5)]), both("hand", [(Y, 4)]))
-LYING = pose(both("upperarm", [(Y, 6), (X, 2)]), both("forearm", [(X, 6)]), both("thigh", [(Y, -3)]), both("foot", [(X, -22)]),
-             neck=turn((X, -6)), head=turn((X, -4)))
-
-
-def stand(**extra):
-    return pose(RELAXED, extra)
-
-
-KEYS = []   # (seconds, hips position, heading degrees, body pitch degrees, pose)
-
-
-def key(seconds, position, heading, pitch, bones):
-    KEYS.append((seconds, Vector(position), heading, pitch, bones))
-
-
-LIE = (0.05, 0.0, 0.135)
-key(0.0, LIE, 90, 90, LYING)
-key(7.0, LIE, 90, 90, pose(LYING, {"head": turn((Z, -9), (X, -4))}))
-key(10.5, LIE, 90, 90, pose(LYING, {"head": turn((Z, 14), (X, -2))}))
-key(14.0, LIE, 90, 90, pose(LYING, {"head": turn((Z, 2), (X, -4))}))
-# a hand to his aching head
-HAND_TO_HEAD = pose(LYING, {"upperarm.R": turn((Y, -8), (X, 62)), "forearm.R": turn((X, 105), (Y, 48)), "hand.R": turn((X, 15)),
-                            "head": turn((Z, -6), (X, -8)), "thigh.L": turn((X, 30), (Y, 4)), "shin.L": turn((X, -58))})
-key(16.3, LIE, 90, 90, HAND_TO_HEAD)
-key(18.2, LIE, 90, 90, HAND_TO_HEAD)
-# up on an elbow, then sitting
-key(19.4, (0.05, 0.0, 0.14), 90, 78, pose(both("upperarm", [(Y, 4), (X, -35)]), both("forearm", [(X, 35)]),
-                                          both("thigh", [(X, 28)]), both("shin", [(X, -50)]), spine=turn((X, -18)),
-                                          chest=turn((X, -16)), neck=turn((X, -12))))
-SITTING = pose(both("upperarm", [(Y, 10), (X, -28)]), both("forearm", [(X, 20)]), both("thigh", [(X, 108), (Y, -6)]),
-               both("shin", [(X, -108)]), both("foot", [(X, 8)]), spine=turn((X, -14)), chest=turn((X, -12)),
-               neck=turn((X, 4)), head=turn((X, 6)))
-key(20.6, (0.02, 0.0, 0.19), 90, 8, SITTING)
-CROUCH = pose(both("upperarm", [(Y, 14), (X, 40)]), both("forearm", [(X, 30)]), both("thigh", [(X, 98), (Y, -5)]),
-              both("shin", [(X, -118)]), both("foot", [(X, 20)]), spine=turn((X, -18)), chest=turn((X, -14)),
-              neck=turn((X, 10)), head=turn((X, 10)))
-key(21.7, (-0.30, 0.0, 0.50), 90, -8, CROUCH)
-key(23.1, (-0.38, 0.0, 0.965), 90, 0, stand(spine=turn((X, -5)), head=turn((X, -8))))
-# looking around: "it was not"
-key(23.9, (-0.38, 0.0, 0.97), 90, 0, stand(head=turn((X, 4))))
-key(24.8, (-0.38, 0.0, 0.97), 98, 0, stand(chest=turn((Z, 16)), neck=turn((Z, 20)), head=turn((Z, 32), (X, 12))))
-key(25.9, (-0.38, 0.0, 0.97), 78, 0, stand(chest=turn((Z, -18)), neck=turn((Z, -20)), head=turn((Z, -34), (X, 8))))
-# something behind the leaves: he turns to it
-key(27.0, (-0.34, 0.02, 0.97), 40, 0, stand(head=turn((Z, -24), (X, 6))))
-key(28.4, (-0.22, 0.10, 0.97), 0, 0, stand(head=turn((X, 8))))
-key(31.0, (-0.22, 0.15, 0.97), 0, 0, stand(head=turn((X, 10))))
-
-
-def walk(t0, t1, start, end):
-    """Steps from start to end between the two times."""
-    distance = (Vector(end) - Vector(start)).length
-    steps = max(2, int(round(distance / 0.62)))
-    for i in range(1, steps * 2):
-        u = i / (steps * 2)
-        t = mix(t0, t1, u)
-        position = Vector(start).lerp(Vector(end), u)
-        half = i % 4
-        bones = stand(chest=turn((X, -3)), head=turn((X, 8)))
-        if half in (0, 2):      # passing: one leg swings through
-            swing = "R" if half == 0 else "L"
-            bones[f"thigh.{swing}"] = turn((X, 14))
-            bones[f"shin.{swing}"] = turn((X, -52))
-            position.z += 0.018
-        else:                   # contact: one leg ahead, the other behind
-            front, back = ("L", "R") if half == 1 else ("R", "L")
-            bones[f"thigh.{front}"] = turn((X, 23))
-            bones[f"shin.{front}"] = turn((X, -4))
-            bones[f"foot.{front}"] = turn((X, 8))
-            bones[f"thigh.{back}"] = turn((X, -20))
-            bones[f"shin.{back}"] = turn((X, -16))
-            bones[f"foot.{back}"] = turn((X, -4))
-            bones[f"upperarm.{back}"] = turn((Y, 21 if back == "R" else -21), (X, 22))
-            bones[f"upperarm.{front}"] = turn((Y, 21 if front == "R" else -21), (X, -16))
-            position.z -= 0.025
-        key(t, position, 0, 0, bones)
-
-
-walk(31.0, 38.0, (-0.22, 0.15, 0.97), (0.0, 11.0, 0.97))
-SPOT = (0.0, 11.0, 0.97)
-key(38.5, SPOT, 0, 0, stand(head=turn((X, 6))))
-# "it was not Earth": his eyes go to the sky
-UP = stand(chest=turn((X, 7)), neck=turn((X, 15), (Z, 8)), head=turn((X, 22), (Z, 6)))
-key(40.4, SPOT, 0, 0, UP)
-key(43.0, SPOT, 4, 0, UP)
-key(44.6, SPOT, 0, 0, stand(head=turn((X, -14)), neck=turn((X, -6))))
-key(47.0, SPOT, 0, 0, stand(head=turn((X, -16)), neck=turn((X, -6))))
-# on the run: he looks back over his shoulder
-LOOK_BACK = pose(both("upperarm", [(Y, 17), (X, 6)]), both("forearm", [(X, 28)]), both("thigh", [(Y, -2)]),
-                 spine=turn((Z, 14)), chest=turn((Z, 28)), neck=turn((Z, 32)), head=turn((Z, 42), (X, 2)))
-key(48.6, SPOT, 16, 0, LOOK_BACK)
-key(51.4, SPOT, 22, 0, LOOK_BACK)
-key(53.4, SPOT, 0, 0, stand(head=turn((X, -4))))
-# "the question now is"
-key(56.0, SPOT, 0, 0, stand(head=turn((X, 2))))
-key(58.6, SPOT, -7, 0, stand(head=turn((Z, -26), (X, 6)), neck=turn((Z, -10))))
-key(61.6, SPOT, 7, 0, stand(head=turn((Z, 26), (X, 8)), neck=turn((Z, 10))))
-key(63.6, SPOT, 0, 0, stand(head=turn((X, 4))))
-# "where the hell am I..."
-ASK = pose(both("upperarm", [(Y, 4), (X, 8)]), both("forearm", [(X, 34), (Y, -12)]), both("hand", [(Y, -14)]),
-           chest=turn((X, 5)), neck=turn((X, 8)), head=turn((X, 12)))
-key(65.4, SPOT, 0, 0, ASK)
-key(68.2, SPOT, 0, 0, ASK)
-key(71.5, SPOT, 0, 0, stand(head=turn((X, 6))))
-key(LENGTH, SPOT, 0, 0, stand(head=turn((X, 6))))
-
-
-def animate_man():
-    rig.animation_data_create()
-    action = bpy.data.actions.new("Intro")
-    rig.animation_data.action = action
-    rest = {name: rig.data.bones[name].matrix_local.to_quaternion() for name, *_ in BONES}
-    hips_rest = rig.data.bones["hips"].matrix_local.to_translation()
-    previous = {}
-    for seconds, position, heading, pitch, bones in sorted(KEYS, key=lambda k: k[0]):
-        f = min(frame(seconds), END)
-        for name, *_ in BONES:
-            pb = rig.pose.bones[name]
-            pb.rotation_mode = "QUATERNION"
-            delta = bones.get(name, Quaternion())
-            if name == "hips":
-                delta = turn((X, pitch), (Z, heading)) @ delta
-                pb.location = rest[name].inverted() @ (position - hips_rest)
-                pb.keyframe_insert("location", frame=f)
-            q = rest[name].inverted() @ delta @ rest[name]
-            if name in previous:
-                q.make_compatible(previous[name])
-            previous[name] = q.copy()
-            pb.rotation_quaternion = q
-            pb.keyframe_insert("rotation_quaternion", frame=f)
-    # breathing and small life on top of the keys, baked frame by frame
-    action.use_frame_range = True
-    action.frame_start, action.frame_end = 1, END
-    base = {}
-    for f in range(1, END + 1, 2):
-        scene.frame_set(f)
-        base[f] = {n: rig.pose.bones[n].rotation_quaternion.copy() for n in ("chest", "head")}
-    for f, values in base.items():
-        t = (f - 1) / FPS
-        for name, amount, period in (("chest", 1.5, 3.8), ("head", 0.8, 5.3)):
-            wobble = Quaternion(X, math.radians(amount * math.sin(t / period * math.tau)))
-            pb = rig.pose.bones[name]
-            pb.rotation_quaternion = values[name] @ (rest[name].inverted() @ wobble @ rest[name])
-            pb.keyframe_insert("rotation_quaternion", frame=f)
-    scene.frame_set(1)
-
-
-animate_man()
+rig = introcine_player.install(scene, TEXTURES, ground_height, FPS, END, LENGTH)
 
 
 # ================================================================ camera
@@ -1382,7 +1164,8 @@ SHOTS = [
         (19.4, V((-0.9, -3.0, 0.55)), V((0.15, 0.0, 0.35)), 36, 0), (21.8, V((-1.5, -2.7, 0.8)), V((-0.2, 0.0, 0.75)), 36, 0),
         (23.4, V((-2.1, -2.0, 1.45)), V((-0.38, 0.0, 1.42)), 42, 0), (26.8, V((-2.5, -0.5, 1.62)), V((-0.38, 0.0, 1.52)), 52, 0)]),
     # 4. past his shoulder, through the leaves, and up: the city
-    dict(start=26.8, shadow=90, fog=0.0022, dof=None, shake=0.008, keys=[
+    # (the forest's haze thins as the camera comes out through the leaves, to the vista's, so the cut after does not jump)
+    dict(start=26.8, shadow=90, fog=0.0022, fog_fade=(29.5, 32.7, 0.00035), dof=None, shake=0.008, keys=[
         (26.8, V((0.55, -2.3, 1.75)), V((-0.2, 4.0, 1.7)), 32, 0), (29.0, V((0.45, 2.0, 2.05)), V((0.0, 16.0, 2.2)), 28, 0),
         (31.3, V((0.1, 10.0, 3.1)), V((0.0, 60.0, 1.0)), 26, 0), (34.2, V((0.0, 22.0, 8.5)), V((2.0, 320.0, 12.0)), 26, 0)]),
     # 5. the vista, then up to a sky that is not Earth's
@@ -1390,17 +1173,18 @@ SHOTS = [
         (34.2, V((-34.0, 42.0, 20.0)), V((0.0, 320.0, 14.0)), 30, 0), (38.2, V((-12.0, 58.0, 25.0)), V((-10.0, 330.0, 36.0)), 29, 0),
         (41.0, V((0.0, 66.0, 28.0)), V((-88.0, 330.0, 106.0)), 26, 0), (44.0, V((5.0, 70.0, 29.0)), V((-62.0, 330.0, 112.0)), 28, 0)]),
     # 6. close on him: what he remembers
-    dict(start=44.0, shadow=40, fog=0.003, dof=2.0, shake=0.007, keys=[
+    dict(start=44.0, shadow=40, fog=0.003, dof=2.8, focus=-0.11, shake=0.007, keys=[
         (44.0, V((-0.95, 12.75, 1.58)), V((0.0, 11.0, 1.60)), 62, 0), (47.4, V((-0.62, 12.55, 1.63)), V((0.0, 11.0, 1.62)), 68, 0),
         (51.8, V((0.45, 12.45, 1.66)), V((0.02, 11.0, 1.62)), 62, 0), (55.8, V((1.55, 12.1, 1.55)), V((0.0, 11.0, 1.52)), 50, 0)]),
     # 7. behind him on the ridge
     dict(start=55.8, shadow=120, fog=0.0008, dof=None, shake=0.004, keys=[
         (55.8, V((2.2, 7.2, 1.6)), V((0.1, 20.0, 1.7)), 38, 0), (60.0, V((1.4, 7.3, 1.75)), V((0.3, 30.0, 2.2)), 35, 0),
         (64.0, V((0.9, 7.4, 1.85)), V((0.4, 60.0, 4.0)), 32, 0)]),
-    # 8. "where the hell am I": away from him, until he is a speck before it all
+    # 8. "where the hell am I": away from him and up, until he is a speck and the city sprawls off to the mountains
     dict(start=64.0, shadow=300, fog=0.0004, dof=None, shake=0.003, keys=[
         (64.0, V((-1.0, 7.4, 2.0)), V((0.2, 40.0, 3.0)), 30, 0), (68.0, V((-1.6, 6.2, 3.9)), V((0.4, 40.0, -5.0)), 27, 0),
-        (73.0, V((-1.2, 6.5, 6.4)), V((0.9, 62.0, -2.0)), 24, 0), (LENGTH, V((-1.0, 7.4, 13.0)), V((1.6, 120.0, 22.0)), 23, 0)]),
+        (71.0, V((-1.5, 4.5, 14.0)), V((1.0, 120.0, 4.0)), 26, 0), (74.5, V((-1.0, -4.0, 62.0)), V((2.0, 420.0, 18.0)), 26, 0),
+        (LENGTH, V((-0.5, -22.0, 150.0)), V((2.0, 640.0, 40.0)), 26, 0)]),
 ]
 
 
@@ -1410,7 +1194,7 @@ def shot_at(seconds):
 
 camera_data = bpy.data.cameras.new("CineCamera")
 camera_data.sensor_width = 36.0
-camera_data.clip_start, camera_data.clip_end = 0.05, 8000.0
+camera_data.clip_start, camera_data.clip_end = 0.1, 8000.0   # (the near plane sets the depth precision far off)
 camera = add_object("Camera", camera_data)
 camera.rotation_mode = "QUATERNION"
 scene.camera = camera
@@ -1443,6 +1227,221 @@ for f in range(1, END + 1):
     camera_data.keyframe_insert("lens", frame=f)
 
 
+# ================================================================ titles
+# The opening credits and the title, in the logos' style: their geometry-node titles (scenes/Intro3.blend), drawn by the
+# engine from the text, with the same effects (a glitch as each comes in, the outline tracing itself on, the face filling
+# in, a glitch as it goes), standing in the scene itself.
+INTRO3 = os.path.join(ROOT, "scenes", "Intro3.blend")
+FONTS = os.path.join(ROOT, "RefugeeSceneTest", "assets", "intro3", "fonts")
+with bpy.data.libraries.load(INTRO3, link=False) as (src, dst):
+    dst.node_groups = ["GN_C1_Word", "GN_C2_Word", "GN_C3_Small", "GN_C3_Name"]
+for font, file in (("Audiowide Regular", "Audiowide-Regular.ttf"), ("Orbitron Regular", "Orbitron.ttf")):
+    if font in bpy.data.fonts:
+        bpy.data.fonts[font].filepath = os.path.join(FONTS, file)
+        if bpy.data.fonts[font].packed_file is None:
+            bpy.data.fonts[font].pack()
+REVEAL, OUTLINE, GLITCH = 5, 6, 7
+# The logos' materials are made for a black screen; in daylight their copies here glow a little brighter (not so bright that
+# the screen's bloom spreads them over the whole picture), and the face is less of a mirror.
+edge = bpy.data.materials["Txt_Edge"]
+edge.node_tree.animation_data_clear()            # its strength is keyed for the logo's timing
+for node in edge.node_tree.nodes:
+    if node.bl_idname == "ShaderNodeEmission":
+        node.inputs["Strength"].default_value = 10.0
+face = bpy.data.materials["Txt_Face"]
+for node in face.node_tree.nodes:
+    if node.bl_idname == "ShaderNodeBsdfPrincipled":
+        node.inputs["Base Color"].default_value = (0.70, 0.82, 0.95, 1.0)
+        node.inputs["Metallic"].default_value = 0.35
+        node.inputs["Emission Strength"].default_value = 2.0
+
+
+def camera_at(seconds):
+    scene.frame_set(frame(seconds))
+    return camera.matrix_world.copy()
+
+
+# The text is made at most this tall by its graph and the object is scaled up to its size: the outline's points are a fixed
+# distance apart in the graph, so a graph-size letter 17 m tall would have 17 times the points of a logo's (and the engine
+# remakes the mesh for every frame of the animation).
+GRAPH_SIZE = 0.6
+
+
+def title(name, group, text, size, spacing, depth, thick, seed, location, rotation):
+    obj = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+    obj.location = location
+    obj.rotation_mode = "QUATERNION"
+    obj.rotation_quaternion = rotation
+    k = max(size / GRAPH_SIZE, 1.0)
+    obj.scale = (k, k, k)
+    size, depth, thick = size / k, depth / k, thick / k
+    scene.collection.objects.link(obj)
+    modifier = obj.modifiers.new("GN", "NODES")
+    modifier.node_group = bpy.data.node_groups[group]
+    for index, value in {0: text, 2: size, 3: spacing, 4: depth, 5: 0.0, 6: 0.0, 7: 0.0, 8: seed, 9: thick}.items():
+        getattr(modifier.properties.inputs, f"Socket_{index}").value = value
+    return obj
+
+
+def title_keys(obj, index, pairs):
+    for seconds, value in pairs:
+        getattr(obj.modifiers["GN"].properties.inputs, f"Socket_{index}").value = float(value)
+        obj.keyframe_insert(f'modifiers["GN"].properties.inputs.Socket_{index}.value', frame=frame(seconds))
+
+
+def credit(obj, t_in, t_out, trace=1.7, delay=0.0):
+    """The logos' entrance and exit: a glitch, the outline tracing on, the face filling in; a glitch burst, then gone."""
+    t0 = t_in + delay
+    title_keys(obj, GLITCH, [(t0 - 0.05, 0.0), (t0, 1.0), (t0 + 0.26, 0.0), (t_out - 0.45, 0.0), (t_out - 0.12, 0.85), (t_out, 1.0)])
+    # (keys at least two frames apart: closer ones fall on the same frame, and the later one replaces the earlier)
+    title_keys(obj, OUTLINE, [(t0, 0.0), (t0 + trace, 1.0), (t_out - 0.09, 1.0), (t_out, 0.0)])
+    title_keys(obj, REVEAL, [(t0 + trace * 0.45, 0.0), (t0 + trace * 1.25, 1.0), (t_out - 0.09, 1.0), (t_out, 0.0)])
+    for seconds, hidden in ((0.0, True), (t0 - 0.13, True), (t0 - 0.05, False), (t_out + 0.05, False), (t_out + 0.13, True)):
+        obj.hide_render = hidden
+        obj.keyframe_insert("hide_render", frame=frame(seconds))
+
+
+def facing_view(view, distance, offset=(0.0, 0.0)):
+    """A point `distance` in front of the camera (and offset across and up its picture), and the rotation that stands the text
+    square to the picture and upright in it."""
+    rot = view.to_quaternion()
+    p = view.to_translation() + rot @ Vector((offset[0], offset[1], -distance))
+    return p, rot
+
+
+# "STAR SIGNAL / Presents": over the valley before the city, in the vista ("Wherever I was")
+view = camera_at(37.6)
+p, rot = facing_view(view, 42.0, (0.0, 3.0))
+up = rot @ Vector((0, 1, 0))
+star = title("Title_StarSignal", "GN_C1_Word", "STAR SIGNAL", 4.4, 1.12, 0.6, 0.045, 3, p, rot)
+presents = title("Title_Presents", "GN_C2_Word", "Presents", 5.0, 1.06, 0.7, 0.050, 21, p - up * 6.4, rot)
+credit(star, 35.0, 39.2, trace=1.7)
+credit(presents, 35.0, 39.2, trace=1.2, delay=1.5)
+
+# "An / Antony Wells / Game": out over the valley beside him, from behind him on the ridge ("The question now is")
+view = camera_at(59.5)
+p, rot = facing_view(view, 12.0, (2.1, 1.7))
+up = rot @ Vector((0, 1, 0))
+an = title("Title_An", "GN_C3_Small", "AN", 0.42, 2.1, 0.06, 0.010, 31, p + up * 0.95, rot)
+name = title("Title_AntonyWells", "GN_C3_Name", "Antony Wells", 0.86, 1.05, 0.12, 0.014, 33, p, rot)
+game = title("Title_Game", "GN_C3_Small", "GAME", 0.42, 2.1, 0.06, 0.010, 35, p - up * 0.90, rot)
+credit(an, 56.5, 62.5, trace=1.0)
+credit(name, 56.5, 62.5, trace=1.9, delay=0.5)
+credit(game, 56.5, 62.5, trace=1.0, delay=1.6)
+
+# ---------------------------------------------------------------- the REFUGEE title's own look
+def jungle_to_scifi():
+    """The REFUGEE title's textures, across the word from left to right: dark leafy greens with networks of veins, dissolving
+    block by block into light blue with circuit traces and nodes. Returns (colour, emission) as (h, w, 3) arrays, row 0 at the
+    bottom (Blender's order)."""
+    w, h = 2048, 512
+    rng = numpy.random.default_rng(42)
+    u = numpy.linspace(0, 1, w)[None, :].repeat(h, 0)
+    v = numpy.linspace(0, 1, h)[:, None].repeat(w, 1)
+    aspect = w / h
+
+    # the jungle: veins between leaf-shaped cells (a warped Voronoi), mottled greens
+    def tile_noise(cells, seed):
+        big = value_noise(w, cells, seed)              # w x w, tileable
+        return big[:h, :]
+    wx = tile_noise(10, 73) - 0.5
+    wy = tile_noise(10, 74) - 0.5
+    px = u * aspect * 7.0 + wx * 0.9
+    py = v * 7.0 + wy * 0.9
+    gx, gy = numpy.floor(px).astype(int), numpy.floor(py).astype(int)
+    jitter = rng.random((64, 64, 2))
+    f1 = numpy.full((h, w), 9.0)
+    f2 = numpy.full((h, w), 9.0)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            cx, cy = gx + dx, gy + dy
+            j = jitter[cx % 64, cy % 64]
+            d = numpy.hypot(px - (cx + j[..., 0]), py - (cy + j[..., 1]))
+            closer = d < f1
+            f2 = numpy.where(closer, f1, numpy.minimum(f2, d))
+            f1 = numpy.where(closer, d, f1)
+    veins = 1.0 - numpy.clip((f2 - f1) / 0.07, 0, 1)
+    fine = tile_noise(90, 75)
+    small_veins = numpy.clip(1.0 - numpy.abs(numpy.sin((px * 2.7 + fine * 3) * numpy.pi)) / 0.12, 0, 1) * (1 - f1) * 0.6
+    mottle = tile_noise(30, 76)
+    jungle = colour_by(mottle * 1.3 - 0.15, [(0.0, (0.02, 0.10, 0.03)), (0.6, (0.07, 0.28, 0.06)), (1.0, (0.16, 0.42, 0.08))])
+    leafy = numpy.clip(veins + small_veins, 0, 1)[..., None]
+    jungle = jungle * (1 - leafy) + numpy.array((0.45, 0.78, 0.20)) * leafy
+    jungle_glow = numpy.array((0.10, 0.30, 0.05)) * leafy
+
+    # the sci-fi side: a grid of traces, some segments lit, with nodes where they end, over panels
+    cols, rows = 96, 24
+    cu, cv = u * cols, v * rows
+    iu, iv = numpy.floor(cu).astype(int), numpy.floor(cv).astype(int)
+    fu, fv = cu - iu, cv - iv
+    hseg = rng.random((cols + 1, rows + 1)) < 0.45
+    vseg = rng.random((cols + 1, rows + 1)) < 0.30
+    width = 0.09
+    hline = (numpy.abs(fv - 0.5) < width) & hseg[iu % (cols + 1), iv % (rows + 1)]
+    vline = (numpy.abs(fu - 0.5) < width * aspect / (cols / rows)) & vseg[iu % (cols + 1), iv % (rows + 1)]
+    nodes = (numpy.hypot((fu - 0.5) * cols / rows / aspect * aspect, fv - 0.5) < 0.22) & (rng.random((cols + 1, rows + 1)) < 0.12)[iu % (cols + 1), iv % (rows + 1)]
+    rings = numpy.abs(numpy.hypot((fu - 0.5), fv - 0.5) - 0.32) < 0.05
+    rings &= (rng.random((cols + 1, rows + 1)) < 0.06)[iu % (cols + 1), iv % (rows + 1)]
+    panels = (numpy.minimum(numpy.abs(((u * 12) % 1) - 0.5), numpy.abs(((v * 3) % 1) - 0.5)) > 0.485)
+    traces = (hline | vline | nodes | rings).astype(float)
+    scifi = colour_by(tile_noise(16, 77) * 0.6 + 0.2, [(0.0, (0.30, 0.55, 0.80)), (1.0, (0.55, 0.80, 0.98))])
+    scifi = scifi * (1 - 0.25 * panels[..., None])
+    scifi = scifi * (1 - traces[..., None]) + numpy.array((0.85, 0.98, 1.0)) * traces[..., None]
+    scifi_glow = numpy.array((0.05, 0.12, 0.18)) + numpy.array((0.55, 0.95, 1.0)) * traces[..., None]
+
+    # the change: across the middle of the word, in square blocks (the jungle being turned into data)
+    edge = numpy.clip((u - 0.28) / 0.44 + (tile_noise(6, 78) - 0.5) * 0.35, 0, 1)
+    block = rng.random((64, 16))[(u * 63.99).astype(int), (v * 15.99).astype(int)]
+    m = (block < edge).astype(float)
+    m = numpy.clip(m * 0.85 + edge * 0.15, 0, 1)[..., None]
+    colour = jungle * (1 - m) + scifi * m
+    glow = jungle_glow * (1 - m) + scifi_glow * m
+    return colour, glow
+
+
+def refugee_group():
+    """A copy of the title graph whose face and outline carry the jungle-to-sci-fi textures."""
+    colour, glow = jungle_to_scifi()
+    face_col = save_image("Refugee_Title_BaseColor", colour)
+    save_image("Refugee_Title_Emission", glow)
+    edge_glow = colour_by(numpy.linspace(-0.15, 1.15, 512)[None, :].repeat(64, 0),
+                          [(0.0, (0.25, 0.85, 0.15)), (0.45, (0.25, 0.85, 0.15)), (0.6, (0.35, 0.85, 1.0)), (1.0, (0.55, 0.95, 1.0))])
+    edge_col = save_image("Refugee_Edge_BaseColor", edge_glow * 0.05)
+    save_image("Refugee_Edge_Emission", edge_glow)
+
+    def textured(name, image, rough, metal, strength):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        p = next(n for n in m.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+        p.inputs["Base Color"].default_value = (1, 1, 1, 1)
+        p.inputs["Roughness"].default_value = rough
+        p.inputs["Metallic"].default_value = metal
+        p.inputs["Emission Color"].default_value = (1, 1, 1, 1)
+        p.inputs["Emission Strength"].default_value = strength
+        node = m.node_tree.nodes.new("ShaderNodeTexImage")
+        node.image = image
+        m.node_tree.links.new(node.outputs["Color"], p.inputs["Base Color"])
+        return m
+
+    face = textured("Refugee_Face", face_col, 0.35, 0.2, 4.5)
+    edge = textured("Refugee_Edge", edge_col, 0.5, 0.0, 9.0)
+    group = bpy.data.node_groups["GN_C1_Word"].copy()
+    group.name = "GN_C1_Word_Refugee"
+    for node in group.nodes:
+        if node.bl_idname == "GeometryNodeSetMaterial":
+            current = node.inputs["Material"].default_value
+            node.inputs["Material"].default_value = face if current and current.name == "Txt_Face" else edge
+    return group.name
+
+
+# "REFUGEE": the title, in the sky over the city, coming into view as the camera rises
+view = camera_at(77.5)
+centre, rot = facing_view(view, 190.0, (0.0, 35.0))      # in front of the central spire
+refugee = title("Title_Refugee", refugee_group(), "REFUGEE", 26.0, 1.10, 3.4, 0.23, 7, centre, rot)
+credit(refugee, 72.0, LENGTH - 0.1, trace=2.4)
+scene.frame_set(1)
+
+
 # ================================================================ lights (the sun and moon are the sky system's)
 def point_light(name, location, colour, energy, reach, shadows=False, radius=0.0):
     data = bpy.data.lights.new(name, "POINT")
@@ -1468,8 +1467,9 @@ key_energy(fill, [(0.0, 30), (11.2, 30), (11.25, 110), (26.8, 100), (29.0, 25), 
 cool = point_light("Rim_Clearing", (1.8, 1.7, 1.7), (0.45, 0.75, 1.0), 40, 7.0)
 key_energy(cool, [(0.0, 0), (11.2, 0), (11.25, 40), (26.8, 40), (28.0, 0), (LENGTH, 0)])
 # the close shot on the ridge: a warm key and a cool rim
-face = point_light("Face_Key", (-1.1, 12.5, 2.0), (1.0, 0.82, 0.62), 0, 5.0)
-key_energy(face, [(0.0, 0), (43.9, 0), (44.0, 22), (55.7, 22), (55.8, 0), (LENGTH, 0)])
+# (the key casts soft shadows: without them the brow, nose and cheekbones shade nothing and the face reads as a flat mask)
+face = point_light("Face_Key", (-1.1, 12.5, 2.0), (1.0, 0.88, 0.75), 0, 5.0, shadows=True, radius=0.12)
+key_energy(face, [(0.0, 0), (43.9, 0), (44.0, 160), (55.7, 160), (55.8, 0), (LENGTH, 0)])
 rim = point_light("Face_Rim", (1.0, 10.2, 2.2), (0.4, 0.7, 1.0), 0, 4.0)
 key_energy(rim, [(0.0, 0), (43.9, 0), (44.0, 30), (55.7, 30), (55.8, 0), (LENGTH, 0)])
 # the memory of the chase: a red light that beats on him as he looks back
@@ -1489,16 +1489,16 @@ key_energy(alarm, beats)
 # high cloud and scattered cumulus, and a faint alien tint in the air.
 sky = scene.refugee_sky
 sky.on = True
-sky.time = 15.0
+sky.time = float(os.environ.get("IC_TIME", 9.0))      # morning sun: warm side light, long shadows
 sky.day = 100
 sky.latitude = 38.0
 sky.sun_intensity = 5.0
-sky.ambient = 1.0
+sky.ambient = float(os.environ.get("IC_AMB", 1.0))   # the fill a third of the key or less: shape, not a bright day
 sky.aerosol = 1.0
 sky.alien = 0.22
 sky.alien_hue = 172.0
 sky.second_sun = "red_dwarf"
-sky.exposure_bias = -0.15
+sky.exposure_bias = float(os.environ.get("IC_EXP", 0.85))
 sky.second_sun_longitude = -58.0
 sky.second_sun_latitude = 14.0
 sky.moon = "large_slow"
@@ -1507,6 +1507,7 @@ sky.moon_phase = 0.62
 sky.cumulus = 0.28
 sky.cirrus = 0.4
 sky.cloud_shadows = False
+sky.cloud_motion_scale = 1.0          # physical: the camera's flights should not sweep the clouds across the sky
 
 
 # ================================================================ post processing
@@ -1515,8 +1516,8 @@ s.volumetrics = True
 s.taa_on = True
 s.taa_sharpen = 0.35
 s.bloom_on = True
-s.bloom_threshold = 1.25
-s.bloom_knee = 0.6
+s.bloom_threshold = 3.0               # above the city's lights (2.2): only the titles' glowing edges bloom
+s.bloom_knee = 0.4
 s.bloom_intensity = 0.55
 s.bloom_tint = (1.0, 0.86, 0.68)
 s.bloom_smoothing = 0.4
@@ -1524,12 +1525,19 @@ s.bloom_stable = True
 s.motion_on = True
 s.motion_shutter = 0.45
 s.ssr_on = False
-s.gi_on = True
+s.gi_on = False                       # off unless asked for: it spreads the titles' glow over the whole city
 s.gi_intensity = 1.0
 s.gi_reach = 0.8
 s.dof_on = False
 s.dof_sensor_height = 20.25
 scene.view_settings.view_transform = "AgX"
+# The film grade the menu has too: cool, deep shadows, warm highlights, firmer contrast, darker corners.
+s.grade_on = True
+s.grade_saturation = float(os.environ.get("IC_SAT", 1.3))
+s.grade_contrast = float(os.environ.get("IC_CON", 1.12))
+s.grade_shadows = (0.84, 0.93, 1.04)
+s.grade_highlights = (1.08, 1.0, 0.88)
+s.grade_vignette = float(os.environ.get("IC_VIG", 0.5))
 
 
 def key_setting(name, seconds, value):
@@ -1546,14 +1554,16 @@ for f in list(range(1, END + 1, 6)) + [frame(x["start"]) for x in SHOTS] + [fram
     lens = catmull([V((k[3], 0, 0)) for k in shot["keys"]], times, t).x
     key_setting("dof_on", t, shot["dof"] is not None)
     key_setting("dof_f_stop", t, shot["dof"] or 8.0)
-    key_setting("dof_focus_distance", t, min(max(distance, 0.1), 200.0))
+    # (a shot's `focus` moves the plane from the point looked at, e.g. forward from the middle of a head to its eyes)
+    key_setting("dof_focus_distance", t, min(max(distance + shot.get("focus", 0.0), 0.1), 200.0))
     key_setting("dof_focal_length", t, lens)
 
 # exposure, in stops: waking (two heavy blinks), dips between places, and the fade out
 BLACK = -16.0
 EXPOSURE = [
     (0.0, BLACK), (2.4, BLACK), (3.4, -2.8), (3.75, -7.0), (4.15, -1.4), (4.7, -1.7), (5.0, -6.0), (5.5, 0.2), (7.4, -0.8),
-    (10.6, -0.8), (11.15, -5.0), (11.2, -5.0), (11.9, 0.45),
+    (10.6, -0.8), (11.15, -5.0), (11.2, -5.0), (11.9, 0.95),
+    (19.3, 0.95), (19.4, 0.45),      # the forest floor, in the shade of the canopy: half a stop up
     (26.8, 0.45), (29.5, 0.2), (32.5, -0.75),
     (43.5, -0.75), (43.95, -4.0), (44.0, -4.0), (44.6, 0.25),
     (47.4, 0.25), (49.5, -0.25), (52.4, 0.25), (55.75, 0.25), (55.8, -0.7),
@@ -1581,7 +1591,11 @@ for name, data in export.files.items():
 
 cine = {
     "length": LENGTH,
-    "shots": [{"start": (frame(x["start"]) - 1) / FPS, "shadow_distance": x["shadow"], "fog": x["fog"]} for x in SHOTS],
+    "shots": [{"start": (frame(x["start"]) - 1) / FPS, "shadow_distance": x["shadow"], "fog": x["fog"],
+               **({"fog_fade": list(x["fog_fade"])} if "fog_fade" in x else {})} for x in SHOTS],
+    # the worlds in the sky, with the air the engine draws round each (scene::fx::Atmosphere)
+    "planets": [{"centre": [-1150, 3300, 1220], "radius": 820.0, "colour": [0.25, 0.55, 1.0], "height": 0.16, "fade": 2},
+                {"centre": [520, 3300, 1620], "radius": 95.0, "colour": [0.25, 0.55, 1.0], "height": 0.2}],
 }
 with open(os.path.join(EXPORT, "cine.json"), "w") as out:
     json.dump(cine, out, indent=1)

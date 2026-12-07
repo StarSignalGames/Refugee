@@ -10,6 +10,7 @@ struct Instance {
     mat4 model;
     vec4 sphere;  // xyz: world-space centre, w: radius
     uvec4 info;   // x: bucket, y: first visible slot of the bucket
+    mat4 prior;   // the transform last frame (for the motion pass)
 };
 
 layout(std430, set = 0, binding = 0) readonly buffer Instances { Instance instances[]; };

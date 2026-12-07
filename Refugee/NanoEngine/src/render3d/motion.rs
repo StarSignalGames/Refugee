@@ -13,6 +13,7 @@ const VELOCITY_VERT_SPV: &[u8] = include_bytes!("../../shaders/velocity.vert.spv
 const VELOCITY_FRAG_SPV: &[u8] = include_bytes!("../../shaders/velocity.frag.spv");
 const BACKGROUND_VERT_SPV: &[u8] = include_bytes!("../../shaders/motion_background.vert.spv");
 const BACKGROUND_FRAG_SPV: &[u8] = include_bytes!("../../shaders/motion_background.frag.spv");
+const INSTANCED_VERT_SPV: &[u8] = include_bytes!("../../shaders/velocity_instanced.vert.spv");
 
 /// What is pushed to the motion shaders: the mesh's clip transform now, and last frame; the model's transform (for the normal); and the
 /// material's roughness and metallic factors (x, y). The background pass uses the first two only.
@@ -30,6 +31,9 @@ pub(super) struct MotionPipelines {
     layout: vk::PipelineLayout,
     mesh: vk::Pipeline,
     background: vk::Pipeline,
+    /// The static meshes from the G-buffer's culled plan (see velocity_instanced.vert): its layout (the instance list in set 0)
+    /// and pipeline, made the first time they are drawn.
+    instanced: Option<(vk::PipelineLayout, vk::Pipeline)>,
 }
 
 impl MotionPipelines {
@@ -73,7 +77,42 @@ impl MotionPipelines {
                 device.destroy_shader_module(module, None);
             }
         }
-        Ok(Self { layout, mesh, background })
+        Ok(Self { layout, mesh, background, instanced: None })
+    }
+
+    /// The instanced pipeline (made on first use), reading the instance list through `set_layout`.
+    fn instanced(&mut self, device: &Device, set_layout: vk::DescriptorSetLayout) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
+        if let Some(made) = self.instanced {
+            return Ok(made);
+        }
+        let push_ranges = [vk::PushConstantRange::default()
+            .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)
+            .offset(0)
+            .size(std::mem::size_of::<MotionPush>() as u32)];
+        let set_layouts = [set_layout];
+        let layout = unsafe {
+            device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&set_layouts).push_constant_ranges(&push_ranges), None)?
+        };
+        let vert = create_shader(device, INSTANCED_VERT_SPV)?;
+        let frag = create_shader(device, VELOCITY_FRAG_SPV)?;
+        let pipeline = build_pipeline_targets(
+            device,
+            layout,
+            vert,
+            Some(frag),
+            true,
+            &[crate::post::VELOCITY_FORMAT, crate::post::SURFACE_FORMAT],
+            Some((vk::CompareOp::LESS, true)),
+            false,
+            vk::SampleCountFlags::TYPE_1,
+        );
+        unsafe {
+            device.destroy_shader_module(vert, None);
+            device.destroy_shader_module(frag, None);
+        }
+        let made = (layout, pipeline?);
+        self.instanced = Some(made);
+        Ok(made)
     }
 
     pub(super) fn destroy(&mut self, device: &Device) {
@@ -81,6 +120,10 @@ impl MotionPipelines {
             device.destroy_pipeline(self.mesh, None);
             device.destroy_pipeline(self.background, None);
             device.destroy_pipeline_layout(self.layout, None);
+            if let Some((layout, pipeline)) = self.instanced.take() {
+                device.destroy_pipeline(pipeline, None);
+                device.destroy_pipeline_layout(layout, None);
+            }
         }
     }
 }
@@ -217,6 +260,7 @@ impl Renderer3d {
     /// `on_pre_render`, after the scene's `update`, every frame the motion blur is on. Starts from
     /// the camera that `scene` has now; the next frame's motion is measured against this one.
     pub fn draw_motion(&mut self, frame: &PreFrame, scene: &SceneGraph) -> Result<()> {
+        let _p = crate::profile::both(frame.cmd, "motion vectors");
         let targets: MotionTargets = frame.motion;
         let gfx = self.gfx.clone();
         let device = gfx.device();
@@ -260,20 +304,29 @@ impl Renderer3d {
             device.cmd_set_scissor(cmd, 0, &[scissor]);
         }
 
-        let (view_proj, _) = {
-            let mut sink = MotionSink {
-                renderer: self,
-                cmd,
-                frame: frame.frame_index,
-                view_proj: Mat4::IDENTITY,
-                inverse_view_proj: Mat4::IDENTITY,
-                prev_view_proj: Mat4::IDENTITY,
-                prior: Mat4::IDENTITY,
-            };
-            scene.render_motion(&mut sink, aspect);
-            sink.draw_background();
-            (sink.view_proj, sink.prev_view_proj)
+        // The static meshes come from the G-buffer's culled plan when this frame has made one already (one indirect draw per
+        // submesh, the instances' transforms now and last frame in the instance list); the rest are drawn one by one.
+        let serial = self.gfx.frame_serial();
+        let plan = self.motion_plan.as_ref().filter(|(at, p)| *at == serial && p.frame == frame.frame_index).map(|(_, p)| p.clone());
+        let mut sink = MotionSink {
+            renderer: self,
+            cmd,
+            frame: frame.frame_index,
+            view_proj: Mat4::IDENTITY,
+            inverse_view_proj: Mat4::IDENTITY,
+            prev_view_proj: Mat4::IDENTITY,
+            prior: Mat4::IDENTITY,
         };
+        if plan.is_some() {
+            scene.render_motion_unlisted(&mut sink, aspect);
+        } else {
+            scene.render_motion(&mut sink, aspect);
+        }
+        let (view_proj, inverse_view_proj, prev_view_proj) = (sink.view_proj, sink.inverse_view_proj, sink.prev_view_proj);
+        if let Some(plan) = &plan {
+            self.draw_motion_plan(cmd, plan, view_proj, prev_view_proj)?;
+        }
+        MotionSink { renderer: self, cmd, frame: frame.frame_index, view_proj, inverse_view_proj, prev_view_proj, prior: Mat4::IDENTITY }.draw_background();
         unsafe {
             device.cmd_end_rendering(cmd);
             to_sampled(device, cmd, targets.velocity);
@@ -281,6 +334,36 @@ impl Renderer3d {
             depth_to_sampled(device, cmd, targets.depth);
         }
         self.prev_view_proj = Some(view_proj);
+        Ok(())
+    }
+
+    /// Draws the plan's instances into the motion targets (the pass is open).
+    fn draw_motion_plan(&mut self, cmd: vk::CommandBuffer, plan: &gpu_cull::StaticPlan, view_proj: Mat4, prev_view_proj: Mat4) -> Result<()> {
+        let Some((set, commands, set_layout)) = self.plan_buffers(plan.frame) else { return Ok(()) };
+        let gfx = self.gfx.clone();
+        let device = gfx.device();
+        let (layout, pipeline) = self.motion.instanced(device, set_layout)?;
+        let mut push = MotionPush { now: view_proj.to_cols_array(), prev: prev_view_proj.to_cols_array(), model: [0.0; 16], material: [1.0, 0.0, 0.0, 0.0] };
+        push.model[..2].copy_from_slice(&self.wind_time);
+        unsafe {
+            device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, layout, 0, &[set], &[]);
+        }
+        for draw in plan.draws.iter() {
+            let (vertices, indices, submeshes) = self.mesh(&draw.mesh)?;
+            unsafe {
+                device.cmd_bind_vertex_buffers(cmd, 0, &[vertices], &[0]);
+                device.cmd_bind_index_buffer(cmd, indices, 0, vk::IndexType::UINT32);
+            }
+            for (k, (_, _, material)) in submeshes.iter().enumerate().take(draw.submeshes as usize) {
+                push.material = [material.factors.roughness, material.factors.metallic, 0.0, 0.0];
+                let command = draw.first_command as u64 + k as u64;
+                unsafe {
+                    device.cmd_push_constants(cmd, layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, push_bytes_motion(&push));
+                    device.cmd_draw_indexed_indirect(cmd, commands, command * gpu_cull::COMMAND_BYTES, 1, gpu_cull::COMMAND_BYTES as u32);
+                }
+            }
+        }
         Ok(())
     }
 }

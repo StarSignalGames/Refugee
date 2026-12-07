@@ -328,6 +328,77 @@ vec3 fresnel_schlick(float cos_theta, vec3 f0) {
     return f0 + (1.0 - f0) * pow(1.0 - cos_theta, 5.0);
 }
 
+// Skin (material.a 2 + thinness). Light goes into it and comes out nearby, red furthest: the diffuse light wraps past the
+// terminator and shadow edges warm; the surface itself reflects weakly (water, not plastic: F0 0.028) in a broad lobe with a
+// narrower one in it; and light from behind shows through thin parts (the ears, the nose).
+const float SKIN_F0 = 0.028;
+// Only a slight wrap: the spread of light under the skin is the scattering pass's (post_skin.frag), which also needs the
+// reflection kept apart from it: a skin pixel's alpha holds the brightness of its specular light.
+const vec3 SKIN_WRAP = vec3(0.16, 0.07, 0.04);
+const vec3 LUMINANCE = vec3(0.2126, 0.7152, 0.0722);
+const vec3 SKIN_THROUGH = vec3(0.85, 0.20, 0.09);
+
+float skin_lobe(float ndotv, float ndotl, float ndoth, float roughness) {
+    float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+    return distribution_ggx(ndoth, roughness * roughness) * geometry_schlick(ndotv, k) * geometry_schlick(ndotl, k) / max(4.0 * ndotv * ndotl, 1e-4);
+}
+
+vec3 skin_light(vec3 albedo, float roughness, vec3 n, vec3 v, vec3 l, float attenuation, out float reflected) {
+    float signed_ndotl = dot(n, l);
+    float ndotl = max(signed_ndotl, 0.0);
+    float ndotv = max(dot(n, v), 1e-4);
+    vec3 h = normalize(v + l);
+    float ndoth = max(dot(n, h), 0.0);
+    float f = SKIN_F0 + (1.0 - SKIN_F0) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+    float specular = mix(skin_lobe(ndotv, ndotl, ndoth, roughness), skin_lobe(ndotv, ndotl, ndoth, max(roughness * 0.6, 0.1)), 0.15) * f;
+    vec3 wrapped = clamp((vec3(signed_ndotl) + SKIN_WRAP) / ((1.0 + SKIN_WRAP) * (1.0 + SKIN_WRAP)), 0.0, 1.0);
+    vec3 soft = pow(vec3(attenuation), vec3(0.7, 1.0, 1.15));
+    reflected = specular * ndotl * attenuation;
+    return (1.0 - f) * albedo / PI * wrapped * soft + vec3(reflected);
+}
+
+// Hair (material.a 4): a card or cap stands for many strands, so light is reflected by the strands' direction, not the
+// surface's normal (Kajiya-Kay, with Scheuermann's two shifted highlights, after Marschner's model): a pale highlight off the
+// strand's surface, and a broader one in the hair's colour from light that went through it, each stretched across the strands
+// and moved a different way along them. The shift varies from strand to strand, which breaks the highlights up.
+const float HAIR_F0 = 0.045;
+
+float strand_lobe(vec3 strand, vec3 h, float exponent) {
+    float along = dot(strand, h);
+    float across = sqrt(max(1.0 - along * along, 0.0));
+    return smoothstep(-1.0, 0.0, along) * pow(across, exponent) * (exponent + 2.0) / (8.0 * PI);
+}
+
+vec3 hair_light(vec3 albedo, float roughness, vec3 n, vec3 v, vec3 l, vec4 strands) {
+    vec3 t = normalize(strands.xyz - n * dot(strands.xyz, n));
+    float jitter = (strands.w - 0.5) * 0.8;
+    float a = max(roughness * roughness, 0.05);
+    float exponent = clamp(2.0 / (a * a) - 2.0, 8.0, 160.0);
+    vec3 h = normalize(v + l);
+    float signed_ndotl = dot(n, l);
+    float first = strand_lobe(normalize(t + n * (-0.10 + jitter)), h, exponent * 2.0);
+    float second = strand_lobe(normalize(t + n * (0.14 + jitter)), h, exponent * 0.5);
+    vec3 tint = sqrt(clamp(albedo, 0.0, 1.0));
+    // Strands differ in how much they catch the light, and a dark strand (a root, a gap) catches little.
+    float catching = smoothstep(0.2, 0.9, strands.w) * 1.4 + 0.15;
+    vec3 specular = (vec3(HAIR_F0 * 0.35 * first) + tint * (0.07 * second)) * catching * smoothstep(-0.15, 0.45, signed_ndotl);
+    // Light wraps round the strands: the dark side of the head of hair is soft.
+    float wrapped = clamp((signed_ndotl + 0.5) / 2.25, 0.0, 1.0);
+    return albedo / PI * wrapped + specular;
+}
+
+// The sky as skin sees it: very soft. The environment's average towards each of the axes nearest `d`, weighted by the
+// squares of its parts, which changes smoothly over a curved surface (the smallest mip alone shows its facets, and the
+// sharper ones drew pale bands of sky across the face).
+vec3 soft_environment(vec3 d, float lod) {
+    vec3 w = d * d;
+    return textureLod(env_map, vec3(d.x < 0.0 ? -1.0 : 1.0, 0.0, 0.0), lod).rgb * w.x
+         + textureLod(env_map, vec3(0.0, d.y < 0.0 ? -1.0 : 1.0, 0.0), lod).rgb * w.y
+         + textureLod(env_map, vec3(0.0, 0.0, d.z < 0.0 ? -1.0 : 1.0), lod).rgb * w.z;
+}
+// How much of the open sky skin reflects: little, as most of what is round a face is not sky.
+const float SKIN_SKY_REFLECTION = 0.3;
+
 void main() {
     vec2 uv = v_ndc * 0.5 + 0.5;
     float depth = texture(g_depth, uv).r;
@@ -336,7 +407,11 @@ void main() {
     }
     vec3 albedo = texture(g_albedo, uv).rgb;
     vec3 n = normalize(texture(g_normal, uv).xyz);
-    vec3 material = texture(g_material, uv).rgb;
+    vec4 stored_material = texture(g_material, uv);
+    vec3 material = stored_material.rgb;
+    bool skin = stored_material.a > 1.5 && stored_material.a < 3.5;
+    bool hair = stored_material.a > 3.5;
+    float thinness = skin ? clamp(stored_material.a - 2.0, 0.0, 1.0) : 0.0;
     float metallic = material.x;
     float roughness = clamp(material.y, 0.045, 1.0);
     float occlusion = material.z;
@@ -359,18 +434,41 @@ void main() {
         vec3 f0 = mix(vec3(0.04), albedo, metallic);
         vec3 f = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - ndotv, 5.0);
         vec3 kd = (vec3(1.0) - f) * (1.0 - metallic);
-        vec3 irradiance = textureLod(env_map, n, max_lod).rgb;
+        vec3 irradiance = skin ? soft_environment(n, max_lod) : textureLod(env_map, n, max_lod).rgb;
         irradiance += probe_irradiance(world_probes, world, n);
+        if (skin) {
+            f0 = vec3(SKIN_F0);
+            f = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - ndotv, 5.0) * 0.5;
+            kd = vec3(1.0) - f;
+        }
+        vec3 bent = n;
+        vec4 strands = texture(g_emissive, uv); // (hair keeps its strands here)
+        if (hair) {
+            // The environment is reflected about the strand's side that faces the eye, and only weakly.
+            vec3 t = normalize(strands.xyz - n * dot(strands.xyz, n));
+            bent = normalize(n + normalize(v - t * dot(v, t) + n * 1e-3));
+            kd = vec3(1.0);
+        }
         vec3 diffuse_ibl = kd * albedo * irradiance;
 
-        vec3 r = reflect(-v, n);
+        vec3 r = reflect(-v, bent);
         vec3 prefiltered = textureLod(env_map, r, roughness * max_lod).rgb;
         vec2 ab = env_brdf_approx(roughness, ndotv);
         vec3 specular_ibl = prefiltered * (f0 * ab.x + ab.y);
+        if (skin) {
+            specular_ibl = soft_environment(r, max_lod) * (f0 * ab.x + ab.y) * SKIN_SKY_REFLECTION;
+        }
+        if (hair) {
+            // No bright grazing rim, which made hair read as a plastic shell.
+            specular_ibl = prefiltered * (0.015 + 0.08 * sqrt(clamp(albedo, 0.0, 1.0)));
+        }
 
         // Emitted light is not lit by the scene: it adds as it is.
-        vec3 emitted = texture(g_emissive, uv).rgb;
-        out_color = vec4(((diffuse_ibl + specular_ibl) * occlusion * pc.params.w + emitted), 1.0);
+        vec3 emitted = hair ? vec3(0.0) : strands.rgb;
+        // Skin's creases stay warm (the light that reaches into them is what scattered through).
+        vec3 occluded = skin ? pow(vec3(occlusion), vec3(0.65, 1.0, 1.15)) : vec3(occlusion);
+        float alpha = skin ? dot(specular_ibl * occluded * pc.params.w, LUMINANCE) : 1.0;
+        out_color = vec4(((diffuse_ibl + specular_ibl) * occluded * pc.params.w + emitted), alpha);
         gl_FragDepth = depth;
         return;
     }
@@ -401,6 +499,25 @@ void main() {
         if (pc.shadow.x > 0.5) {
             attenuation *= shadow_visibility(world, n, pc.light.xyz, pc.params.y, pc.shadow.y, pc.shadow.z, pc.shadow.w);
         }
+    }
+
+    if (hair) {
+        out_color = vec4(hair_light(albedo, roughness, n, v, l, texture(g_emissive, uv)) * pc.light_color.rgb * pc.light_color.a * attenuation, 1.0);
+        return;
+    }
+
+    if (skin) {
+        vec3 radiance = pc.light_color.rgb * pc.light_color.a;
+        float reflected;
+        vec3 lit = skin_light(albedo, roughness, n, v, l, attenuation, reflected) * radiance;
+        // Through thin skin from behind (the sun only): lit if nothing else stands between, looked up just past the flesh.
+        float behind = clamp(-dot(n, l), 0.0, 1.0);
+        if (pc.light.w < 0.5 && thinness > 0.02 && behind > 0.0) {
+            float open = pc.shadow.x > 0.5 ? dir_shadow_visibility(world + l * 0.02, l, l) : 1.0;
+            lit += albedo * SKIN_THROUGH * radiance * (thinness * behind * open * (0.5 / PI));
+        }
+        out_color = vec4(lit, reflected * dot(radiance, LUMINANCE));
+        return;
     }
 
     vec3 h = normalize(v + l);

@@ -17,6 +17,7 @@
 mod dirshadow;
 mod deferred;
 mod environment;
+mod fx;
 mod recycle;
 pub mod probes;
 mod gpu_cull;
@@ -41,7 +42,7 @@ use gpu_allocator::vulkan::Allocation;
 
 use crate::renderer::{DEPTH_FORMAT, FRAMES_IN_FLIGHT, PreFrame};
 use crate::scene::{
-    DefaultMap, Movement, DefaultTextures, DrawList, LightData, LightKind, MapSource, Mesh, Pass, PbrMaterial, RenderSink, SceneGraph, SkinInstance,
+    DefaultMap, Movement, DefaultTextures, DrawItem, DrawList, SkinnedDrawItem, LightData, LightKind, MapSource, Mesh, Pass, PbrMaterial, RenderSink, SceneGraph, SkinInstance,
     Vertex,
 };
 use skin::Skinner;
@@ -138,8 +139,8 @@ struct MaterialUniform {
     /// rgb: emitted light, already multiplied by the emissive strength. Multiplies the emission map.
     emissive: [f32; 4],
     /// x: metallic factor; y: roughness factor; z: 1 when the metallic map is used, 2 when the
-    /// roughness map is (a map scales its factor; with no map the factor is the value); w:
-    /// transmission (glass).
+    /// roughness map is (a map scales its factor; with no map the factor is the value), 4 added for
+    /// skin, 8 for hair; w: transmission (glass).
     surface: [f32; 4],
 }
 
@@ -147,7 +148,7 @@ impl MaterialUniform {
     fn of(material: &PbrMaterial) -> Self {
         let f = &material.factors;
         let strength = f.emissive_strength;
-        let maps = (!material.metallic.is_default()) as u32 as f32 + 2.0 * (!material.roughness.is_default()) as u32 as f32;
+        let maps = (!material.metallic.is_default()) as u32 as f32 + 2.0 * (!material.roughness.is_default()) as u32 as f32 + 4.0 * material.skin as u32 as f32 + 8.0 * material.hair as u32 as f32;
         Self {
             base_color: f.base_color,
             emissive: [f.emissive[0] * strength, f.emissive[1] * strength, f.emissive[2] * strength, 0.0],
@@ -262,6 +263,11 @@ pub struct Renderer3d {
     prev_view_proj: Option<Mat4>,
     /// The sub-pixel jitter of the camera, in pixels (see `set_jitter`).
     jitter: [f32; 2],
+    /// The meshes that sway in the wind and how strongly (by address), and the wind's clock now and last frame.
+    wind_meshes: HashMap<usize, (Rc<Mesh>, f32)>,
+    wind_time: [f32; 2],
+    /// Whether the G-buffer being drawn has skin in it.
+    skin_drawn: bool,
     defaults: DefaultTextures,
     set_layout: vk::DescriptorSetLayout,
     env_layout: vk::DescriptorSetLayout,
@@ -276,6 +282,8 @@ pub struct Renderer3d {
     sky_pipeline: vk::Pipeline,
     /// The glass pass (see `Frame3d::draw_glass`).
     glass_pipeline: vk::Pipeline,
+    /// Effects: waterfalls, mist, flares (see `Frame3d::draw_fx`).
+    fx: fx::FxGpu,
     sky_layout: vk::PipelineLayout,
     /// The deferred renderer is in use (see `deferred.rs`); off, the forward path draws.
     deferred: bool,
@@ -336,6 +344,12 @@ pub struct Renderer3d {
     /// Maps replaced or no longer needed, with the updates left before they are freed: frames
     /// still in flight may sample them.
     dir_retired: Vec<(usize, DirLight)>,
+    /// The static layer's shadow draws, kept while that layer, its meshes and the material sets stay the same (the key).
+    static_shadow_draws: Option<(u64, Rc<Vec<ShadowDraw>>)>,
+    /// The G-buffer's culled plan, with the serial of the frame it is for: the motion pass draws it too.
+    motion_plan: Option<(u64, gpu_cull::StaticPlan)>,
+    /// How many meshes `release_mesh` has let go of (a kept draw list holds their buffers).
+    mesh_releases: u64,
     /// Point cube maps and depth scratch replaced by a size change: freed a few frames later, when
     /// no frame in flight can still read them.
     retired_cubes: Vec<(usize, ShadowCube)>,
@@ -485,6 +499,7 @@ impl Renderer3d {
             )?
         };
         let sky_pipeline = make_sky_pipeline(&device, sky_layout, format, sky_vert, sky_frag);
+        let fx = fx::FxGpu::new(&gfx, format)?;
         // The deferred renderer: the G-buffer's layout (four targets), the lighting passes' layout,
         // and the three pipelines (the G-buffer pass, and the lighting's ambient and per-light passes).
         let gbuffer_bindings: Vec<_> = (0..5).map(|binding| sampler_binding(binding)).collect();
@@ -539,6 +554,9 @@ impl Renderer3d {
             motion,
             prev_view_proj: None,
             jitter: [0.0, 0.0],
+            wind_meshes: HashMap::new(),
+            wind_time: [0.0; 2],
+            skin_drawn: false,
             defaults,
             set_layout,
             env_layout,
@@ -551,6 +569,7 @@ impl Renderer3d {
             shadow_pipeline,
             sky_pipeline,
             glass_pipeline,
+            fx,
             sky_layout,
             deferred: false,
             deferred_layout,
@@ -586,6 +605,9 @@ impl Renderer3d {
             light_positions: Vec::new(),
             light_moved: Vec::new(),
             dir_retired: Vec::new(),
+            static_shadow_draws: None,
+            motion_plan: None,
+            mesh_releases: 0,
             retired_cubes: Vec::new(),
             cube_pool: Vec::new(),
             retired_depths: Vec::new(),
@@ -637,6 +659,7 @@ impl Renderer3d {
     /// anything in the scene moved or changed (an animated character, say), so they are redrawn
     /// whole; they are also redrawn when the light turns or the quality or distance change.
     pub fn update_directional_shadows(&mut self, frame: &PreFrame, scene: &SceneGraph, view: &ShadowView, scene_changed: bool) -> Result<()> {
+        let _p = crate::profile::both(frame.cmd, "sun shadows");
         // Free retired maps once no frame in flight can still be reading them.
         for (frames_left, _) in &mut self.dir_retired {
             *frames_left = frames_left.saturating_sub(1);
@@ -658,9 +681,25 @@ impl Renderer3d {
         let quality = self.quality.shadows;
         let resolution = quality.resolution();
         let windows = view.cascade_windows();
-        // Everything the scene draws, uploaded when a map first needs it (not on frames where no map
-        // changes).
-        let mut draws: Option<Vec<ShadowDraw>> = None;
+        // The casters that do not move go into each cascade's static map, redrawn only when they change (or the light, or the
+        // window); the moving ones are drawn over a copy of it every frame (see dirshadow.rs).
+        let (static_items, static_skinned) = scene.shadow_layer(Movement::Static);
+        let (moving_items, moving_skinned) = scene.shadow_layer(Movement::Dynamic);
+        let static_key = {
+            let mut key = scene.layer_version(Movement::Static)
+                ^ self.materials.evictions.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                ^ self.mesh_releases.wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+                ^ (static_items.len() as u64).wrapping_mul(0x1656_67B1_9E37_79F9);
+            for item in static_items {
+                key = key.rotate_left(7) ^ (Rc::as_ptr(&item.mesh) as usize as u64);
+            }
+            key
+        };
+        // NANO_SHADOW_FULL=1 redraws every map whole every frame: the reference the kept maps must match.
+        let scene_changed = scene_changed || std::env::var_os("NANO_SHADOW_FULL").is_some();
+        // Built when a static map needs them (not on frames where none changes).
+        let mut static_draws: Option<Rc<Vec<ShadowDraw>>> = None;
+        let moving_draws = self.shadow_draws(moving_items, moving_skinned, frame.frame_index)?;
 
         for (light_number, (index, to_light)) in casters.into_iter().enumerate() {
             if index >= MAX_SHADOW_MAPS as usize {
@@ -702,7 +741,7 @@ impl Renderer3d {
                 }
             };
             for (map, &(focus, extent)) in light.cascades.iter_mut().zip(windows.iter()) {
-                let extent = extent.max(1e-3);
+                let extent = dirshadow::kept_extent(map.origin.map(|_| map.extent), extent.max(1e-3));
                 let resolution = map.resolution;
                 let res = resolution as i64;
                 let texel = extent / resolution as f32;
@@ -716,8 +755,9 @@ impl Renderer3d {
                 let depth_tolerance = (z1 - z0) * 1e-4;
                 let full = map.origin.is_none()
                     || scene_changed
+                    || map.static_version != static_key
                     || (map.to_light - to_light).length() > 1e-6
-                    || (map.extent - extent).abs() > extent * 1e-5
+                    || map.extent != extent
                     || (map.z0 - z0).abs() > depth_tolerance
                     || (map.z1 - z1).abs() > depth_tolerance;
                 let dirty = if full { vec![TexelRect::window(origin, res)] } else { dirshadow::dirty_rects(map.origin, origin, res) };
@@ -728,14 +768,96 @@ impl Renderer3d {
                     map.extent = extent;
                     map.z0 = z0;
                     map.z1 = z1;
+                    map.static_version = static_key;
                 }
+                let device = self.gfx.device().clone();
+                let cmd = frame.cmd;
+                let copy_read = (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_READ);
+                let copy_write = (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE);
+                let sampled = (vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ);
                 let mut issued = 0;
+                // 1. The static map: its newly exposed strips, or all of it.
                 if !dirty.is_empty() {
-                    if draws.is_none() {
-                        draws = Some(self.shadow_draws(scene, frame.frame_index)?);
+                    if static_draws.is_none() {
+                        let reuse = self.static_shadow_draws.as_ref().filter(|(key, _)| *key == static_key).map(|(_, draws)| draws.clone());
+                        let draws = match reuse {
+                            Some(draws) => draws,
+                            None => {
+                                let draws = Rc::new(self.shadow_draws(static_items, static_skinned, frame.frame_index)?);
+                                self.static_shadow_draws = Some((static_key, draws.clone()));
+                                draws
+                            }
+                        };
+                        static_draws = Some(draws);
                     }
-                    issued = self.record_directional_update(frame.cmd, map, &dirty, full, basis, draws.as_deref().unwrap_or(&[]));
+                    let before = if full { (vk::ImageLayout::UNDEFINED, copy_read) } else { (vk::ImageLayout::TRANSFER_SRC_OPTIMAL, copy_read) };
+                    issued += self.record_directional_update(
+                        cmd,
+                        map,
+                        map.static_image(),
+                        &dirty,
+                        full,
+                        !full,
+                        before,
+                        (vk::ImageLayout::TRANSFER_SRC_OPTIMAL, copy_read),
+                        basis,
+                        static_draws.as_deref().map_or(&[][..], |d| &d[..]),
+                    );
                 }
+                // 2. The map the lit pass reads: the tiles that changed (the static strips, and where the moving casters were
+                // and are) copied from the static map, then the moving casters drawn over them.
+                let tiles = map.tiles();
+                let mut now = vec![false; tiles * tiles];
+                let window = TexelRect::window(origin, res);
+                for draw in &moving_draws {
+                    if let Some(rect) = dirshadow::sphere_rect(draw.sphere, texel, basis, window) {
+                        map.mark_tiles(&mut now, rect);
+                    }
+                }
+                let mut copy: Vec<bool> = if full { vec![true; tiles * tiles] } else { now.iter().zip(&map.moving_tiles).map(|(a, b)| *a || *b).collect() };
+                if !full {
+                    for rect in &dirty {
+                        map.mark_tiles(&mut copy, *rect);
+                    }
+                }
+                let regions = map.tile_regions(&copy);
+                if !regions.is_empty() {
+                    let (depth_image, _) = map.depth_image();
+                    let (static_image, _) = map.static_image();
+                    let old = if full { vk::ImageLayout::UNDEFINED } else { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL };
+                    unsafe {
+                        shadow_barrier(&device, cmd, depth_image, vk::ImageAspectFlags::DEPTH, 1, (old, vk::ImageLayout::TRANSFER_DST_OPTIMAL), sampled, copy_write);
+                        device.cmd_copy_image(cmd, static_image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, depth_image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &regions);
+                    }
+                    if now.iter().any(|&t| t) {
+                        issued += self.record_directional_update(
+                            cmd,
+                            map,
+                            map.depth_image(),
+                            &[window],
+                            false,
+                            false,
+                            (vk::ImageLayout::TRANSFER_DST_OPTIMAL, copy_write),
+                            (vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, sampled),
+                            basis,
+                            &moving_draws,
+                        );
+                    } else {
+                        unsafe {
+                            shadow_barrier(
+                                &device,
+                                cmd,
+                                depth_image,
+                                vk::ImageAspectFlags::DEPTH,
+                                1,
+                                (vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                                copy_write,
+                                sampled,
+                            );
+                        }
+                    }
+                }
+                map.moving_tiles = now;
                 if light_number == 0 {
                     self.dir_status.push(DirShadowStatus {
                         update: if full {
@@ -785,13 +907,21 @@ impl Renderer3d {
     /// Records one directional map's update: light-space depth drawn over the `dirty` texels of the
     /// persistent map. Only those texels change. The map holds plain depth, so nothing else depends
     /// on them and nothing else is redrawn.
-    #[allow(clippy::type_complexity)]
+    /// Records depth drawn over the `rects` (absolute texels) of one of a cascade's maps (`target`: its image and view),
+    /// from the light's view in the cascade's window. `whole`: every texel is replaced (the earlier contents are dropped);
+    /// `clear_rects`: the rects start at the far plane, otherwise the draws go over what is there. The image goes from
+    /// `before` (its layout, and the stage and access that last used it) to `after` (the layout, and the next use).
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn record_directional_update(
         &self,
         cmd: vk::CommandBuffer,
         map: &DirShadowMap,
+        target: (vk::Image, vk::ImageView),
         dirty: &[TexelRect],
-        full: bool,
+        whole: bool,
+        clear_rects: bool,
+        before: (vk::ImageLayout, (vk::PipelineStageFlags2, vk::AccessFlags2)),
+        after: (vk::ImageLayout, (vk::PipelineStageFlags2, vk::AccessFlags2)),
         basis: (Vec3, Vec3, Vec3),
         draws: &[ShadowDraw],
     ) -> u32 {
@@ -801,12 +931,9 @@ impl Renderer3d {
         let texel = map.texel();
         let inv_range = 1.0 / (map.z1 - map.z0).max(1e-6);
         let mut issued = 0u32;
-        let whole = vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: map.resolution, height: map.resolution } };
+        let whole_rect = vk::Rect2D { offset: vk::Offset2D::default(), extent: vk::Extent2D { width: map.resolution, height: map.resolution } };
         let fragment_tests = vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS;
-        let sampled = (vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ);
-        // A full redraw replaces every texel, so earlier contents can be discarded.
-        let before = if full { vk::ImageLayout::UNDEFINED } else { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL };
-        let (depth_image, depth_view) = map.depth_image();
+        let (depth_image, depth_view) = target;
 
         unsafe {
             shadow_barrier(
@@ -815,17 +942,17 @@ impl Renderer3d {
                 depth_image,
                 vk::ImageAspectFlags::DEPTH,
                 1,
-                (before, vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL),
-                sampled,
+                (if whole { vk::ImageLayout::UNDEFINED } else { before.0 }, vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL),
+                before.1,
                 (fragment_tests, vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE),
             );
             let depth_attachment = vk::RenderingAttachmentInfo::default()
                 .image_view(depth_view)
                 .image_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
-                .load_op(if full { vk::AttachmentLoadOp::CLEAR } else { vk::AttachmentLoadOp::LOAD })
+                .load_op(if whole { vk::AttachmentLoadOp::CLEAR } else { vk::AttachmentLoadOp::LOAD })
                 .store_op(vk::AttachmentStoreOp::STORE)
                 .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } });
-            device.cmd_begin_rendering(cmd, &vk::RenderingInfo::default().render_area(whole).layer_count(1).depth_attachment(&depth_attachment));
+            device.cmd_begin_rendering(cmd, &vk::RenderingInfo::default().render_area(whole_rect).layer_count(1).depth_attachment(&depth_attachment));
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.depth_pipeline);
             for piece in dirty.iter().flat_map(|r| dirshadow::split_wrapped(*r, res)) {
                 let rect = dirshadow::piece_rect(piece, res);
@@ -839,7 +966,7 @@ impl Renderer3d {
                 };
                 device.cmd_set_viewport(cmd, 0, &[viewport]);
                 device.cmd_set_scissor(cmd, 0, &[rect]);
-                if !full {
+                if clear_rects {
                     // Start these texels at the far plane.
                     device.cmd_clear_attachments(
                         cmd,
@@ -894,9 +1021,9 @@ impl Renderer3d {
                 depth_image,
                 vk::ImageAspectFlags::DEPTH,
                 1,
-                (vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL, after.0),
                 (vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS, vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE),
-                sampled,
+                after.1,
             );
         }
         issued
@@ -932,6 +1059,7 @@ impl Renderer3d {
         state.static_used.clear();
         self.shadow_frame = index;
         Ok(ShadowPass {
+            profile: crate::profile::both(frame.cmd, "point shadows"),
             renderer: self,
             cmd: frame.cmd,
             frame: index,
@@ -983,6 +1111,7 @@ impl Renderer3d {
         let env = self.default_env_set;
         let env_lod = self.default_env.mip_levels().saturating_sub(1) as f32;
         Frame3d {
+            pass_scope: None,
             renderer: self,
             cmd,
             extent,
@@ -1017,6 +1146,7 @@ impl Renderer3d {
     /// `on_pre_render`, after the scene's `update` (which advances the animations) and before the
     /// shadow maps, every frame.
     pub fn skin_meshes(&mut self, frame: &PreFrame, scene: &SceneGraph) -> Result<()> {
+        let _p = crate::profile::both(frame.cmd, "skinning");
         self.skin_frame = frame.frame_index;
         let mut list = DrawList::default();
         scene.draw_meshes(&mut list);
@@ -1043,6 +1173,7 @@ impl Renderer3d {
     /// Lets go of `mesh`'s GPU buffers: for a mesh the scene no longer draws (one replaced by a new evaluation each frame). The
     /// buffers are freed once the frames in flight that may still read them are done; a mesh that was never drawn is just forgotten.
     pub fn release_mesh(&mut self, mesh: &Rc<Mesh>) {
+        self.mesh_releases += 1;
         if let Some(gpu) = self.meshes.remove(&(Rc::as_ptr(mesh) as usize)) {
             self.retired_meshes.push((std::time::Instant::now(), gpu));
         }
@@ -1092,21 +1223,25 @@ impl Renderer3d {
     /// The mesh's box in its own space, uploading the mesh first if needed.
     /// Every mesh the scene draws, with its buffers and a bounding sphere for culling. Skinned
     /// meshes animate, so they have no sphere to cull with: they are always drawn.
-    fn shadow_draws(&mut self, scene: &SceneGraph, frame_index: usize) -> Result<Vec<ShadowDraw>> {
-        let mut list = DrawList::default();
-        scene.draw_shadow_meshes(&mut list);
-        let mut draws = Vec::with_capacity(list.items.len() + list.skinned.len());
-        for item in &list.items {
+    /// The shadow draws of casters (meshes and skinned meshes): their buffers, material sets and bounding spheres.
+    fn shadow_draws(&mut self, items: &[DrawItem], skinned: &[SkinnedDrawItem], frame_index: usize) -> Result<Vec<ShadowDraw>> {
+        let mut draws = Vec::with_capacity(items.len() + skinned.len());
+        for item in items {
             let (vertices, indices, submeshes) = self.buffers(&item.mesh, None, frame_index)?;
             let sphere = gpu_cull::instance_sphere(self.mesh_bounds(&item.mesh)?, item.world);
             let ranges = self.shadow_ranges(submeshes)?;
             draws.push(ShadowDraw { vertices, indices, ranges, world: item.world, sphere });
         }
-        for item in &list.skinned {
+        for item in skinned {
             let mesh = &item.instance.skinned.mesh;
             let (vertices, indices, submeshes) = self.buffers(mesh, Some(item.instance.as_ref()), frame_index)?;
             let ranges = self.shadow_ranges(submeshes)?;
-            draws.push(ShadowDraw { vertices, indices, ranges, world: item.world, sphere: [0.0, 0.0, 0.0, f32::MAX] });
+            // Posed, it reaches past its rest pose's box: a sphere twice as wide (a figure lying down still fits).
+            let sphere = match gpu_cull::instance_sphere(self.mesh_bounds(mesh)?, item.world) {
+                [x, y, z, r] if r < f32::MAX => [x, y, z, r * 2.0],
+                _ => [0.0, 0.0, 0.0, f32::MAX],
+            };
+            draws.push(ShadowDraw { vertices, indices, ranges, world: item.world, sphere });
         }
         Ok(draws)
     }
@@ -1240,6 +1375,7 @@ impl Renderer3d {
     /// from `on_pre_render` (the command buffer is open, outside the frame's pass), before the frame that calls
     /// [`Frame3d::use_sky`].
     pub fn update_sky(&mut self, frame: &PreFrame, sky: &Sky) -> Result<()> {
+        let _p = crate::profile::both(frame.cmd, "sky cube and weather");
         if self.sky_gpu.is_none() {
             self.sky_gpu = Some(sky_render::SkyGpu::new(&self.gfx, frame.color_format)?);
             self.sky_revision = 0;
@@ -1304,6 +1440,7 @@ impl Drop for Renderer3d {
             device.destroy_pipeline(self.ambient, None);
             device.destroy_pipeline(self.light, None);
         }
+        self.fx.destroy(&gfx);
         self.motion.destroy(&device);
         // Shadow maps free their descriptor sets when dropped, so they go before the pool.
         self.shadow_frames.clear();
@@ -1349,6 +1486,8 @@ impl Drop for Renderer3d {
 
 /// The shadow passes of one frame. Feed it to the scene's `render_shadows`, then [`finish`](Self::finish).
 pub struct ShadowPass<'a> {
+    /// Times the pass (until `finish`).
+    profile: crate::profile::Scope,
     renderer: &'a mut Renderer3d,
     cmd: vk::CommandBuffer,
     frame: usize,
@@ -1584,6 +1723,7 @@ impl ShadowPass<'_> {
 
     /// Ends the last face and makes every cube map drawn this frame readable by the lit passes.
     pub fn finish(mut self) {
+        let _done = &self.profile; // (dropped with the pass)
         self.end_face();
         let gfx = self.renderer.gfx.clone();
         let device = gfx.device();
@@ -1744,6 +1884,8 @@ impl RenderSink for ShadowPass<'_> {
 
 /// One frame's 3D drawing. Implements [`RenderSink`]: pass it to `SceneGraph::render`.
 pub struct Frame3d<'a> {
+    /// Times the pass being drawn (each ends when the next begins, or with the frame).
+    pass_scope: Option<crate::profile::Scope>,
     renderer: &'a mut Renderer3d,
     cmd: vk::CommandBuffer,
     /// The size of the picture drawn (the jitter is in its pixels).
@@ -1917,6 +2059,8 @@ impl Frame3d<'_> {
     /// [`draw_sky`](Self::draw_sky). Glass is drawn over what is there, not refracted (no screen-space
     /// refraction yet).
     pub fn draw_glass(&mut self) -> Result<()> {
+        self.pass_scope = None;
+        let _p = crate::profile::both(self.cmd, "glass");
         let glass = std::mem::take(&mut self.glass);
         if glass.is_empty() {
             return Ok(());
@@ -1955,7 +2099,18 @@ impl Frame3d<'_> {
     /// each pixel's direction at full resolution. Call it after the scene (`SceneGraph::render`),
     /// which sets the camera: the sky only fills the pixels that no mesh covers. Draws nothing when
     /// no environment is set.
+    /// Draws effects (see [`crate::scene::fx`]) over the lit scene, after the sky: the batch's world-space sprites and
+    /// ribbons blended with the scene's depth, then its overlay (flares) over everything. `time` scrolls the water.
+    pub fn draw_fx(&mut self, batch: &crate::scene::fx::FxBatch, light: &crate::scene::fx::FxLight, time: f32) -> Result<()> {
+        self.pass_scope = None;
+        let _p = crate::profile::both(self.cmd, "fx");
+        let gfx = self.renderer.gfx.clone();
+        self.renderer.fx.draw(&gfx, self.cmd, self.frame, self.view_proj, self.camera, time, light, batch)
+    }
+
     pub fn draw_sky(&mut self) -> Result<()> {
+        self.pass_scope = None;
+        let _p = crate::profile::both(self.cmd, "sky draw");
         if self.procedural.is_some() {
             // The procedural sky: the atmosphere, suns, moons and stars, from the frame's block (made by `update_sky`).
             let Some(gpu) = self.renderer.sky_gpu.as_ref() else { return Ok(()) };
@@ -2117,6 +2272,16 @@ impl RenderSink for Frame3d<'_> {
     }
 
     fn begin_pass(&mut self, pass: Pass) {
+        self.pass_scope = None;
+        self.pass_scope = Some(crate::profile::both(
+            self.cmd,
+            match pass {
+                Pass::Ambient => "ambient pass",
+                Pass::Light(data) if data.kind.is_local() => "point light pass",
+                Pass::Light(_) => "sun/moon light pass",
+                _ => "unlit pass",
+            },
+        ));
         self.pass = pass;
         // Each light uses its own shadow map: point lights the cube this frame wrote for them,
         // directional lights their (kept) variance map.

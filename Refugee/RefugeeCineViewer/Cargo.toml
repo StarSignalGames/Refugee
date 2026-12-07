@@ -1,0 +1,8 @@
+[package]
+name = "refugee_cine_viewer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+nano_engine = { path = "../NanoEngine" }
+refugee_game = { path = "../RefugeeGame" }

@@ -1,0 +1,37 @@
+[engine] RefugeeEngine v0.1.0
+[engine] starting "Refugee Lab"
+[engine] window created: 1280x720 (Windowed)
+[vulkan] GPU: AMD Radeon RX 7700 XT (Vulkan 1.4.359)
+[vulkan] ray tracing: available
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[audio] Creative Labs Inc. / Software / OpenAL 1.1
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[engine] FPS: 1316.7 (0.76 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1366.5 (0.73 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1351.3 (0.74 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1330.0 (0.75 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1374.0 (0.73 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1400.5 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1392.4 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1393.3 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1391.1 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1417.4 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1404.1 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1395.4 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1403.3 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1401.9 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1392.3 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1389.8 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1444.3 (0.69 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1411.4 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1442.7 (0.69 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1549.0 (0.65 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1396.5 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1408.0 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1410.9 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1404.3 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1418.6 (0.70 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1389.6 (0.72 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1414.9 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1419.8 (0.70 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 1405.1 (0.71 ms/frame) | SmartDraw: 78 quads, 4 draw calls

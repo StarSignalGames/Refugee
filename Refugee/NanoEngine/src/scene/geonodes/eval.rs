@@ -23,6 +23,8 @@ pub struct Eval<'a> {
     field_memo: HashMap<(usize, String), Rc<F>>,
     /// Material names, in the order faces refer to them.
     pub materials: Vec<String>,
+    /// The thinnest sweep's half width before `min_half` (infinite with no sweeps): a `min_half` up to this changes nothing.
+    pub narrowest: f32,
 }
 
 fn json_val(v: &Value) -> Option<Val> {
@@ -40,7 +42,7 @@ fn empty() -> Rc<Geometry> {
 
 impl<'a> Eval<'a> {
     pub fn new(lib: &'a Library, graph: &'a Graph, inputs: &'a HashMap<String, InputValue>, frame: f32, fps: f32, min_half: f32) -> Self {
-        Eval { lib, graph, inputs, frame, fps, min_half, geo_memo: HashMap::new(), field_memo: HashMap::new(), materials: Vec::new() }
+        Eval { lib, graph, inputs, frame, fps, min_half, geo_memo: HashMap::new(), field_memo: HashMap::new(), materials: Vec::new(), narrowest: f32::INFINITY }
     }
 
     pub fn run(&mut self) -> Result<Geometry, String> {
@@ -202,12 +204,15 @@ impl<'a> Eval<'a> {
             "GeometryNodeInputNamedAttribute" => F::Attr(self.str_in(n, "Name")?),
             "ShaderNodeMath" => {
                 let op = MathOp::parse(&self.prop(n, "operation")).ok_or_else(|| format!("{}: math operation {:?} is not supported", node.name, self.prop(n, "operation")))?;
-                F::Math {
-                    op,
-                    a: self.field_in(n, "Value", Val::F(0.0))?,
-                    b: self.field_in(n, "Value_001", Val::F(0.0))?,
-                    c: self.field_in(n, "Value_002", Val::F(0.0))?,
-                    clamp: self.flag(n, "use_clamp"),
+                let a = self.field_in(n, "Value", Val::F(0.0))?;
+                let b = self.field_in(n, "Value_001", Val::F(0.0))?;
+                // Times a constant zero is zero, whatever the other side is: it is not evaluated (so an effect turned
+                // all the way down does not count as reading the time).
+                let zero = |f: &F| matches!(f, F::Const(v) if v.f() == 0.0);
+                if matches!(op, MathOp::Multiply) && (zero(&a) || zero(&b)) {
+                    F::Const(Val::F(0.0))
+                } else {
+                    F::Math { op, a, b, c: self.field_in(n, "Value_002", Val::F(0.0))?, clamp: self.flag(n, "use_clamp") }
                 }
             }
             "ShaderNodeVectorMath" => {
@@ -409,6 +414,10 @@ impl<'a> Eval<'a> {
                 let curve = self.geo_in(n, "Curve")?;
                 let profile = self.geo_in(n, "Profile Curve")?;
                 let scale = self.single(n, "Scale", Val::F(1.0))?.f();
+                let radius = ops::profile_radius(profile.curves.as_ref());
+                if radius > 0.0 && curve.curves.is_some() {
+                    self.narrowest = self.narrowest.min(radius * scale);
+                }
                 Ok(curve.curves.as_ref().map(|c| Geometry::from_mesh(ops::curve_to_mesh(c, profile.curves.as_ref(), scale, self.min_half))).unwrap_or_default())
             }
             "GeometryNodeMeshToCurve" => {
@@ -547,6 +556,27 @@ mod tests {
         assert_eq!(mesh.faces.len(), 32);
         assert_eq!(out.materials, ["HUD"]);
         assert!(mesh.positions.iter().all(|p| (p.truncate().length() - 2.0).abs() < 0.05));
+    }
+
+    /// What a result says it depends on: the time only through what is not multiplied by zero, and its thinnest sweep.
+    #[test]
+    fn a_result_says_what_it_depends_on() {
+        let g = json!({"inputs": [{"name": "Amount", "id": "Socket_1"}], "nodes": [
+            node("Group Input", "NodeGroupInput", json!({}), json!({})),
+            node("Group Output", "NodeGroupOutput", json!({}), json!({"Geometry": link("Move", "Geometry")})),
+            node("Circle", "GeometryNodeCurvePrimitiveCircle", json!({}), json!({"Resolution": {"value": 8}, "Radius": {"value": 1.0}})),
+            node("Profile", "GeometryNodeCurvePrimitiveCircle", json!({}), json!({"Resolution": {"value": 4}, "Radius": {"value": 0.01}})),
+            node("Tube", "GeometryNodeCurveToMesh", json!({}), json!({"Curve": link("Circle", "Curve"), "Profile Curve": link("Profile", "Curve")})),
+            node("Time", "GeometryNodeInputSceneTime", json!({}), json!({})),
+            node("Jitter", "ShaderNodeMath", json!({"operation": "MULTIPLY"}), json!({"Value": link("Time", "Frame"), "Value_001": link("Group Input", "Socket_1")})),
+            node("Offset", "ShaderNodeCombineXYZ", json!({}), json!({"X": link("Jitter", "Value")})),
+            node("Move", "GeometryNodeSetPosition", json!({}), json!({"Geometry": link("Tube", "Mesh"), "Offset": link("Offset", "Vector")})),
+        ]});
+        let lib = library(json!({"G": g}));
+        let run = |amount: f32| evaluate(&lib, "G", &HashMap::from([("Socket_1".to_string(), InputValue::Float(amount))]), 3.0, 24.0, 0.0).expect("evaluates");
+        assert!(!run(0.0).time_used);
+        assert!(run(0.5).time_used);
+        assert!((run(0.0).narrowest - 0.01).abs() < 1e-6);
     }
 
     /// Random points moved by a field, instanced as spheres, with a fade attribute stored on the instances.

@@ -2,9 +2,6 @@
 // alongside the Vulkan window.
 #![windows_subsystem = "console"]
 
-mod states;
-mod theme;
-
 use std::path::Path;
 use std::rc::Rc;
 
@@ -13,14 +10,11 @@ use nano_engine::{
     SmartDraw, StateStack, Version, WindowMode,
 };
 
-use states::{StateIntroCine, StateLogo, StateMainMenu};
-use theme::ThemeRefugee;
+use refugee_game::states::{StateGameplay, StateIntroCine, StateLogo, StateMainMenu};
+use refugee_game::theme::ThemeRefugee;
 
 /// Game version, baked in at build time from `version.json`.
 const VERSION_JSON: &str = include_str!("../version.json");
-
-/// Asset folder, resolved from the project directory (fine for development builds).
-const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets");
 
 /// The main game class. It runs a stack of states; only the top one is active.
 struct Refugee {
@@ -75,9 +69,11 @@ impl App for Refugee {
     fn config(&self) -> AppConfig {
         AppConfig {
             title: format!("Refugee {}", self.version),
-            width: 1280,
-            height: 720,
-            window_mode: WindowMode::Fullscreen, // borderless, at the desktop resolution
+            // A 1640x960 window for now (the title bar shows the frame rate); WindowMode::Fullscreen is borderless at the
+            // desktop resolution.
+            width: 1640,
+            height: 960,
+            window_mode: WindowMode::Windowed,
             vsync: false,
             // The logos are on black.
             clear_color: [0.0, 0.0, 0.0, 1.0],
@@ -93,8 +89,14 @@ impl App for Refugee {
         println!("Hello Refugee");
         self.audio = Some(audio.clone());
         self.states = Some(StateStack::new(gfx, audio, theme));
-        // REFUGEE_CINE=1 goes straight to the opening cinematic (see states/intro_cine.rs).
-        if std::env::var_os("REFUGEE_CINE").is_some() {
+        // REFUGEE_LEVEL=<folder of assets/levels> goes straight into a level (see states/gameplay.rs), and
+        // REFUGEE_CINE=1 straight to the opening cinematic (see states/intro_cine.rs).
+        if let Ok(level) = std::env::var("REFUGEE_LEVEL") {
+            self.push_state(StateMainMenu::new());
+            self.push_state(StateGameplay::new(level));
+        } else if std::env::var_os("REFUGEE_MENU").is_some() || std::env::var_os("REFUGEE_MENU_SHOTS").is_some() {
+            self.push_state(StateMainMenu::new()); // straight to the main menu (REFUGEE_MENU_SHOTS: see states/main_menu.rs)
+        } else if std::env::var_os("REFUGEE_CINE").is_some() {
             self.push_state(StateMainMenu::new());
             self.push_state(StateIntroCine::new());
         } else {
@@ -138,6 +140,15 @@ impl App for Refugee {
         sd.begin();
         if let Some(states) = &mut self.states {
             states.render(sd);
+        }
+        sd.flush();
+    }
+
+    fn draw_overlay(&mut self, sd: &mut SmartDraw) {
+        // Over the scene and its post processes, untouched by them: the UI and the narration text.
+        sd.begin();
+        if let Some(states) = &mut self.states {
+            states.render_overlay(sd);
         }
         sd.flush();
     }

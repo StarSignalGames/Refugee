@@ -1,0 +1,45 @@
+{
+ "length": 79.76,
+ "shots": [
+  {
+   "start": 0.0,
+   "shadow_distance": 45,
+   "fog": 0.005
+  },
+  {
+   "start": 11.208333333333334,
+   "shadow_distance": 40,
+   "fog": 0.008
+  },
+  {
+   "start": 19.416666666666668,
+   "shadow_distance": 40,
+   "fog": 0.007
+  },
+  {
+   "start": 26.791666666666668,
+   "shadow_distance": 90,
+   "fog": 0.0022
+  },
+  {
+   "start": 34.208333333333336,
+   "shadow_distance": 420,
+   "fog": 0.00035
+  },
+  {
+   "start": 44.0,
+   "shadow_distance": 40,
+   "fog": 0.003
+  },
+  {
+   "start": 55.791666666666664,
+   "shadow_distance": 120,
+   "fog": 0.0008
+  },
+  {
+   "start": 64.0,
+   "shadow_distance": 300,
+   "fog": 0.0004
+  }
+ ]
+}

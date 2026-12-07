@@ -9,8 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use nano_engine::glam::Vec3;
-use nano_engine::post::PostStack;
-use nano_engine::scene::rfscene::{self, SceneInstance};
+use nano_engine::post::{PostStack, SkinScattering};
+use nano_engine::scene::fx::{atmospheres_from_json, Atmosphere, FxBatch, FxCamera, FxLight};
+use nano_engine::scene::rfscene::{self, GeoView, SceneInstance};
 use nano_engine::scene::{CameraComponent, SceneGraph};
 use nano_engine::serde_json::Value;
 use nano_engine::{
@@ -20,16 +21,54 @@ use nano_engine::{
 };
 
 use super::logo::PostBefore;
+use crate::narration::Narration;
+use crate::playback::{Keys, Move, Transport};
 use crate::ASSETS;
 
 const SCENE: &str = "scenes/IntroCine";
 const NARRATION: &str = "Narration/IntroCine/Where the Hell Am I.mp3";
+/// The narration's lines, timed to it (a subtitle file).
+const NARRATION_TEXT: &str = "Narration/IntroCine/Where the Hell Am I.srt";
 /// The most a silent cinematic advances in one frame, so a hitch does not skip part of it.
 const MAX_STEP: f32 = 0.1;
+/// How far behind the narration the clock may fall before it jumps to it (smaller errors are eased out).
+const RESYNC: f32 = 0.1;
+
+/// The clock's next value while the narration plays. The audio's position only moves when the mixer takes another block (about
+/// every 11 ms), so following it directly froze every other frame and jumped the next, and everything that moved shook. The
+/// clock runs on the frame time instead, and is eased towards the audio; it never goes backwards.
+fn follow_audio(time: f32, delta: f32, audio: f32) -> f32 {
+    let step = delta.min(MAX_STEP);
+    let behind = audio - (time + step);
+    if behind > RESYNC {
+        return audio;
+    }
+    time + (step + behind * (delta * 2.0).min(1.0)).max(0.0)
+}
 /// Skips are ignored this long, so the click that started the cinematic does not end it.
 const SKIP_GRACE: f32 = 0.5;
 /// Frames drawn at a moment before its screenshot, for the temporal effects to settle.
 const SETTLE_FRAMES: u32 = 40;
+
+/// How strongly each plant mesh of the scene sways in the wind (by the start of its name; anything else holds still).
+pub(super) fn wind_strength(mesh: &str) -> f32 {
+    const PLANTS: [(&str, f32); 10] = [
+        ("Grass_", 1.8),
+        ("Fern_", 1.4),
+        ("Broad_", 1.2),
+        ("Flower_", 1.0),
+        ("Palm_", 1.1),
+        ("Tree_", 0.9),
+        ("CanopyRoof", 0.7),
+        ("VinesRoof", 1.0),
+        ("Curtain_LVines", 1.0),
+        ("Curtain_RVines", 1.0),
+    ];
+    if let Some((_, strength)) = PLANTS.iter().find(|(name, _)| mesh.starts_with(name)) {
+        return *strength;
+    }
+    if mesh.starts_with("Curtain_") { 0.6 } else { 0.0 }
+}
 
 /// One shot of the cinematic (`cine.json`).
 struct Shot {
@@ -38,6 +77,17 @@ struct Shot {
     shadow_distance: f32,
     /// The haze's density in the volumetric light.
     fog: f32,
+    /// The haze changing during the shot: from this time to that one (seconds), to this density.
+    fog_fade: Option<[f32; 3]>,
+}
+
+impl Shot {
+    /// The haze's density at `time` (seconds).
+    fn fog_at(&self, time: f32) -> f32 {
+        let Some([from, to, density]) = self.fog_fade else { return self.fog };
+        let t = ((time - from) / (to - from).max(1e-3)).clamp(0.0, 1.0);
+        self.fog + (density - self.fog) * t * t * (3.0 - 2.0 * t)
+    }
 }
 
 struct Cine {
@@ -47,6 +97,8 @@ struct Cine {
     ambient: f32,
     shots: Vec<Shot>,
     length: f32,
+    /// The worlds in the sky (cine.json), each with the air round it.
+    worlds: Vec<Atmosphere>,
 }
 
 impl Cine {
@@ -74,6 +126,10 @@ impl Cine {
                 start: number(&s["start"], 0.0),
                 shadow_distance: number(&s["shadow_distance"], 60.0),
                 fog: number(&s["fog"], 0.005),
+                fog_fade: s["fog_fade"]
+                    .as_array()
+                    .filter(|a| a.len() == 3)
+                    .map(|a| [number(&a[0], 0.0), number(&a[1], 0.0), number(&a[2], 0.0)]),
             })
             .collect();
         if shots.is_empty() {
@@ -83,7 +139,8 @@ impl Cine {
 
         instance.apply(&mut graph, 0.0);
         graph.update(0.0);
-        Ok(Self { graph, instance, sky, ambient, shots, length })
+        let worlds = std::str::from_utf8(&text).ok().and_then(|t| atmospheres_from_json(t, rfscene::blender_to_engine()).ok()).unwrap_or_default();
+        Ok(Self { graph, instance, sky, ambient, shots, length, worlds })
     }
 
     fn shot_index(&self, time: f32) -> usize {
@@ -139,7 +196,23 @@ impl Capture {
     }
 }
 
+/// REFUGEE_CINE_OFF=clouds,volume,gi,motion,sunshadows,lampshadows,sky,dof,bloom,taa,wind,skin: features left out, to measure their cost.
+fn off(feature: &str) -> bool {
+    std::env::var("REFUGEE_CINE_OFF").is_ok_and(|list| list.split(',').any(|f| f.trim() == feature))
+}
+
+/// How often the sky moves on (seconds): see `on_update`.
+const SKY_STEP: f32 = 0.25;
+
 pub struct StateIntroCine {
+    narration: Narration,
+    sky_wait: f32,
+    sky_started: bool,
+    shadow_frame: u32,
+    /// The wind's clock as of the last frame drawn.
+    wind_time: f32,
+    /// REFUGEE_CINE_PROFILE: (seconds rebuilding titles, frames, meshes replaced, largest rebuild in vertices, seconds).
+    profile: Option<(f32, u32, usize, usize, f32)>,
     cine: Option<Cine>,
     renderer: Option<Renderer3d>,
     music: Option<Music>,
@@ -161,11 +234,21 @@ pub struct StateIntroCine {
     jitter: [f32; 2],
     size: (f32, f32),
     frame_seconds: f32,
+    /// Set when previewed (the Cine Viewer): pause and wind instead of skip, and the last frame stays up.
+    viewer: Option<Transport>,
+    /// The clock is being wound this frame.
+    winding: bool,
 }
 
 impl StateIntroCine {
     pub fn new() -> Self {
         Self {
+            narration: Narration::new(),
+            sky_wait: 0.0,
+            sky_started: false,
+            shadow_frame: 0,
+            wind_time: 0.0,
+            profile: std::env::var_os("REFUGEE_CINE_PROFILE").map(|_| (0.0, 0, 0, 0, 0.0)),
             cine: None,
             renderer: None,
             music: None,
@@ -184,7 +267,19 @@ impl StateIntroCine {
             jitter: [0.0, 0.0],
             size: (1280.0, 720.0),
             frame_seconds: 1.0 / 60.0,
+            viewer: None,
+            winding: false,
         }
+    }
+
+    /// The cinematic with viewing controls (see [`Transport`]); Escape leaves it.
+    pub fn preview() -> Self {
+        Self { capture: None, viewer: Some(Transport::default()), ..Self::new() }
+    }
+
+    /// A previewed cinematic's last moment: it is held there.
+    fn end(&self) -> f32 {
+        self.cine.as_ref().map_or(0.0, |c| c.length - 1.0 / 48.0)
     }
 
     /// Moves the clock on. While the narration plays it follows its position, so the two stay together.
@@ -193,11 +288,9 @@ impl StateIntroCine {
             self.time = capture.times[capture.next.min(capture.times.len() - 1)];
             return;
         }
-        self.time += match &self.music {
-            Some(music) if music.state() == PlaybackState::Playing => {
-                (music.position() as f32 - self.time).max(0.0)
-            }
-            _ => delta.min(MAX_STEP),
+        self.time = match &self.music {
+            Some(music) if music.state() == PlaybackState::Playing => follow_audio(self.time, delta, music.position() as f32),
+            _ => self.time + delta.min(MAX_STEP),
         };
     }
 }
@@ -209,6 +302,13 @@ impl AppState for StateIntroCine {
         }
         self.entered = true;
         ctx.stop_music(); // the menu's theme; the menu starts it again
+        if let Some(viewer) = &mut self.viewer {
+            viewer.load_font(ctx.graphics());
+        }
+        match Narration::from_srt(Path::new(ASSETS).join(NARRATION_TEXT)) {
+            Ok(narration) => self.narration = narration,
+            Err(e) => eprintln!("[cine] {e}"), // the cinematic plays without its text
+        }
         match Cine::load(&Path::new(ASSETS).join(SCENE)) {
             Ok(cine) => {
                 println!("[cine] loaded {SCENE}");
@@ -245,13 +345,36 @@ impl AppState for StateIntroCine {
         }
         self.frame_seconds = input.delta_time().max(1e-4);
         self.shown += input.delta_time();
-        self.advance(input.delta_time());
+        let before = self.time;
+        let end = self.end();
+        let movement = match &mut self.viewer {
+            Some(viewer) => viewer.update(Keys::of(input), self.time, end, input.delta_time(), self.music.as_ref()),
+            None => Move::Play,
+        };
+        match movement {
+            Move::Play => self.advance(input.delta_time()),
+            Move::Hold => {}
+            Move::Jump(time) => self.time = time,
+        }
+        let viewing = self.viewer.is_some();
+        if viewing {
+            self.time = self.time.min(end);
+        }
+        self.winding = matches!(movement, Move::Jump(_));
+        // How far the scene's own motion (its sky, its graph) moves on: not at all while the clock stands.
+        let moved = if movement == Move::Play { input.delta_time() } else { (self.time - before).abs() };
+        // The narration's text follows the narration (the clock follows the audio's position).
+        self.narration.update(ctx.graphics(), Some(self.time), input.delta_time(), self.size.1);
 
-        let skipped = self.capture.is_none()
-            && self.shown > SKIP_GRACE
-            && (input.mouse_pressed(MouseButton::Left)
-                || input.key_down(KeyCode::Space)
-                || input.key_down(KeyCode::Escape));
+        let skipped = if viewing {
+            input.key_down(KeyCode::Escape)
+        } else {
+            self.capture.is_none()
+                && self.shown > SKIP_GRACE
+                && (input.mouse_pressed(MouseButton::Left)
+                    || input.key_down(KeyCode::Space)
+                    || input.key_down(KeyCode::Escape))
+        };
 
         if let Some(capture) = &mut self.capture {
             if capture.next >= capture.times.len() {
@@ -266,7 +389,7 @@ impl AppState for StateIntroCine {
         }
 
         let Some(cine) = &mut self.cine else { return };
-        if skipped || self.time >= cine.length {
+        if skipped || (!viewing && self.time >= cine.length) {
             println!("[cine] {}", if skipped { "skipped" } else { "finished" });
             if let Some(music) = &self.music {
                 music.stop();
@@ -280,15 +403,71 @@ impl AppState for StateIntroCine {
         self.shot = shot;
 
         let pose = cine.pose_time(self.time);
+        if let Some(viewer) = &mut self.viewer {
+            viewer.zoom.restore(&mut cine.graph, cine.instance.camera);
+        }
+        // Where the scene is seen from (last frame's camera), so the titles' traced lines stay at least a pixel wide.
+        let view = cine.camera(1.0).map(|(v, ..)| GeoView {
+            eye: v.position,
+            fov_y: v.fov_y,
+            height_px: self.size.1,
+        });
+        let anim_scope = nano_engine::profile::scope("cine: animation");
         cine.instance.apply(&mut cine.graph, pose);
-        if let Some(sky) = &mut cine.sky {
-            if let Some(node) = cine.graph.get(cine.instance.camera) {
-                sky.set_observer(node.world().w_axis.truncate());
+        drop(anim_scope);
+        let _titles_scope = nano_engine::profile::scope("cine: titles (geometry nodes)");
+        // The titles are geometry nodes: their meshes for this frame, the ones they replace back to the renderer.
+        let started = std::time::Instant::now();
+        for problem in cine.instance.update_geometry(&mut cine.graph, pose, view) {
+            eprintln!("[cine] {problem}");
+        }
+        let retired = cine.instance.take_retired();
+        if let Some(profile) = &mut self.profile {
+            // REFUGEE_CINE_PROFILE: the titles' cost, once a second
+            profile.0 += started.elapsed().as_secs_f32();
+            profile.1 += 1;
+            profile.2 += retired.len();
+            profile.3 = profile.3.max(retired.iter().map(|m| m.vertices.len()).sum());
+            profile.4 += input.delta_time();
+            if profile.4 >= 1.0 {
+                println!(
+                    "[cine] t={:.1}s  frame {:.1} ms  titles rebuilt {:.1} ms/frame  meshes replaced {}  largest rebuild {} vertices",
+                    self.time,
+                    profile.4 / profile.1 as f32 * 1000.0,
+                    profile.0 / profile.1 as f32 * 1000.0,
+                    profile.2,
+                    profile.3
+                );
+                *profile = (0.0, 0, 0, 0, 0.0);
             }
-            sky.update(input.delta_time());
+        }
+        if let Some(renderer) = &mut self.renderer {
+            for mesh in &retired {
+                renderer.release_mesh(mesh);
+            }
+        }
+        drop(_titles_scope);
+        let sky_scope = nano_engine::profile::scope("cine: sky");
+        if let Some(sky) = &mut cine.sky {
+            // The sky moves on (its clouds, and where it is seen from) a few times a second, not every frame: each change
+            // makes the renderer remake the sky's lighting cube and weather maps (3 to 6 ms), and the sun does not move here.
+            self.sky_wait += moved;
+            if self.sky_wait >= SKY_STEP || self.cut || !self.sky_started {
+                if let Some(node) = cine.graph.get(cine.instance.camera) {
+                    sky.set_observer(node.world().w_axis.truncate());
+                }
+                sky.update(self.sky_wait);
+                self.sky_wait = 0.0;
+                self.sky_started = true;
+            }
             sky.apply(&mut cine.graph, None);
         }
-        cine.graph.update(input.delta_time());
+        drop(sky_scope);
+        let _graph_scope = nano_engine::profile::scope("cine: scene graph update");
+        if let Some(viewer) = &mut self.viewer {
+            viewer.zoom.apply(&mut cine.graph, cine.instance.camera, self.size.0 / self.size.1);
+        }
+        cine.graph.update(moved);
     }
 
     fn on_post(&mut self, post: &mut PostStack) {
@@ -329,6 +508,9 @@ impl AppState for StateIntroCine {
 
         let Some((_, rt, lens)) = cine.camera(aspect) else { return };
         let Some(world) = cine.graph.get(cine.instance.camera).map(|n| n.world()) else { return };
+        if off("skin") && let Some(skin) = post.get_mut::<SkinScattering>() {
+            skin.strength = 0.0;
+        }
         if let Some(ssr) = post.get_mut::<Ssr>() {
             ssr.set_camera(world, lens.fov_y, lens.near, lens.far);
         }
@@ -343,25 +525,36 @@ impl AppState for StateIntroCine {
             blur.frame_seconds = self.frame_seconds;
             blur.near = lens.near;
             blur.far = lens.far;
-            // No smear from one shot into the next.
-            if self.cut {
+            // No smear from one shot into the next, nor while winding through.
+            if self.cut || self.winding || self.viewer.as_ref().is_some_and(|v| v.zoom.moved()) {
                 nano_engine::PostProcess::set_enabled(blur, false);
             } else {
                 nano_engine::PostProcess::set_enabled(blur, true);
             }
         }
         if let Some(taa) = post.get_mut::<Taa>() {
-            if self.cut {
+            if self.cut || self.viewer.as_ref().is_some_and(|v| v.zoom.switched()) {
                 taa.reset();
             }
             self.jitter = taa.next_jitter();
         }
         if let (Some(sky), Some(clouds)) = (&cine.sky, post.get_mut::<Clouds>()) {
             clouds.prepare(renderer, rt, sky);
+            if off("clouds") {
+                nano_engine::PostProcess::set_enabled(clouds, false);
+            }
+        }
+        for (name, feature) in [("Indirect light", "gi"), ("Depth of field", "dof"), ("Bloom", "bloom"), ("Temporal anti-aliasing", "taa"),
+                                ("Motion blur", "motion"), ("Volumetric lighting", "volume")] {
+            if off(feature) && let Some(index) = post.effects().iter().position(|(n, _)| *n == name) {
+                post.set_enabled_of(index, false);
+            }
         }
         let sun = renderer.sun_volume(&cine.graph);
-        let fog = cine.shots[self.shot].fog;
-        if let Some(volume) = post.get_mut::<Volumetrics>() {
+        let fog = cine.shots[self.shot].fog_at(self.time);
+        if let Some(volume) = post.get_mut::<Volumetrics>()
+            && !off("volume")
+        {
             volume.prepare(rt, sun);
             volume.set_local_lights(renderer.volume_lights(&cine.graph));
             volume.set_fog_density(fog);
@@ -386,7 +579,19 @@ impl AppState for StateIntroCine {
             match Renderer3d::new(frame) {
                 Ok(mut renderer) => {
                     // Many meshes and several lights: deferred draws each mesh once.
-                    renderer.set_deferred(true);
+                    // REFUGEE_CINE_RENDERER=forward draws it forward (each mesh once per light); deferred is the default.
+                    let forward = std::env::var("REFUGEE_CINE_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("forward"));
+                    renderer.set_deferred(!forward);
+                    println!("[cine] {} renderer", if forward { "forward" } else { "deferred" });
+                    // The plants sway (REFUGEE_CINE_OFF=wind holds them still).
+                    if !off("wind") {
+                        for id in cine.graph.nodes_in_order() {
+                            let Some(node) = cine.graph.get(id) else { continue };
+                            for drawn in node.components().iter().filter_map(|c| c.as_static_mesh()) {
+                                renderer.set_mesh_wind(&drawn.mesh, wind_strength(&drawn.mesh.name));
+                            }
+                        }
+                    }
                     self.renderer = Some(renderer);
                     if let Some(music) = &self.music {
                         music.play();
@@ -401,9 +606,14 @@ impl AppState for StateIntroCine {
         }
         let Some(renderer) = &mut self.renderer else { return };
         let Some((mut view, ..)) = cine.camera(aspect) else { return };
+        // The wind runs on the cinematic's clock (held still, with its motion, across a cut).
+        let previous = if self.cut { self.time } else { self.wind_time };
+        renderer.set_wind_time(self.time, previous);
+        self.wind_time = self.time;
         view.distance = cine.shots[self.shot].shadow_distance;
         renderer.set_jitter(self.jitter[0], self.jitter[1]);
         if let Some(sky) = &cine.sky
+            && !off("sky")
             && let Err(error) = renderer.update_sky(frame, sky)
         {
             eprintln!("[cine] the sky could not be made: {error}");
@@ -412,20 +622,26 @@ impl AppState for StateIntroCine {
             eprintln!("[cine] the man could not be posed: {error}");
         }
         match renderer.begin_shadows(frame) {
+            Ok(_) if off("lampshadows") => {}
             Ok(mut shadows) => {
                 cine.graph.render_shadows(&mut shadows);
                 shadows.finish();
             }
             Err(error) => eprintln!("[cine] point light shadows could not be drawn: {error}"),
         }
-        if let Err(error) = renderer.update_directional_shadows(frame, &cine.graph, &view, true) {
+        // The sun's shadows keep what does not move and redraw only what does each frame (see the engine's dirshadow.rs);
+        // everything is redrawn at a cut.
+        self.shadow_frame = self.shadow_frame.wrapping_add(1);
+        let redraw = self.cut || self.viewer.as_ref().is_some_and(|v| v.zoom.switched());
+        if !off("sunshadows") && let Err(error) = renderer.update_directional_shadows(frame, &cine.graph, &view, redraw) {
             eprintln!("[cine] the sun's shadows could not be drawn: {error}");
         }
-        if let Err(error) = renderer.draw_motion(frame, &cine.graph) {
-            eprintln!("[cine] the motion pass could not be drawn: {error}");
-        }
+        // The G-buffer first: the motion pass draws its culled instances too.
         if let Err(error) = renderer.render_gbuffer(frame, &cine.graph, aspect) {
             eprintln!("[cine] the G-buffer could not be drawn: {error}");
+        }
+        if !off("motion") && let Err(error) = renderer.draw_motion(frame, &cine.graph) {
+            eprintln!("[cine] the motion pass could not be drawn: {error}");
         }
     }
 
@@ -450,8 +666,31 @@ impl AppState for StateIntroCine {
         {
             eprintln!("[cine] the sky could not be drawn: {error}");
         }
+        if !cine.worlds.is_empty()
+            && let Some(node) = cine.graph.get(cine.instance.camera)
+        {
+            let camera = FxCamera::from_world(&node.world());
+            let sun = cine.sky.as_ref().map_or(Vec3::Y, |s| s.sun_direction());
+            let mut batch = FxBatch::new();
+            for world in &cine.worlds {
+                batch.atmosphere(&camera, world, (self.time / 40.0).fract(), sun);
+            }
+            let light = FxLight { sun_dir: sun, ..FxLight::default() };
+            if let Err(error) = frame.draw_fx(&batch, &light, self.time) {
+                eprintln!("[cine] the effects could not be drawn: {error}");
+            }
+        }
         drop(frame);
         sd.begin();
+    }
+
+    fn on_overlay(&mut self, _ctx: &mut StateContext, sd: &mut SmartDraw) {
+        if !self.leaving {
+            self.narration.draw(sd);
+            if let Some(viewer) = &self.viewer {
+                viewer.draw(sd, "Opening Cinematic", self.time, self.end());
+            }
+        }
     }
 
     fn on_screenshot(&mut self, _ctx: &mut StateContext, shot: &Screenshot) {
@@ -465,5 +704,38 @@ impl AppState for StateIntroCine {
         capture.next += 1;
         capture.frames = 0;
         capture.waiting = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shots_haze_fades_between_its_two_times() {
+        let shot = Shot { start: 0.0, shadow_distance: 1.0, fog: 0.004, fog_fade: Some([10.0, 14.0, 0.002]) };
+        assert_eq!(shot.fog_at(5.0), 0.004);
+        assert!((shot.fog_at(12.0) - 0.003).abs() < 1e-6);
+        assert!((shot.fog_at(20.0) - 0.002).abs() < 1e-6);
+        assert_eq!(Shot { fog_fade: None, ..shot }.fog_at(20.0), 0.004);
+    }
+
+    #[test]
+    fn the_clock_moves_evenly_under_a_stepping_audio_position() {
+        // 5 ms frames against a position that moves in 10.67 ms blocks, as the mixer reports it.
+        let (mut time, mut real) = (0.0f32, 0.0f32);
+        let mut steps = Vec::new();
+        for _ in 0..2000 {
+            real += 0.005;
+            let audio = (real / 0.010667).floor() * 0.010667;
+            let next = follow_audio(time, 0.005, audio);
+            steps.push(next - time);
+            time = next;
+        }
+        assert!(steps.iter().skip(200).all(|s| (0.0048..0.0052).contains(s)), "uneven steps");
+        assert!((time - real).abs() < 0.015, "drifted: {time} against {real}");
+        // A hitch is caught up at once, and the clock never runs backwards.
+        assert_eq!(follow_audio(1.0, 0.005, 2.0), 2.0);
+        assert!(follow_audio(2.0, 0.005, 1.0) >= 2.0);
     }
 }

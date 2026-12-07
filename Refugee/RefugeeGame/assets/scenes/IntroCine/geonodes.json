@@ -1,0 +1,9294 @@
+{
+ "version": 1,
+ "fonts": {
+  "Audiowide Regular": "fonts/Audiowide-Regular.ttf",
+  "Orbitron Regular": "fonts/Orbitron.ttf"
+ },
+ "materials": {
+  "Refugee_Edge": [
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   9.0,
+   0.0,
+   0.5
+  ],
+  "Refugee_Face": [
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   4.5,
+   0.20000000298023224,
+   0.3499999940395355
+  ],
+  "Txt_Edge": [
+   0.0,
+   0.0,
+   0.0,
+   1.0,
+   0.07000000029802322,
+   0.3799999952316284,
+   1.0,
+   10.0,
+   1.0,
+   0.5
+  ],
+  "Txt_Face": [
+   0.699999988079071,
+   0.8199999928474426,
+   0.949999988079071,
+   1.0,
+   0.11999999731779099,
+   0.44999998807907104,
+   1.0,
+   2.0,
+   0.3499999940395355,
+   0.3199999928474426
+  ]
+ },
+ "material_strength": {},
+ "groups": {
+  "GN_C1_Word": {
+   "inputs": [
+    {
+     "name": "String",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Size",
+     "id": "Socket_2"
+    },
+    {
+     "name": "Spacing",
+     "id": "Socket_3"
+    },
+    {
+     "name": "Depth",
+     "id": "Socket_4"
+    },
+    {
+     "name": "Reveal",
+     "id": "Socket_5"
+    },
+    {
+     "name": "Outline",
+     "id": "Socket_6"
+    },
+    {
+     "name": "Glitch",
+     "id": "Socket_7"
+    },
+    {
+     "name": "Seed",
+     "id": "Socket_8"
+    },
+    {
+     "name": "Thick",
+     "id": "Socket_9"
+    }
+   ],
+   "nodes": [
+    {
+     "name": "Group Input",
+     "type": "NodeGroupInput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Group Output",
+     "type": "NodeGroupOutput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "is_active_output": true
+     },
+     "inputs": {
+      "Socket_10": {
+       "links": [
+        [
+         "Join Geometry.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "String to Curves",
+     "type": "GeometryNodeStringToCurves",
+     "props": {
+      "bl_width_default": 200.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "String": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_0"
+        ]
+       ]
+      },
+      "Size": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Font": {
+       "value": {
+        "font": "Audiowide Regular"
+       }
+      },
+      "Align X": {
+       "value": "Center"
+      },
+      "Align Y": {
+       "value": "Middle"
+      },
+      "Pivot Point": {
+       "value": "Midpoint"
+      },
+      "Character Spacing": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_3"
+        ]
+       ]
+      },
+      "Word Spacing": {
+       "value": 1.0
+      },
+      "Line Spacing": {
+       "value": 1.0
+      },
+      "Overflow": {
+       "value": "Overflow"
+      },
+      "Text Box Width": {
+       "value": 0.0
+      },
+      "Text Box Height": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Scene Time",
+     "type": "GeometryNodeInputSceneTime",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Index",
+     "type": "GeometryNodeInputIndex",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Math",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "DIVIDE",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Scene Time",
+         "Frame"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 2.0
+      }
+     }
+    },
+    {
+     "name": "Math.001",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "FLOOR",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.002",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_8"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Random Value",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.003",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.004",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Math.005",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.003",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.004",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.006",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 17.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.001",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.006",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.007",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.008",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.009",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.007",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.008",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.010",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 5.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.002",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": 0.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.010",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.011",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "GREATER_THAN",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Translate Instances",
+     "type": "GeometryNodeTranslateInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Instances": {
+       "links": [
+        [
+         "String to Curves",
+         "Curve Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ",
+         "Vector"
+        ]
+       ]
+      },
+      "Local Space": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Math.012",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.005",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.013",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.009",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "links": [
+        [
+         "Math.012",
+         "Value"
+        ]
+       ]
+      },
+      "Y": {
+       "links": [
+        [
+         "Math.013",
+         "Value"
+        ]
+       ]
+      },
+      "Z": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "INSTANCE"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Translate Instances",
+         "Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "char"
+      },
+      "Value": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Realize Instances",
+     "type": "GeometryNodeRealizeInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "realize_to_point_domain": false
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Realize All": {
+       "value": true
+      },
+      "Depth": {
+       "value": 0
+      },
+      "Preserve Normals": {
+       "value": false
+      }
+     }
+    },
+    {
+     "name": "Bounding Box",
+     "type": "GeometryNodeBoundBox",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Use Radius": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Min"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ.001",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Max"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.014",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.30000001192092896
+      }
+     }
+    },
+    {
+     "name": "Math.015",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.001",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.016",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.015",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Math.017",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_5"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.016",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.018",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.014",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.017",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Fill Curve",
+     "type": "GeometryNodeFillCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Group ID": {
+       "value": 0
+      },
+      "Mode": {
+       "value": "Triangles"
+      },
+      "Fill Rule": {
+       "value": "Non-Zero"
+      }
+     }
+    },
+    {
+     "name": "Extrude Mesh",
+     "type": "GeometryNodeExtrudeMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACES"
+     },
+     "inputs": {
+      "Mesh": {
+       "links": [
+        [
+         "Fill Curve",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Offset": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Offset Scale": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Individual": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Position",
+     "type": "GeometryNodeInputPosition",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Separate XYZ.002",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Position",
+         "Position"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.001",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Extrude Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "lx"
+      },
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.002",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.002",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.001",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "edge"
+      },
+      "Value": {
+       "links": [
+        [
+         "Math.018",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.002",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Face"
+       }
+      }
+     }
+    },
+    {
+     "name": "Resample Curve",
+     "type": "GeometryNodeResampleCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "keep_last_segment": true
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Mode": {
+       "value": "Length"
+      },
+      "Count": {
+       "value": 10
+      },
+      "Length": {
+       "value": 0.012000000104308128
+      }
+     }
+    },
+    {
+     "name": "Named Attribute",
+     "type": "GeometryNodeInputNamedAttribute",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Name": {
+       "value": "char"
+      }
+     }
+    },
+    {
+     "name": "Math.019",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_6"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.7000000476837158
+      }
+     }
+    },
+    {
+     "name": "Math.020",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Named Attribute",
+         "Attribute"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.021",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.019",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.020",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.022",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MAXIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.021",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Math.023",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MINIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.022",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.0
+      }
+     }
+    },
+    {
+     "name": "Trim Curve",
+     "type": "GeometryNodeTrimCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACTOR"
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Resample Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Start": {
+       "value": 0.0
+      },
+      "End": {
+       "links": [
+        [
+         "Math.023",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve Circle",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Math.024",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.003000000026077032
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ.001",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "value": 0.0
+      },
+      "Y": {
+       "value": 0.0
+      },
+      "Z": {
+       "links": [
+        [
+         "Math.024",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Transform Geometry",
+     "type": "GeometryNodeTransform",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Curve to Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Mode": {
+       "value": "Components"
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ.001",
+         "Vector"
+        ]
+       ]
+      },
+      "Rotation": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Scale": {
+       "value": [
+        1.0,
+        1.0,
+        1.0
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.025",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Curve Circle.001",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Math.025",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh.001",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle.001",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Join Geometry",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Transform Geometry",
+         "Geometry"
+        ],
+        [
+         "Curve to Mesh.001",
+         "Mesh"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material.001",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Join Geometry",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Edge"
+       }
+      }
+     }
+    },
+    {
+     "name": "Join Geometry.001",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Set Material",
+         "Geometry"
+        ],
+        [
+         "Set Material.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "GN_C2_Word": {
+   "inputs": [
+    {
+     "name": "String",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Size",
+     "id": "Socket_2"
+    },
+    {
+     "name": "Spacing",
+     "id": "Socket_3"
+    },
+    {
+     "name": "Depth",
+     "id": "Socket_4"
+    },
+    {
+     "name": "Reveal",
+     "id": "Socket_5"
+    },
+    {
+     "name": "Outline",
+     "id": "Socket_6"
+    },
+    {
+     "name": "Glitch",
+     "id": "Socket_7"
+    },
+    {
+     "name": "Seed",
+     "id": "Socket_8"
+    },
+    {
+     "name": "Thick",
+     "id": "Socket_9"
+    }
+   ],
+   "nodes": [
+    {
+     "name": "Group Input",
+     "type": "NodeGroupInput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Group Output",
+     "type": "NodeGroupOutput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "is_active_output": true
+     },
+     "inputs": {
+      "Socket_10": {
+       "links": [
+        [
+         "Join Geometry.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "String to Curves",
+     "type": "GeometryNodeStringToCurves",
+     "props": {
+      "bl_width_default": 200.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "String": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_0"
+        ]
+       ]
+      },
+      "Size": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Font": {
+       "value": {
+        "font": "Audiowide Regular"
+       }
+      },
+      "Align X": {
+       "value": "Center"
+      },
+      "Align Y": {
+       "value": "Middle"
+      },
+      "Pivot Point": {
+       "value": "Midpoint"
+      },
+      "Character Spacing": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_3"
+        ]
+       ]
+      },
+      "Word Spacing": {
+       "value": 1.0
+      },
+      "Line Spacing": {
+       "value": 1.0
+      },
+      "Overflow": {
+       "value": "Overflow"
+      },
+      "Text Box Width": {
+       "value": 0.0
+      },
+      "Text Box Height": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Scene Time",
+     "type": "GeometryNodeInputSceneTime",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Index",
+     "type": "GeometryNodeInputIndex",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Math",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "DIVIDE",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Scene Time",
+         "Frame"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 2.0
+      }
+     }
+    },
+    {
+     "name": "Math.001",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "FLOOR",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.002",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_8"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Random Value",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.003",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.004",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Math.005",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.003",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.004",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.006",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 17.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.001",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.006",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.007",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.008",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.009",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.007",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.008",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.010",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 5.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.002",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": 0.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.010",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.011",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "GREATER_THAN",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Translate Instances",
+     "type": "GeometryNodeTranslateInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Instances": {
+       "links": [
+        [
+         "String to Curves",
+         "Curve Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ",
+         "Vector"
+        ]
+       ]
+      },
+      "Local Space": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Math.012",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.005",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.013",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.009",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "links": [
+        [
+         "Math.012",
+         "Value"
+        ]
+       ]
+      },
+      "Y": {
+       "links": [
+        [
+         "Math.013",
+         "Value"
+        ]
+       ]
+      },
+      "Z": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "INSTANCE"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Translate Instances",
+         "Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "char"
+      },
+      "Value": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Realize Instances",
+     "type": "GeometryNodeRealizeInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "realize_to_point_domain": false
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Realize All": {
+       "value": true
+      },
+      "Depth": {
+       "value": 0
+      },
+      "Preserve Normals": {
+       "value": false
+      }
+     }
+    },
+    {
+     "name": "Bounding Box",
+     "type": "GeometryNodeBoundBox",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Use Radius": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Min"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ.001",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Max"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.014",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.30000001192092896
+      }
+     }
+    },
+    {
+     "name": "Math.015",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.001",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.016",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.015",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Math.017",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_5"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.016",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.018",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.014",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.017",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Fill Curve",
+     "type": "GeometryNodeFillCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Group ID": {
+       "value": 0
+      },
+      "Mode": {
+       "value": "Triangles"
+      },
+      "Fill Rule": {
+       "value": "Non-Zero"
+      }
+     }
+    },
+    {
+     "name": "Extrude Mesh",
+     "type": "GeometryNodeExtrudeMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACES"
+     },
+     "inputs": {
+      "Mesh": {
+       "links": [
+        [
+         "Fill Curve",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Offset": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Offset Scale": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Individual": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Position",
+     "type": "GeometryNodeInputPosition",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Separate XYZ.002",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Position",
+         "Position"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.001",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Extrude Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "lx"
+      },
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.002",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.002",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.001",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "edge"
+      },
+      "Value": {
+       "links": [
+        [
+         "Math.018",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.002",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Face"
+       }
+      }
+     }
+    },
+    {
+     "name": "Resample Curve",
+     "type": "GeometryNodeResampleCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "keep_last_segment": true
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Mode": {
+       "value": "Length"
+      },
+      "Count": {
+       "value": 10
+      },
+      "Length": {
+       "value": 0.012000000104308128
+      }
+     }
+    },
+    {
+     "name": "Named Attribute",
+     "type": "GeometryNodeInputNamedAttribute",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Name": {
+       "value": "char"
+      }
+     }
+    },
+    {
+     "name": "Math.019",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_6"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.7000000476837158
+      }
+     }
+    },
+    {
+     "name": "Math.020",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Named Attribute",
+         "Attribute"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.021",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.019",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.020",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.022",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MAXIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.021",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Math.023",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MINIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.022",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.0
+      }
+     }
+    },
+    {
+     "name": "Trim Curve",
+     "type": "GeometryNodeTrimCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACTOR"
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Resample Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Start": {
+       "value": 0.0
+      },
+      "End": {
+       "links": [
+        [
+         "Math.023",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve Circle",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Math.024",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.003000000026077032
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ.001",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "value": 0.0
+      },
+      "Y": {
+       "value": 0.0
+      },
+      "Z": {
+       "links": [
+        [
+         "Math.024",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Transform Geometry",
+     "type": "GeometryNodeTransform",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Curve to Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Mode": {
+       "value": "Components"
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ.001",
+         "Vector"
+        ]
+       ]
+      },
+      "Rotation": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Scale": {
+       "value": [
+        1.0,
+        1.0,
+        1.0
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.025",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Curve Circle.001",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Math.025",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh.001",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle.001",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Join Geometry",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Transform Geometry",
+         "Geometry"
+        ],
+        [
+         "Curve to Mesh.001",
+         "Mesh"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material.001",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Join Geometry",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Edge"
+       }
+      }
+     }
+    },
+    {
+     "name": "Join Geometry.001",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Set Material",
+         "Geometry"
+        ],
+        [
+         "Set Material.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "GN_C3_Small": {
+   "inputs": [
+    {
+     "name": "String",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Size",
+     "id": "Socket_2"
+    },
+    {
+     "name": "Spacing",
+     "id": "Socket_3"
+    },
+    {
+     "name": "Depth",
+     "id": "Socket_4"
+    },
+    {
+     "name": "Reveal",
+     "id": "Socket_5"
+    },
+    {
+     "name": "Outline",
+     "id": "Socket_6"
+    },
+    {
+     "name": "Glitch",
+     "id": "Socket_7"
+    },
+    {
+     "name": "Seed",
+     "id": "Socket_8"
+    },
+    {
+     "name": "Thick",
+     "id": "Socket_9"
+    }
+   ],
+   "nodes": [
+    {
+     "name": "Group Input",
+     "type": "NodeGroupInput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Group Output",
+     "type": "NodeGroupOutput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "is_active_output": true
+     },
+     "inputs": {
+      "Socket_10": {
+       "links": [
+        [
+         "Join Geometry.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "String to Curves",
+     "type": "GeometryNodeStringToCurves",
+     "props": {
+      "bl_width_default": 200.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "String": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_0"
+        ]
+       ]
+      },
+      "Size": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Font": {
+       "value": {
+        "font": "Orbitron Regular"
+       }
+      },
+      "Align X": {
+       "value": "Center"
+      },
+      "Align Y": {
+       "value": "Middle"
+      },
+      "Pivot Point": {
+       "value": "Midpoint"
+      },
+      "Character Spacing": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_3"
+        ]
+       ]
+      },
+      "Word Spacing": {
+       "value": 1.0
+      },
+      "Line Spacing": {
+       "value": 1.0
+      },
+      "Overflow": {
+       "value": "Overflow"
+      },
+      "Text Box Width": {
+       "value": 0.0
+      },
+      "Text Box Height": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Scene Time",
+     "type": "GeometryNodeInputSceneTime",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Index",
+     "type": "GeometryNodeInputIndex",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Math",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "DIVIDE",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Scene Time",
+         "Frame"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 2.0
+      }
+     }
+    },
+    {
+     "name": "Math.001",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "FLOOR",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.002",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_8"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Random Value",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.003",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.004",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Math.005",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.003",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.004",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.006",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 17.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.001",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.006",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.007",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.008",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.009",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.007",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.008",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.010",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 5.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.002",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": 0.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.010",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.011",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "GREATER_THAN",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Translate Instances",
+     "type": "GeometryNodeTranslateInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Instances": {
+       "links": [
+        [
+         "String to Curves",
+         "Curve Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ",
+         "Vector"
+        ]
+       ]
+      },
+      "Local Space": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Math.012",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.005",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.013",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.009",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "links": [
+        [
+         "Math.012",
+         "Value"
+        ]
+       ]
+      },
+      "Y": {
+       "links": [
+        [
+         "Math.013",
+         "Value"
+        ]
+       ]
+      },
+      "Z": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "INSTANCE"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Translate Instances",
+         "Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "char"
+      },
+      "Value": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Realize Instances",
+     "type": "GeometryNodeRealizeInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "realize_to_point_domain": false
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Realize All": {
+       "value": true
+      },
+      "Depth": {
+       "value": 0
+      },
+      "Preserve Normals": {
+       "value": false
+      }
+     }
+    },
+    {
+     "name": "Bounding Box",
+     "type": "GeometryNodeBoundBox",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Use Radius": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Min"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ.001",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Max"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.014",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.30000001192092896
+      }
+     }
+    },
+    {
+     "name": "Math.015",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.001",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.016",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.015",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Math.017",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_5"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.016",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.018",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.014",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.017",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Fill Curve",
+     "type": "GeometryNodeFillCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Group ID": {
+       "value": 0
+      },
+      "Mode": {
+       "value": "Triangles"
+      },
+      "Fill Rule": {
+       "value": "Non-Zero"
+      }
+     }
+    },
+    {
+     "name": "Extrude Mesh",
+     "type": "GeometryNodeExtrudeMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACES"
+     },
+     "inputs": {
+      "Mesh": {
+       "links": [
+        [
+         "Fill Curve",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Offset": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Offset Scale": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Individual": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Position",
+     "type": "GeometryNodeInputPosition",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Separate XYZ.002",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Position",
+         "Position"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.001",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Extrude Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "lx"
+      },
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.002",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.002",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.001",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "edge"
+      },
+      "Value": {
+       "links": [
+        [
+         "Math.018",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.002",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Face"
+       }
+      }
+     }
+    },
+    {
+     "name": "Resample Curve",
+     "type": "GeometryNodeResampleCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "keep_last_segment": true
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Mode": {
+       "value": "Length"
+      },
+      "Count": {
+       "value": 10
+      },
+      "Length": {
+       "value": 0.012000000104308128
+      }
+     }
+    },
+    {
+     "name": "Named Attribute",
+     "type": "GeometryNodeInputNamedAttribute",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Name": {
+       "value": "char"
+      }
+     }
+    },
+    {
+     "name": "Math.019",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_6"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.7000000476837158
+      }
+     }
+    },
+    {
+     "name": "Math.020",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Named Attribute",
+         "Attribute"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.021",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.019",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.020",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.022",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MAXIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.021",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Math.023",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MINIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.022",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.0
+      }
+     }
+    },
+    {
+     "name": "Trim Curve",
+     "type": "GeometryNodeTrimCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACTOR"
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Resample Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Start": {
+       "value": 0.0
+      },
+      "End": {
+       "links": [
+        [
+         "Math.023",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve Circle",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Math.024",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.003000000026077032
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ.001",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "value": 0.0
+      },
+      "Y": {
+       "value": 0.0
+      },
+      "Z": {
+       "links": [
+        [
+         "Math.024",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Transform Geometry",
+     "type": "GeometryNodeTransform",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Curve to Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Mode": {
+       "value": "Components"
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ.001",
+         "Vector"
+        ]
+       ]
+      },
+      "Rotation": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Scale": {
+       "value": [
+        1.0,
+        1.0,
+        1.0
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.025",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Curve Circle.001",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Math.025",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh.001",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle.001",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Join Geometry",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Transform Geometry",
+         "Geometry"
+        ],
+        [
+         "Curve to Mesh.001",
+         "Mesh"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material.001",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Join Geometry",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Edge"
+       }
+      }
+     }
+    },
+    {
+     "name": "Join Geometry.001",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Set Material",
+         "Geometry"
+        ],
+        [
+         "Set Material.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "GN_C3_Name": {
+   "inputs": [
+    {
+     "name": "String",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Size",
+     "id": "Socket_2"
+    },
+    {
+     "name": "Spacing",
+     "id": "Socket_3"
+    },
+    {
+     "name": "Depth",
+     "id": "Socket_4"
+    },
+    {
+     "name": "Reveal",
+     "id": "Socket_5"
+    },
+    {
+     "name": "Outline",
+     "id": "Socket_6"
+    },
+    {
+     "name": "Glitch",
+     "id": "Socket_7"
+    },
+    {
+     "name": "Seed",
+     "id": "Socket_8"
+    },
+    {
+     "name": "Thick",
+     "id": "Socket_9"
+    }
+   ],
+   "nodes": [
+    {
+     "name": "Group Input",
+     "type": "NodeGroupInput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Group Output",
+     "type": "NodeGroupOutput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "is_active_output": true
+     },
+     "inputs": {
+      "Socket_10": {
+       "links": [
+        [
+         "Join Geometry.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "String to Curves",
+     "type": "GeometryNodeStringToCurves",
+     "props": {
+      "bl_width_default": 200.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "String": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_0"
+        ]
+       ]
+      },
+      "Size": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Font": {
+       "value": {
+        "font": "Audiowide Regular"
+       }
+      },
+      "Align X": {
+       "value": "Center"
+      },
+      "Align Y": {
+       "value": "Middle"
+      },
+      "Pivot Point": {
+       "value": "Midpoint"
+      },
+      "Character Spacing": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_3"
+        ]
+       ]
+      },
+      "Word Spacing": {
+       "value": 1.0
+      },
+      "Line Spacing": {
+       "value": 1.0
+      },
+      "Overflow": {
+       "value": "Overflow"
+      },
+      "Text Box Width": {
+       "value": 0.0
+      },
+      "Text Box Height": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Scene Time",
+     "type": "GeometryNodeInputSceneTime",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Index",
+     "type": "GeometryNodeInputIndex",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Math",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "DIVIDE",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Scene Time",
+         "Frame"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 2.0
+      }
+     }
+    },
+    {
+     "name": "Math.001",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "FLOOR",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.002",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_8"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Random Value",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.003",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.004",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Math.005",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.003",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.004",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.006",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 17.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.001",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.006",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.007",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.008",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.009",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.007",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.008",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.010",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 5.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.002",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": 0.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.010",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.011",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "GREATER_THAN",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Translate Instances",
+     "type": "GeometryNodeTranslateInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Instances": {
+       "links": [
+        [
+         "String to Curves",
+         "Curve Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ",
+         "Vector"
+        ]
+       ]
+      },
+      "Local Space": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Math.012",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.005",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.013",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.009",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "links": [
+        [
+         "Math.012",
+         "Value"
+        ]
+       ]
+      },
+      "Y": {
+       "links": [
+        [
+         "Math.013",
+         "Value"
+        ]
+       ]
+      },
+      "Z": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "INSTANCE"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Translate Instances",
+         "Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "char"
+      },
+      "Value": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Realize Instances",
+     "type": "GeometryNodeRealizeInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "realize_to_point_domain": false
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Realize All": {
+       "value": true
+      },
+      "Depth": {
+       "value": 0
+      },
+      "Preserve Normals": {
+       "value": false
+      }
+     }
+    },
+    {
+     "name": "Bounding Box",
+     "type": "GeometryNodeBoundBox",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Use Radius": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Min"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ.001",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Max"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.014",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.30000001192092896
+      }
+     }
+    },
+    {
+     "name": "Math.015",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.001",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.016",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.015",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Math.017",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_5"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.016",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.018",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.014",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.017",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Fill Curve",
+     "type": "GeometryNodeFillCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Group ID": {
+       "value": 0
+      },
+      "Mode": {
+       "value": "Triangles"
+      },
+      "Fill Rule": {
+       "value": "Non-Zero"
+      }
+     }
+    },
+    {
+     "name": "Extrude Mesh",
+     "type": "GeometryNodeExtrudeMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACES"
+     },
+     "inputs": {
+      "Mesh": {
+       "links": [
+        [
+         "Fill Curve",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Offset": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Offset Scale": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Individual": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Position",
+     "type": "GeometryNodeInputPosition",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Separate XYZ.002",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Position",
+         "Position"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.001",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Extrude Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "lx"
+      },
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.002",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.002",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.001",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "edge"
+      },
+      "Value": {
+       "links": [
+        [
+         "Math.018",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.002",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Face"
+       }
+      }
+     }
+    },
+    {
+     "name": "Resample Curve",
+     "type": "GeometryNodeResampleCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "keep_last_segment": true
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Mode": {
+       "value": "Length"
+      },
+      "Count": {
+       "value": 10
+      },
+      "Length": {
+       "value": 0.012000000104308128
+      }
+     }
+    },
+    {
+     "name": "Named Attribute",
+     "type": "GeometryNodeInputNamedAttribute",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Name": {
+       "value": "char"
+      }
+     }
+    },
+    {
+     "name": "Math.019",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_6"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.7000000476837158
+      }
+     }
+    },
+    {
+     "name": "Math.020",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Named Attribute",
+         "Attribute"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.021",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.019",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.020",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.022",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MAXIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.021",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Math.023",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MINIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.022",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.0
+      }
+     }
+    },
+    {
+     "name": "Trim Curve",
+     "type": "GeometryNodeTrimCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACTOR"
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Resample Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Start": {
+       "value": 0.0
+      },
+      "End": {
+       "links": [
+        [
+         "Math.023",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve Circle",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Math.024",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.003000000026077032
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ.001",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "value": 0.0
+      },
+      "Y": {
+       "value": 0.0
+      },
+      "Z": {
+       "links": [
+        [
+         "Math.024",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Transform Geometry",
+     "type": "GeometryNodeTransform",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Curve to Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Mode": {
+       "value": "Components"
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ.001",
+         "Vector"
+        ]
+       ]
+      },
+      "Rotation": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Scale": {
+       "value": [
+        1.0,
+        1.0,
+        1.0
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.025",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Curve Circle.001",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Math.025",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh.001",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle.001",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Join Geometry",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Transform Geometry",
+         "Geometry"
+        ],
+        [
+         "Curve to Mesh.001",
+         "Mesh"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material.001",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Join Geometry",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Txt_Edge"
+       }
+      }
+     }
+    },
+    {
+     "name": "Join Geometry.001",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Set Material",
+         "Geometry"
+        ],
+        [
+         "Set Material.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "GN_C1_Word_Refugee": {
+   "inputs": [
+    {
+     "name": "String",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Size",
+     "id": "Socket_2"
+    },
+    {
+     "name": "Spacing",
+     "id": "Socket_3"
+    },
+    {
+     "name": "Depth",
+     "id": "Socket_4"
+    },
+    {
+     "name": "Reveal",
+     "id": "Socket_5"
+    },
+    {
+     "name": "Outline",
+     "id": "Socket_6"
+    },
+    {
+     "name": "Glitch",
+     "id": "Socket_7"
+    },
+    {
+     "name": "Seed",
+     "id": "Socket_8"
+    },
+    {
+     "name": "Thick",
+     "id": "Socket_9"
+    }
+   ],
+   "nodes": [
+    {
+     "name": "Group Input",
+     "type": "NodeGroupInput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Group Output",
+     "type": "NodeGroupOutput",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "is_active_output": true
+     },
+     "inputs": {
+      "Socket_10": {
+       "links": [
+        [
+         "Join Geometry.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "String to Curves",
+     "type": "GeometryNodeStringToCurves",
+     "props": {
+      "bl_width_default": 200.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "String": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_0"
+        ]
+       ]
+      },
+      "Size": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Font": {
+       "value": {
+        "font": "Audiowide Regular"
+       }
+      },
+      "Align X": {
+       "value": "Center"
+      },
+      "Align Y": {
+       "value": "Middle"
+      },
+      "Pivot Point": {
+       "value": "Midpoint"
+      },
+      "Character Spacing": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_3"
+        ]
+       ]
+      },
+      "Word Spacing": {
+       "value": 1.0
+      },
+      "Line Spacing": {
+       "value": 1.0
+      },
+      "Overflow": {
+       "value": "Overflow"
+      },
+      "Text Box Width": {
+       "value": 0.0
+      },
+      "Text Box Height": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Scene Time",
+     "type": "GeometryNodeInputSceneTime",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Index",
+     "type": "GeometryNodeInputIndex",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Math",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "DIVIDE",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Scene Time",
+         "Frame"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 2.0
+      }
+     }
+    },
+    {
+     "name": "Math.001",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "FLOOR",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.002",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_8"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Random Value",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.003",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.004",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Math.005",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.003",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.004",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.006",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 17.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.001",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": -1.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.006",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.007",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.001",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_7"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.008",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_2"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.009",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.007",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.008",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.010",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 5.0
+      }
+     }
+    },
+    {
+     "name": "Random Value.002",
+     "type": "FunctionNodeRandomValue",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Min": {
+       "value": 0.0
+      },
+      "Max": {
+       "value": 1.0
+      },
+      "ID": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      },
+      "Seed": {
+       "links": [
+        [
+         "Math.010",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.011",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "GREATER_THAN",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Random Value.002",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.44999998807907104
+      }
+     }
+    },
+    {
+     "name": "Translate Instances",
+     "type": "GeometryNodeTranslateInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Instances": {
+       "links": [
+        [
+         "String to Curves",
+         "Curve Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ",
+         "Vector"
+        ]
+       ]
+      },
+      "Local Space": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Math.012",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.005",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.013",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.009",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.011",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "links": [
+        [
+         "Math.012",
+         "Value"
+        ]
+       ]
+      },
+      "Y": {
+       "links": [
+        [
+         "Math.013",
+         "Value"
+        ]
+       ]
+      },
+      "Z": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "INSTANCE"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Translate Instances",
+         "Instances"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "char"
+      },
+      "Value": {
+       "links": [
+        [
+         "Index",
+         "Index"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Realize Instances",
+     "type": "GeometryNodeRealizeInstances",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "realize_to_point_domain": false
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Realize All": {
+       "value": true
+      },
+      "Depth": {
+       "value": 0
+      },
+      "Preserve Normals": {
+       "value": false
+      }
+     }
+    },
+    {
+     "name": "Bounding Box",
+     "type": "GeometryNodeBoundBox",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Use Radius": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Min"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Separate XYZ.001",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Bounding Box",
+         "Max"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.014",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.30000001192092896
+      }
+     }
+    },
+    {
+     "name": "Math.015",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.001",
+         "X"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Separate XYZ",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.016",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.015",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Math.017",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_5"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.016",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.018",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.014",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.017",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Fill Curve",
+     "type": "GeometryNodeFillCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Group ID": {
+       "value": 0
+      },
+      "Mode": {
+       "value": "Triangles"
+      },
+      "Fill Rule": {
+       "value": "Non-Zero"
+      }
+     }
+    },
+    {
+     "name": "Extrude Mesh",
+     "type": "GeometryNodeExtrudeMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACES"
+     },
+     "inputs": {
+      "Mesh": {
+       "links": [
+        [
+         "Fill Curve",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Offset": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Offset Scale": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Individual": {
+       "value": true
+      }
+     }
+    },
+    {
+     "name": "Position",
+     "type": "GeometryNodeInputPosition",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {}
+    },
+    {
+     "name": "Separate XYZ.002",
+     "type": "ShaderNodeSeparateXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Vector": {
+       "links": [
+        [
+         "Position",
+         "Position"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.001",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Extrude Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "lx"
+      },
+      "Value": {
+       "links": [
+        [
+         "Separate XYZ.002",
+         "X"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Store Named Attribute.002",
+     "type": "GeometryNodeStoreNamedAttribute",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT",
+      "domain": "POINT"
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.001",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Name": {
+       "value": "edge"
+      },
+      "Value": {
+       "links": [
+        [
+         "Math.018",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Store Named Attribute.002",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Refugee_Face"
+       }
+      }
+     }
+    },
+    {
+     "name": "Resample Curve",
+     "type": "GeometryNodeResampleCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "keep_last_segment": true
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Realize Instances",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Mode": {
+       "value": "Length"
+      },
+      "Count": {
+       "value": 10
+      },
+      "Length": {
+       "value": 0.012000000104308128
+      }
+     }
+    },
+    {
+     "name": "Named Attribute",
+     "type": "GeometryNodeInputNamedAttribute",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "data_type": "FLOAT"
+     },
+     "inputs": {
+      "Name": {
+       "value": "char"
+      }
+     }
+    },
+    {
+     "name": "Math.019",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_6"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.7000000476837158
+      }
+     }
+    },
+    {
+     "name": "Math.020",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Named Attribute",
+         "Attribute"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.05999999865889549
+      }
+     }
+    },
+    {
+     "name": "Math.021",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "SUBTRACT",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.019",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "links": [
+        [
+         "Math.020",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.022",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MAXIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.021",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.0
+      }
+     }
+    },
+    {
+     "name": "Math.023",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MINIMUM",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Math.022",
+         "Value"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 1.0
+      }
+     }
+    },
+    {
+     "name": "Trim Curve",
+     "type": "GeometryNodeTrimCurve",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "FACTOR"
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Resample Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Start": {
+       "value": 0.0
+      },
+      "End": {
+       "links": [
+        [
+         "Math.023",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve Circle",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Math.024",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "ADD",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_4"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.003000000026077032
+      }
+     }
+    },
+    {
+     "name": "Combine XYZ.001",
+     "type": "ShaderNodeCombineXYZ",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "X": {
+       "value": 0.0
+      },
+      "Y": {
+       "value": 0.0
+      },
+      "Z": {
+       "links": [
+        [
+         "Math.024",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Transform Geometry",
+     "type": "GeometryNodeTransform",
+     "props": {
+      "bl_width_default": 160.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Curve to Mesh",
+         "Mesh"
+        ]
+       ]
+      },
+      "Mode": {
+       "value": "Components"
+      },
+      "Translation": {
+       "links": [
+        [
+         "Combine XYZ.001",
+         "Vector"
+        ]
+       ]
+      },
+      "Rotation": {
+       "value": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "Scale": {
+       "value": [
+        1.0,
+        1.0,
+        1.0
+       ]
+      }
+     }
+    },
+    {
+     "name": "Math.025",
+     "type": "ShaderNodeMath",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "operation": "MULTIPLY",
+      "use_clamp": false
+     },
+     "inputs": {
+      "Value": {
+       "links": [
+        [
+         "Group Input",
+         "Socket_9"
+        ]
+       ]
+      },
+      "Value_001": {
+       "value": 0.6000000238418579
+      }
+     }
+    },
+    {
+     "name": "Curve Circle.001",
+     "type": "GeometryNodeCurvePrimitiveCircle",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38,
+      "mode": "RADIUS"
+     },
+     "inputs": {
+      "Resolution": {
+       "value": 6
+      },
+      "Radius": {
+       "links": [
+        [
+         "Math.025",
+         "Value"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Curve to Mesh.001",
+     "type": "GeometryNodeCurveToMesh",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Curve": {
+       "links": [
+        [
+         "Trim Curve",
+         "Curve"
+        ]
+       ]
+      },
+      "Profile Curve": {
+       "links": [
+        [
+         "Curve Circle.001",
+         "Curve"
+        ]
+       ]
+      },
+      "Scale": {
+       "value": 1.0
+      },
+      "Fill Caps": {
+       "value": false
+      },
+      "Miter Scale": {
+       "value": false
+      },
+      "Miter Scale Limit": {
+       "value": 2.356194496154785
+      }
+     }
+    },
+    {
+     "name": "Join Geometry",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Transform Geometry",
+         "Geometry"
+        ],
+        [
+         "Curve to Mesh.001",
+         "Mesh"
+        ]
+       ]
+      }
+     }
+    },
+    {
+     "name": "Set Material.001",
+     "type": "GeometryNodeSetMaterial",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Join Geometry",
+         "Geometry"
+        ]
+       ]
+      },
+      "Selection": {
+       "value": true
+      },
+      "Material": {
+       "value": {
+        "material": "Refugee_Edge"
+       }
+      }
+     }
+    },
+    {
+     "name": "Join Geometry.001",
+     "type": "GeometryNodeJoinGeometry",
+     "props": {
+      "bl_width_default": 140.0,
+      "bl_width_min": 100.0,
+      "bl_width_max": 700.0,
+      "bl_height_default": 100.0,
+      "bl_height_min": 30.0,
+      "bl_height_max": 3.4028234663852886e+38
+     },
+     "inputs": {
+      "Geometry": {
+       "links": [
+        [
+         "Set Material",
+         "Geometry"
+        ],
+        [
+         "Set Material.001",
+         "Geometry"
+        ]
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "textures": {
+  "Refugee_Edge": "textures/Refugee_Edge_BaseColor.png",
+  "Refugee_Face": "textures/Refugee_Title_BaseColor.png"
+ }
+}

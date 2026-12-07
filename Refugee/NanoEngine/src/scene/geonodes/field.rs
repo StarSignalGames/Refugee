@@ -265,14 +265,30 @@ fn unit_float(h: u32) -> f32 {
     h as f32 / u32::MAX as f32
 }
 
+thread_local! {
+    /// Set when a field reads the scene's time (see [`take_time_read`]).
+    static TIME_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether any field read the scene's time on this thread since the last call.
+pub fn take_time_read() -> bool {
+    TIME_READ.replace(false)
+}
+
 /// The value of `f` for element `i` of the context's domain.
 pub fn eval(f: &F, ctx: &Ctx, i: usize) -> Val {
     match f {
         F::Const(v) => *v,
         F::Index => Val::F(i as f32),
         F::Position => Val::V(ctx.positions.and_then(|p| p.get(i)).copied().unwrap_or(Vec3::ZERO)),
-        F::Frame => Val::F(ctx.frame),
-        F::Seconds => Val::F(if ctx.fps > 0.0 { ctx.frame / ctx.fps } else { 0.0 }),
+        F::Frame => {
+            TIME_READ.set(true);
+            Val::F(ctx.frame)
+        }
+        F::Seconds => {
+            TIME_READ.set(true);
+            Val::F(if ctx.fps > 0.0 { ctx.frame / ctx.fps } else { 0.0 })
+        }
         F::Attr(name) => Val::F(ctx.attribute(name, i)),
         F::Math { op, a, b, c, clamp } => {
             let mut r = op.apply(eval(a, ctx, i).f(), eval(b, ctx, i).f(), eval(c, ctx, i).f());

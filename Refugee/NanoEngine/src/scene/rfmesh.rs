@@ -17,8 +17,10 @@ use super::mesh::{Mesh, Submesh, Vertex};
 use super::textures::{self, MaterialFactors};
 
 const MAGIC: &[u8; 4] = b"RFMS";
-/// Version 2 adds ten material factors after each submesh's index count; version 1 has none.
-const FORMAT_VERSION: u32 = 2;
+/// Version 2 adds ten material factors after each submesh's index count (version 1 has none); version 3 adds the alpha cutoff
+/// after them (a cut-out surface; 0 for opaque).
+const FORMAT_VERSION: u32 = 3;
+const FORMAT_VERSION_FACTORS: u32 = 2;
 const FORMAT_VERSION_NO_FACTORS: u32 = 1;
 const FACTOR_FLOATS: usize = 10;
 const NO_PARENT: i32 = -1;
@@ -86,10 +88,11 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
         return Err(RfMeshError::Format("bad magic, not an RFMS file".into()));
     }
     let version = r.u32()?;
-    if version != FORMAT_VERSION && version != FORMAT_VERSION_NO_FACTORS {
+    if version != FORMAT_VERSION && version != FORMAT_VERSION_FACTORS && version != FORMAT_VERSION_NO_FACTORS {
         return Err(RfMeshError::Format(format!("unsupported version {version}")));
     }
-    let has_factors = version == FORMAT_VERSION;
+    let has_factors = version >= FORMAT_VERSION_FACTORS;
+    let has_cutoff = version >= FORMAT_VERSION;
     let count = r.u32()? as usize;
 
     let mut nodes: Vec<RfMeshNode> = Vec::new();
@@ -118,7 +121,9 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
             let texture = r.string()?;
             let index_count = r.u32()?;
             let factors = if has_factors { Some(read_factors(&mut r)?) } else { None };
-            submeshes_raw.push((texture, index_count, factors));
+            let cutoff = if has_cutoff { r.f32()? } else { 0.0 };
+            let alpha_mask = (cutoff > 0.0).then(|| (cutoff.clamp(0.0, 1.0) * 1000.0).round() as u16);
+            submeshes_raw.push((texture, index_count, factors, alpha_mask));
         }
 
         let vertex_count = r.u32()? as usize;
@@ -148,8 +153,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<RfMeshNode>, RfMeshError> {
         let mut first = 0u32;
         let submeshes = submeshes_raw
             .into_iter()
-            .map(|(texture, index_count, factors)| {
-                let sub = Submesh { texture, first_index: first, index_count, maps: None, alpha_mask: None, factors };
+            .map(|(texture, index_count, factors, alpha_mask)| {
+                let sub = Submesh { texture, first_index: first, index_count, maps: None, alpha_mask, factors };
                 first = first.saturating_add(index_count);
                 sub
             })
@@ -300,6 +305,7 @@ mod tests {
         for v in FACTORS {
             w.f32(v);
         }
+        w.f32(0.5); // alpha cutoff (version 3)
         w.u32(3);
         let verts = [
             [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0],
@@ -421,6 +427,14 @@ mod tests {
         w.u32(3).u32(0).u32(1).u32(2);
         let nodes = parse(&w.0).expect("a version 1 file");
         assert!(nodes[0].mesh.submeshes[0].factors.is_none());
+    }
+
+    #[test]
+    fn version_3_carries_the_alpha_cutoff() {
+        let mut w = Writer::new(1);
+        triangle(&mut w, "Leaf", NO_PARENT, [0.0; 3], "");
+        let nodes = parse(&w.0).expect("a version 3 file");
+        assert_eq!(nodes[0].mesh.submeshes[0].alpha_mask, Some(500));
     }
 
     #[test]

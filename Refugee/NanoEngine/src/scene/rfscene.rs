@@ -132,6 +132,8 @@ pub struct SceneSettings {
     /// The sky system's settings, when the scene uses it (`None`: the scene is lit by its own lamps only). The loader makes
     /// nothing from them: the caller makes the [`Sky`](crate::Sky), applies it to the graph and draws it.
     pub sky: Option<SceneSky>,
+    /// The colour grade the scene asks for (split toning, contrast, vignette), when it says.
+    pub grade: Option<crate::post::ColorGrade>,
 }
 
 /// Where a geometry nodes group's input gets its value: fixed, or one number per frame (keyed in Blender).
@@ -174,6 +176,8 @@ pub struct SceneNode {
     pub curve: Option<CurveBinding>,
     /// The name of each submesh's material, for a mesh whose materials have keyed emission (see geonodes `strengths`).
     pub materials: Option<Vec<String>>,
+    /// The object's game properties (its Blender custom properties named `rf_*`, without the prefix), for the game to read.
+    pub props: Option<serde_json::Map<String, Value>>,
 }
 
 /// One animated node's samples: `CHANNELS` values per frame.
@@ -379,7 +383,22 @@ fn parse_settings(value: &Value) -> Result<SceneSettings, SceneFileError> {
     }
     let tonemap = value["tonemap"]["transform"].as_str().map(|t| (t.to_string(), value["tonemap"]["exposure"].as_f64().unwrap_or(0.0) as f32));
     let sky = field(value, "sky").map(parse_sky).transpose()?;
-    Ok(SceneSettings { post, environment: value["environment"].as_str().map(str::to_string), tonemap, sky })
+    let grade = field(value, "grade").map(|g| {
+        let num = |k: &str, d: f32| g[k].as_f64().map_or(d, |v| v as f32);
+        let rgb = |k: &str| {
+            let a = g[k].as_array();
+            let at = |i: usize| a.and_then(|a| a.get(i)).and_then(Value::as_f64).map_or(1.0, |v| v as f32);
+            [at(0), at(1), at(2)]
+        };
+        crate::post::ColorGrade {
+            saturation: num("saturation", 1.0),
+            contrast: num("contrast", 1.0),
+            shadows: rgb("shadows"),
+            highlights: rgb("highlights"),
+            vignette: num("vignette", 0.0),
+        }
+    });
+    Ok(SceneSettings { post, environment: value["environment"].as_str().map(str::to_string), tonemap, sky, grade })
 }
 
 /// The `sky` block of the settings. A value it does not have keeps the sky's default.
@@ -440,7 +459,12 @@ fn parse_sky(value: &Value) -> Result<SceneSky, SceneFileError> {
                 "cirrus" => CloudLayer::cirrus(),
                 other => return Err(bad(format!("unknown cloud type {other:?}"))),
             };
-            s.cloud_layers.push(cloud.with_coverage(float(layer, "coverage", cloud.coverage)));
+            let mut cloud = cloud.with_coverage(float(layer, "coverage", cloud.coverage));
+            cloud.density *= float(layer, "density_scale", 1.0);
+            let height = float(layer, "height_scale", 1.0);
+            cloud.base *= height;
+            cloud.top *= height;
+            s.cloud_layers.push(cloud);
         }
     }
     Ok(SceneSky { settings: s, ambient: float(value, "ambient", 1.0) })
@@ -490,6 +514,7 @@ pub fn parse_scene_json(bytes: &[u8]) -> Result<SceneFile, SceneFileError> {
             geonodes: field(raw, "geonodes").map(parse_geo_binding).transpose()?,
             curve: field(raw, "curve").map(parse_curve_binding).transpose()?,
             materials: field(raw, "materials").and_then(|m| m.as_array()).map(|a| a.iter().map(|v| v.as_str().unwrap_or("").to_string()).collect()),
+            props: raw["props"].as_object().cloned(),
         });
     }
     let camera = doc["camera"].as_u64().ok_or_else(|| bad("no camera index"))? as usize;
@@ -601,10 +626,32 @@ struct GeoItem {
     node: NodeId,
     name: String,
     kind: GeoKind,
-    /// The frame the node's mesh was last evaluated for.
+    /// The frame the node's mesh was last brought up to.
     frame: Option<i32>,
+    /// What the node's mesh was made from.
+    built: Option<GeoBuilt>,
     /// The last problem reported for this node (a graph that cannot be evaluated is reported once).
     problem: Option<String>,
+}
+
+/// What a node's mesh was last made from, to tell whether making it again would give anything else.
+struct GeoBuilt {
+    inputs: HashMap<String, InputValue>,
+    frame: i32,
+    min_half: f32,
+    narrowest: f32,
+    time_used: bool,
+    /// Each material of the mesh, with its keyed strength.
+    strengths: Vec<(String, Option<f32>)>,
+}
+
+impl GeoBuilt {
+    fn same_as(&self, library: &geonodes::Library, inputs: &HashMap<String, InputValue>, frame: i32, min_half: f32) -> bool {
+        (!self.time_used || self.frame == frame)
+            && (self.min_half == min_half || (self.min_half <= self.narrowest && min_half <= self.narrowest))
+            && self.inputs == *inputs
+            && self.strengths.iter().all(|(name, strength)| library.strength_at(name, frame) == *strength)
+    }
 }
 
 /// A group input's value from the file's JSON.
@@ -736,7 +783,7 @@ pub fn instantiate(scene: &mut SceneGraph, folder: impl AsRef<Path>, file: &Scen
             }
         }
         let frames = file.animation.as_ref().map(|a| a.frame_count).unwrap_or((file.frame_end - file.frame_start + 1).max(1) as u32);
-        let items = bindings.into_iter().map(|(node, name, kind)| GeoItem { node, name, kind, frame: None, problem: None }).collect();
+        let items = bindings.into_iter().map(|(node, name, kind)| GeoItem { node, name, kind, frame: None, built: None, problem: None }).collect();
         Some(GeoState { library: Rc::new(library), items, retired: Vec::new(), fps: file.fps, frame_start: file.frame_start, frames, reported: false })
     };
     let camera = camera.ok_or_else(|| bad("the scene camera was not made"))?;
@@ -769,6 +816,8 @@ fn light_component(light: &LightInfo) -> LightComponent {
 /// caller to report.
 pub fn apply_post_settings(post: &mut PostStack, settings: &SceneSettings) -> Vec<String> {
     let mut problems = Vec::new();
+    // The scene owns its look: one without a grade is shown ungraded (nothing carries over from the scene before).
+    post.set_grade(settings.grade.unwrap_or_default());
     for item in &settings.post {
         let Some(index) = post.effects().iter().position(|(name, _)| *name == item.effect) else {
             problems.push(format!("no post effect named {:?}", item.effect));
@@ -946,13 +995,14 @@ impl SceneInstance {
                     GeoInputSource::Keyed { .. } => None,
                 }
             };
-            let made: Result<Mesh, String> = match &item.kind {
+            // What this frame's mesh is made from: a graph's inputs, or how far a curve is drawn.
+            let mut inputs = HashMap::new();
+            match &item.kind {
                 GeoKind::Curve(curve) => {
-                    let evaluated = geonodes::evaluate_curve(&curve.spec, at(&curve.start).unwrap_or(0.0), at(&curve.end).unwrap_or(1.0), min_half);
-                    Ok(geonodes::to_mesh(&evaluated, &library, &item.name, frame))
+                    inputs.insert("start".to_string(), InputValue::Float(at(&curve.start).unwrap_or(0.0)));
+                    inputs.insert("end".to_string(), InputValue::Float(at(&curve.end).unwrap_or(1.0)));
                 }
                 GeoKind::Graph(binding) => {
-                    let mut inputs = HashMap::new();
                     for (id, source) in &binding.inputs {
                         let value = match source {
                             GeoInputSource::Fixed(v) => geo_input_value(v),
@@ -962,8 +1012,29 @@ impl SceneInstance {
                             inputs.insert(id.clone(), value);
                         }
                     }
-                    geonodes::evaluate(&library, &binding.group, &inputs, frame as f32, geo.fps, min_half).map(|e| geonodes::to_mesh(&e, &library, &item.name, frame))
                 }
+                GeoKind::Material { .. } => {}
+            }
+            // The same as the mesh the node has: keep it.
+            if item.built.as_ref().is_some_and(|built| built.same_as(&library, &inputs, frame, min_half)) {
+                continue;
+            }
+            item.built = None;
+            let strengths = |names: &[String]| names.iter().map(|n| (n.clone(), library.strength_at(n, frame))).collect::<Vec<_>>();
+            let made: Result<(Mesh, GeoBuilt), String> = match &item.kind {
+                GeoKind::Curve(curve) => {
+                    let end_of = |key: &str| match inputs.get(key) {
+                        Some(InputValue::Float(x)) => *x,
+                        _ => 0.0,
+                    };
+                    let evaluated = geonodes::evaluate_curve(&curve.spec, end_of("start"), end_of("end"), min_half);
+                    let mesh = geonodes::to_mesh(&evaluated, &library, &item.name, frame);
+                    Ok((mesh, GeoBuilt { frame, min_half, narrowest: evaluated.narrowest, time_used: false, strengths: strengths(&evaluated.materials), inputs }))
+                }
+                GeoKind::Graph(binding) => geonodes::evaluate(&library, &binding.group, &inputs, frame as f32, geo.fps, min_half).map(|e| {
+                    let mesh = geonodes::to_mesh(&e, &library, &item.name, frame);
+                    (mesh, GeoBuilt { frame, min_half, narrowest: e.narrowest, time_used: e.time_used, strengths: strengths(&e.materials), inputs })
+                }),
                 GeoKind::Material { base, names } => {
                     let mut mesh = Mesh { name: base.name.clone(), vertices: base.vertices.clone(), indices: base.indices.clone(), submeshes: base.submeshes.clone() };
                     for (submesh, name) in mesh.submeshes.iter_mut().zip(names) {
@@ -971,10 +1042,10 @@ impl SceneInstance {
                             factors.emissive_strength = strength;
                         }
                     }
-                    Ok(mesh)
+                    Ok((mesh, GeoBuilt { frame, min_half, narrowest: f32::INFINITY, time_used: false, strengths: strengths(names), inputs }))
                 }
             };
-            let mesh = match made {
+            let (mesh, built) = match made {
                 Ok(m) => m,
                 Err(e) => {
                     let message = format!("{}: {e}", item.name);
@@ -986,6 +1057,7 @@ impl SceneInstance {
                 }
             };
             let Some(node) = scene.get_mut(item.node) else { continue };
+            item.built = Some(built);
             if mesh.indices.is_empty() {
                 if let Some(old) = node.static_mesh_mut() {
                     geo.retired.push(old.mesh.clone());
@@ -1006,6 +1078,30 @@ impl SceneInstance {
 
     /// The meshes `update_geometry` replaced since the last call: the renderer should release them
     /// ([`Renderer3d::release_mesh`](crate::render3d::Renderer3d::release_mesh)).
+    /// The graph's node for the file's node called `name` (the first, if several have it).
+    pub fn node_named(&self, name: &str) -> Option<NodeId> {
+        let index = self.file_nodes.iter().position(|n| n.name == name)?;
+        self.nodes.get(index).copied().flatten()
+    }
+
+    /// The graph nodes whose file names start with `prefix`, with those names.
+    pub fn nodes_with_prefix(&self, prefix: &str) -> Vec<(String, NodeId)> {
+        let mut out = Vec::new();
+        for (index, node) in self.file_nodes.iter().enumerate() {
+            if node.name.starts_with(prefix)
+                && let Some(Some(id)) = self.nodes.get(index)
+            {
+                out.push((node.name.clone(), *id));
+            }
+        }
+        out
+    }
+
+    /// The file's custom property `key` (an `rf_*` property, without the prefix) of the node called `name`.
+    pub fn prop_of(&self, name: &str, key: &str) -> Option<&serde_json::Value> {
+        self.file_nodes.iter().find(|n| n.name == name)?.props.as_ref()?.get(key)
+    }
+
     pub fn take_retired(&mut self) -> Vec<Rc<Mesh>> {
         self.geo.as_mut().map(|g| std::mem::take(&mut g.retired)).unwrap_or_default()
     }

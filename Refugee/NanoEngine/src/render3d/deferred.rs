@@ -132,6 +132,7 @@ impl Renderer3d {
     /// draw pass, with the same scene and aspect ratio that the draw pass uses. Does nothing when
     /// the renderer is not deferred.
     pub fn render_gbuffer(&mut self, frame: &PreFrame, scene: &SceneGraph, aspect: f32) -> Result<()> {
+        let _p = crate::profile::both(frame.cmd, if self.deferred { "G-buffer" } else { "forward culling plan" });
         // The forward renderer culls on the GPU too: its plan is made here, and drawn by its passes
         // (FORWARD_GPU_CULL=0 turns that off).
         self.forward_plan = None;
@@ -169,12 +170,21 @@ impl Renderer3d {
             eprintln!("[render3d] the scene has no camera");
             return Ok(());
         };
+        self.skin_drawn = false;
         // The camera nudged by the temporal anti-aliasing's jitter (the lit pass reads the G-buffer back with the same camera).
         let projection = self.jittered(projection, extent);
         let view_proj = projection * view;
         let mut list = DrawList::default();
-        scene.draw_meshes(&mut list);
-        let plan = self.plan_static_draws(cmd, index, &list.items, view_proj)?;
+        {
+            let _p = crate::profile::scope("draw list");
+            scene.draw_meshes(&mut list);
+        }
+        let plan = {
+            let _p = crate::profile::scope("cull plan");
+            self.plan_static_draws(cmd, index, &list.items, view_proj)?
+        };
+        // The motion pass draws the same culled instances, when it comes after this in the frame.
+        self.motion_plan = Some((self.gfx.frame_serial(), plan.clone()));
 
         let color_images: Vec<(vk::Image, vk::ImageAspectFlags)> = colors.iter().map(|&i| (i, vk::ImageAspectFlags::COLOR)).collect();
         let depth_images = [(depth_image, vk::ImageAspectFlags::DEPTH)];
@@ -229,7 +239,10 @@ impl Renderer3d {
         }
 
         // The static meshes, culled and drawn indirectly; then the skinned ones, drawn directly.
-        self.draw_static_plan(cmd, &plan, view_proj)?;
+        {
+            let _p = crate::profile::scope("record draws");
+            self.draw_static_plan(cmd, &plan, view_proj)?;
+        }
         for item in &list.skinned {
             if let Err(e) = self.draw_gbuffer(cmd, index, &item.instance.skinned.mesh, item.world, Some(&*item.instance), view_proj) {
                 eprintln!("[render3d] could not draw '{}' into the G-buffer: {e}", item.instance.skinned.name);
@@ -257,6 +270,11 @@ impl Renderer3d {
                 (vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS, vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE),
                 (vk::PipelineStageFlags2::FRAGMENT_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ),
             );
+        }
+        if self.skin_drawn {
+            // The post chain scatters the light under the skin (post/skin_scatter.rs).
+            let p = projection.to_cols_array_2d();
+            gfx.mark_skin(crate::renderer::SkinFrame { albedo: albedo_view, material: material_view, projection: [p[1][1].abs() * 0.5, p[2][2], p[3][2]] });
         }
         Ok(())
     }
@@ -287,6 +305,7 @@ impl Renderer3d {
             device.cmd_bind_index_buffer(cmd, indices, 0, vk::IndexType::UINT32);
         }
         for (first, count, material) in submeshes {
+            self.skin_drawn |= material.skin;
             let set = self.material_set(&material)?;
             let sets = [set, self.default_env_set, self.default_shadow_set];
             let mut push = push;

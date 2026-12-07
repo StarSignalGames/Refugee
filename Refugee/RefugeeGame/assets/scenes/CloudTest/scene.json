@@ -1,0 +1,296 @@
+{
+  "format": "RFSCENE",
+  "version": 1,
+  "name": "CloudTest",
+  "units": "blender",
+  "fps": 24.0,
+  "frame_start": 1,
+  "frame_end": 2,
+  "camera": 5,
+  "animation": null,
+  "settings": {
+    "post": [
+      {
+        "effect": "Volumetric lighting",
+        "enabled": true,
+        "properties": {}
+      },
+      {
+        "effect": "Temporal anti-aliasing",
+        "enabled": false,
+        "properties": {
+          "Blend": 0.10000000149011612,
+          "Clip width": 1.25,
+          "Jitter scale": 1.0,
+          "Jitter pattern": 0,
+          "Sharpen": 0.25
+        }
+      },
+      {
+        "effect": "Screen-space reflections",
+        "enabled": false,
+        "properties": {
+          "Intensity": 1.0,
+          "Max distance": 40.0,
+          "Thickness": 0.4000000059604645,
+          "Steps": 48,
+          "Roughness cutoff": 0.5
+        }
+      },
+      {
+        "effect": "Bloom",
+        "enabled": false,
+        "properties": {
+          "Threshold": 1.0,
+          "Knee": 0.5,
+          "Intensity": 1.399999976158142,
+          "Tint": [
+            0.30000001192092896,
+            0.6000000238418579,
+            1.0
+          ],
+          "Smoothing": 0.0,
+          "Stability": 0.0
+        }
+      },
+      {
+        "effect": "Motion blur",
+        "enabled": false,
+        "properties": {
+          "Shutter": 0.5
+        }
+      },
+      {
+        "effect": "Depth of field",
+        "enabled": false,
+        "properties": {
+          "Focus distance": 10.0,
+          "F-stop": 2.799999952316284,
+          "Focal length (mm)": 50.0,
+          "Sensor height (mm)": 24.0,
+          "Aperture blades": 0,
+          "Highlight boost": 2.0,
+          "Highlight threshold": 1.0
+        }
+      },
+      {
+        "effect": "Indirect light",
+        "enabled": false,
+        "properties": {
+          "Intensity": 1.0,
+          "Albedo": [
+            0.800000011920929,
+            0.800000011920929,
+            0.800000011920929
+          ],
+          "Reach": 1.0
+        }
+      }
+    ],
+    "environment": null,
+    "tonemap": {
+      "transform": "Standard",
+      "look": "None",
+      "exposure": 0.0
+    },
+    "sky": {
+      "time": 11.5,
+      "day": 100,
+      "day_length": 0.0,
+      "latitude": 38.0,
+      "seed": 6,
+      "sun_intensity": 5.0,
+      "ambient": 1.0,
+      "exposure_bias": 0.0,
+      "aerosol": 0.029999999329447746,
+      "alien": 0.8500000238418579,
+      "alien_hue": 222.0,
+      "stars": 1.0,
+      "cloud_brightness": 1.2000000476837158,
+      "cloud_wind": 8.0,
+      "cloud_wind_direction": 60.0,
+      "cloud_motion_scale": 1.0,
+      "cloud_shadows": true,
+      "second_sun": null,
+      "moon": null,
+      "clouds": [
+        {
+          "type": "cumulus",
+          "coverage": 0.5,
+          "density_scale": 1.0,
+          "height_scale": 0.5
+        }
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "name": "Ground",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Ground.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "props": null,
+      "animated": false
+    },
+    {
+      "name": "Tower0",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Tower0.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "props": null,
+      "animated": false
+    },
+    {
+      "name": "Tower1",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Tower1.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "props": null,
+      "animated": false
+    },
+    {
+      "name": "Tower2",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Tower2.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "props": null,
+      "animated": false
+    },
+    {
+      "name": "Tower3",
+      "type": "mesh",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "Tower3.rfmesh",
+      "skeletal": null,
+      "camera": null,
+      "light": null,
+      "props": null,
+      "animated": false
+    },
+    {
+      "name": "Camera",
+      "type": "camera",
+      "parent": -1,
+      "translation": [
+        0.0,
+        0.0,
+        4.0
+      ],
+      "rotation": [
+        0.8191519975662231,
+        0.0,
+        0.0,
+        0.5735765099525452
+      ],
+      "scale": [
+        1.0,
+        0.9999999403953552,
+        0.9999999403953552
+      ],
+      "mesh": null,
+      "skeletal": null,
+      "camera": {
+        "fov_y_deg": 39.76070472928529,
+        "lens_mm": 28.0,
+        "sensor_mm": 36.0,
+        "near": 0.10000000149011612,
+        "far": 9000.0
+      },
+      "light": null,
+      "props": null,
+      "animated": false
+    }
+  ]
+}

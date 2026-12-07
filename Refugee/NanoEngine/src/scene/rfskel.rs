@@ -17,8 +17,10 @@ use super::skeletal::{AnimationClip, Bone, BonePose, SkeletalMeshComponent, Skin
 use super::textures::{self, MaterialFactors};
 
 const MAGIC: &[u8; 4] = b"RFSK";
-/// Version 2 adds ten material factors after each submesh's index count (as .rfmesh); version 1 has none.
-const FORMAT_VERSION: u32 = 2;
+/// Version 2 adds ten material factors after each submesh's index count (as .rfmesh), version 3 the alpha cutoff of a cut-out
+/// after them (0: opaque); version 1 has neither.
+const FORMAT_VERSION: u32 = 3;
+const FORMAT_VERSION_NO_CUTOUT: u32 = 2;
 const FORMAT_VERSION_NO_FACTORS: u32 = 1;
 const NO_PARENT: i32 = -1;
 /// Bytes per vertex: 8 f32 (position, normal, uv), 4 u16 joints, 4 f32 weights.
@@ -123,7 +125,7 @@ fn parse_parts(bytes: &[u8]) -> Result<(Header, Mesh, Rest), RfSkelError> {
         return Err(bad("bad magic, not an RFSK file"));
     }
     let version = r.u32()?;
-    if version != FORMAT_VERSION && version != FORMAT_VERSION_NO_FACTORS {
+    if !(FORMAT_VERSION_NO_FACTORS..=FORMAT_VERSION).contains(&version) {
         return Err(bad(format!("unsupported version {version}")));
     }
     let name = r.string()?;
@@ -159,7 +161,7 @@ fn parse_parts(bytes: &[u8]) -> Result<(Header, Mesh, Rest), RfSkelError> {
         let texture = r.string()?;
         let index_count = r.u32()?;
         // base colour rgba, emission rgb, emission strength, metallic, roughness.
-        let factors = if version == FORMAT_VERSION {
+        let factors = if version >= FORMAT_VERSION_NO_CUTOUT {
             let mut f = [0.0f32; 10];
             for value in &mut f {
                 *value = r.f32()?;
@@ -175,7 +177,9 @@ fn parse_parts(bytes: &[u8]) -> Result<(Header, Mesh, Rest), RfSkelError> {
         } else {
             None
         };
-        submeshes.push(Submesh { texture, first_index: first, index_count, maps: None, alpha_mask: None, factors });
+        let cutoff = if version >= FORMAT_VERSION { r.f32()? } else { 0.0 };
+        let alpha_mask = (cutoff > 0.0).then(|| (cutoff.min(1.0) * 1000.0).round() as u16);
+        submeshes.push(Submesh { texture, first_index: first, index_count, maps: None, alpha_mask, factors });
         first = first.saturating_add(index_count);
     }
 
@@ -347,7 +351,7 @@ mod tests {
         w.0.extend_from_slice(MAGIC);
         w.u32(FORMAT_VERSION).string("Thing").f32s(&IDENTITY);
         w.u32(1).string("root").i32(NO_PARENT).f32s(&IDENTITY).f32s(&REST);
-        w.u32(1).string("skin.png").u32(3).f32s(&[0.5, 0.4, 0.3, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.7]);
+        w.u32(1).string("skin.png").u32(3).f32s(&[0.5, 0.4, 0.3, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.7]).f32s(&[0.5]);
         w.u32(3);
         for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
             w.f32s(&p).f32s(&[0.0, 0.0, 1.0, 0.0, 0.0]).u16s(&[0, 0, 0, 0]).f32s(&[1.0, 0.0, 0.0, 0.0]);
@@ -363,6 +367,7 @@ mod tests {
         assert_eq!(skel.name, "Thing");
         assert_eq!(skel.skinned.skeleton.bones.len(), 1);
         assert_eq!(skel.skinned.mesh.submeshes[0].factors.as_ref().map(|f| f.roughness), Some(0.7));
+        assert_eq!(skel.skinned.mesh.submeshes[0].alpha_mask, Some(500));
         assert_eq!(skel.skinned.mesh.vertices.len(), 3);
         assert_eq!(skel.skinned.clips[0].name, "Spin");
         assert_eq!(skel.skinned.clips[0].frame_count, 2);
@@ -384,7 +389,7 @@ mod tests {
     fn rejects_a_joint_outside_the_skeleton() {
         let mut bytes = file();
         // The first vertex's first joint sits after the header, bone and submesh records.
-        let first_vertex = 4 + 4 + (4 + 5) + 64 + 4 + (4 + 4) + 4 + 64 + 40 + 4 + (4 + 8) + 4 + 40 + 4;
+        let first_vertex = 4 + 4 + (4 + 5) + 64 + 4 + (4 + 4) + 4 + 64 + 40 + 4 + (4 + 8) + 4 + 40 + 4 + 4;
         bytes[first_vertex + 32] = 9;
         assert!(parse(&bytes).is_err());
     }

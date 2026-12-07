@@ -11,9 +11,11 @@ use nano_engine::scene::{CameraComponent, SceneGraph};
 use nano_engine::{
     AppState, GlobalIllumination, Input, MotionBlur, MouseButton, Music, PlaybackState,
     PreFrame, Renderer3d, RtCamera, ShadowView, SmartDraw, Ssr, StateContext, Taa, Volumetrics,
+    KeyCode,
 };
 
 use super::StateMainMenu;
+use crate::playback::{Keys, Move, Transport, Zoom};
 use crate::ASSETS;
 
 /// The logo scenes, in the order they play, each with its music if it has any. The paths are
@@ -108,10 +110,13 @@ impl LogoScene {
     }
 
     /// Advances the animation by `dt` seconds. `height_px` is the picture's height.
-    fn advance(&mut self, dt: f32, height_px: f32) {
+    fn advance(&mut self, dt: f32, height_px: f32, mut zoom: Option<(&mut Zoom, f32)>) {
         self.time += dt;
         if self.finished() {
             return; // keep the last frame: the animation would loop back to the start
+        }
+        if let Some((zoom, _)) = &mut zoom {
+            zoom.restore(&mut self.graph, self.instance.camera);
         }
         let view = self.camera(1.0).map(|(v, ..)| GeoView {
             eye: v.position,
@@ -130,7 +135,15 @@ impl LogoScene {
                 renderer.release_mesh(mesh);
             }
         }
-        self.graph.update(dt);
+        if let Some((zoom, aspect)) = zoom {
+            zoom.apply(&mut self.graph, self.instance.camera, aspect);
+        }
+        self.graph.update(dt.max(0.0));
+    }
+
+    /// A previewed logo's last moment: it is held there (past it the animation would loop).
+    fn end(&self) -> f32 {
+        self.instance.duration() - LAST_FRAME - 0.001
     }
 }
 
@@ -139,14 +152,17 @@ pub(super) struct PostBefore {
     enabled: Vec<bool>,
     tone_curve: ToneCurve,
     exposure: f32,
+    grade: nano_engine::post::ColorGrade,
 }
 
 impl PostBefore {
     pub(super) fn of(post: &PostStack) -> Self {
         Self {
-            enabled: post.effects().iter().map(|&(_, on)| on).collect(),
+            // The clouds switch themselves off while the sky has none, so their flag is not the user's choice: always on.
+            enabled: post.effects().iter().map(|&(name, on)| on || name.to_lowercase().contains("cloud")).collect(),
             tone_curve: post.tone_curve(),
             exposure: post.exposure(),
+            grade: post.grade(),
         }
     }
 
@@ -156,6 +172,7 @@ impl PostBefore {
         }
         post.set_tone_curve(self.tone_curve);
         post.set_exposure(self.exposure);
+        post.set_grade(self.grade);
     }
 }
 
@@ -172,6 +189,8 @@ pub struct StateLogo {
     size: (f32, f32),
     /// How long the last frame took, for the motion blur.
     frame_seconds: f32,
+    /// Set when previewed (the Cine Viewer): which scene, its name, and the viewing controls.
+    viewer: Option<(usize, &'static str, Transport)>,
 }
 
 impl StateLogo {
@@ -185,7 +204,13 @@ impl StateLogo {
             jitter: [0.0, 0.0],
             size: (1280.0, 720.0),
             frame_seconds: 1.0 / 60.0,
+            viewer: None,
         }
+    }
+
+    /// One of the logos (0: the company's, 1: NanoEngine's) with viewing controls (see [`Transport`]); Escape leaves it.
+    pub fn preview(index: usize, title: &'static str) -> Self {
+        Self { viewer: Some((index, title, Transport::default())), ..Self::new() }
     }
 
     fn aspect(&self) -> f32 {
@@ -200,7 +225,15 @@ impl AppState for StateLogo {
         }
         self.loaded = true;
         // Both are loaded up front. One that fails to load is left out.
-        for (name, music) in SCENES {
+        let only = self.viewer.as_ref().map(|v| v.0);
+        if let Some((_, _, transport)) = &mut self.viewer {
+            ctx.stop_music();
+            transport.load_font(ctx.graphics());
+        }
+        for (index, (name, music)) in SCENES.into_iter().enumerate() {
+            if only.is_some_and(|wanted| wanted != index) {
+                continue;
+            }
             let folder = Path::new(ASSETS).join(name);
             match LogoScene::load(&folder) {
                 Ok(mut scene) => {
@@ -222,11 +255,37 @@ impl AppState for StateLogo {
 
     fn on_update(&mut self, ctx: &mut StateContext, input: &Input) {
         let height = self.size.1;
+        let aspect = self.aspect();
         self.frame_seconds = input.delta_time().max(1e-4);
+        if let Some((_, _, transport)) = &mut self.viewer {
+            if input.key_down(KeyCode::Escape) {
+                self.scenes.clear();
+            }
+            match self.scenes.first_mut() {
+                Some(scene) if scene.renderer.is_some() => {
+                    let end = scene.end();
+                    let movement =
+                        transport.update(Keys::of(input), scene.time, end, input.delta_time(), scene.music.as_ref());
+                    let target = match movement {
+                        Move::Play => (scene.time + scene.step(input.delta_time())).min(end),
+                        Move::Hold => scene.time,
+                        Move::Jump(time) => time,
+                    };
+                    scene.advance(target - scene.time, height, Some((&mut transport.zoom, aspect)));
+                }
+                Some(_) => {} // not drawable yet
+                None if self.post_restored && !self.pushed_menu => {
+                    self.pushed_menu = true; // (here: gone, back to the list)
+                    ctx.pop();
+                }
+                None => {}
+            }
+            return;
+        }
         if let Some(scene) = self.scenes.first_mut() {
             // The clock starts once the scene can be drawn.
             if scene.renderer.is_some() {
-                scene.advance(scene.step(input.delta_time()), height);
+                scene.advance(scene.step(input.delta_time()), height, None);
             }
             let skipped = input.mouse_pressed(MouseButton::Left);
             if skipped || scene.finished() {
@@ -291,6 +350,9 @@ impl AppState for StateLogo {
             blur.far = lens.far;
         }
         if let Some(taa) = post.get_mut::<Taa>() {
+            if self.viewer.as_ref().is_some_and(|(_, _, t)| t.zoom.switched()) {
+                taa.reset();
+            }
             self.jitter = taa.next_jitter();
         }
         let sun = scene.renderer.as_ref().and_then(|r| r.sun_volume(&scene.graph));
@@ -334,6 +396,12 @@ impl AppState for StateLogo {
         }
         if let Err(error) = renderer.update_directional_shadows(frame, &scene.graph, &view, true) {
             eprintln!("[logo] the sun's shadows could not be drawn: {error}");
+        }
+    }
+
+    fn on_overlay(&mut self, _ctx: &mut StateContext, sd: &mut SmartDraw) {
+        if let (Some((_, title, transport)), Some(scene)) = (&self.viewer, self.scenes.first()) {
+            transport.draw(sd, title, scene.time, scene.end());
         }
     }
 

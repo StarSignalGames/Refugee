@@ -9,7 +9,7 @@ import bpy
 from mathutils import Vector
 
 from . import skeletal as sk
-from .collect import _KEY_DECIMALS, _corner_normals, _matrix_row_major, _store_path, _texture_path, material_factors
+from .collect import _KEY_DECIMALS, _corner_normals, _matrix_row_major, _store_path, _texture_path, engine_uv, material_alpha_cutoff, material_factors
 
 
 def is_skinned(obj):
@@ -113,7 +113,7 @@ def _collect_mesh(context, armature, bone_index, output_dir, warnings, data):
                     nonlocal unweighted
                     loop = mesh.loops[loop_index]
                     normal = normals[loop_index]
-                    uv = tuple(uv_layer[loop_index].uv) if uv_layer else (0.0, 0.0)
+                    uv = engine_uv(uv_layer[loop_index].uv) if uv_layer else (0.0, 0.0)
                     key = (
                         object_index,
                         loop.vertex_index,
@@ -142,14 +142,14 @@ def _collect_mesh(context, armature, bone_index, output_dir, warnings, data):
                     key = material.name if material is not None else ""
                     if key not in per_material:
                         texture = _store_path(_texture_path(material, warnings), output_dir) if material else ""
-                        per_material[key] = (texture, [], material_factors(material))
+                        per_material[key] = (texture, [], material_factors(material), material_alpha_cutoff(material))
                     per_material[key][1].extend(vertex(i) for i in tri.loops)
                 if unweighted:
                     warnings.append(f"{obj.name!r}: {unweighted} vertices have no bone weights (bound to the first bone)")
             finally:
                 evaluated.to_mesh_clear()
-        for texture, indices, factors in per_material.values():
-            data.submeshes.append(sk.Submesh(texture, len(indices), factors))
+        for texture, indices, factors, cutoff in per_material.values():
+            data.submeshes.append(sk.Submesh(texture, len(indices), factors, cutoff))
             data.indices.extend(indices)
     finally:
         armature.data.pose_position = saved_position

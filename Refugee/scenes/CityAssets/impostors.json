@@ -1,0 +1,276 @@
+{
+ "cols": 5,
+ "rows": 6,
+ "cells": [
+  {
+   "design": "Needle",
+   "yaw": 0,
+   "col": 0,
+   "row": 5,
+   "width": 96.9000015258789,
+   "height": 193.8000030517578,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Twisted",
+   "yaw": 0,
+   "col": 1,
+   "row": 5,
+   "width": 72.11399841308594,
+   "height": 144.22799682617188,
+   "offset_x": -0.1802349090576172
+  },
+  {
+   "design": "Sail",
+   "yaw": 0,
+   "col": 2,
+   "row": 5,
+   "width": 61.20000076293945,
+   "height": 122.39999389648438,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Mushroom",
+   "yaw": 0,
+   "col": 3,
+   "row": 5,
+   "width": 49.91999816894531,
+   "height": 99.83999633789062,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Stepped",
+   "yaw": 0,
+   "col": 4,
+   "row": 5,
+   "width": 50.48999786376953,
+   "height": 100.97999572753906,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Twins",
+   "yaw": 0,
+   "col": 0,
+   "row": 4,
+   "width": 81.5999984741211,
+   "height": 163.1999969482422,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Halo",
+   "yaw": 0,
+   "col": 1,
+   "row": 4,
+   "width": 81.5999984741211,
+   "height": 163.1999969482422,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Slab",
+   "yaw": 0,
+   "col": 2,
+   "row": 4,
+   "width": 87.72000122070312,
+   "height": 175.44000244140625,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Cluster",
+   "yaw": 0,
+   "col": 3,
+   "row": 4,
+   "width": 73.44000244140625,
+   "height": 146.8800048828125,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Antenna",
+   "yaw": 0,
+   "col": 4,
+   "row": 4,
+   "width": 109.6500015258789,
+   "height": 219.3000030517578,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Terraced",
+   "yaw": 0,
+   "col": 0,
+   "row": 3,
+   "width": 62.400001525878906,
+   "height": 124.80000305175781,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Helix",
+   "yaw": 0,
+   "col": 1,
+   "row": 3,
+   "width": 81.5999984741211,
+   "height": 163.1999969482422,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Hourglass",
+   "yaw": 0,
+   "col": 2,
+   "row": 3,
+   "width": 83.6791763305664,
+   "height": 167.3583526611328,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Triad",
+   "yaw": 0,
+   "col": 3,
+   "row": 3,
+   "width": 81.5999984741211,
+   "height": 163.1999969482422,
+   "offset_x": 0.6500000953674316
+  },
+  {
+   "design": "Arch",
+   "yaw": 0,
+   "col": 4,
+   "row": 3,
+   "width": 84.1500015258789,
+   "height": 168.3000030517578,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Crystal",
+   "yaw": 0,
+   "col": 0,
+   "row": 2,
+   "width": 76.5,
+   "height": 153.0,
+   "offset_x": 0.5
+  },
+  {
+   "design": "Pods",
+   "yaw": 0,
+   "col": 1,
+   "row": 2,
+   "width": 84.65999603271484,
+   "height": 169.3199920654297,
+   "offset_x": -0.24514389038085938
+  },
+  {
+   "design": "Slab",
+   "yaw": 90,
+   "col": 2,
+   "row": 2,
+   "width": 87.72000122070312,
+   "height": 175.44000244140625,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Twins",
+   "yaw": 90,
+   "col": 3,
+   "row": 2,
+   "width": 81.5999984741211,
+   "height": 163.1999969482422,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Cluster",
+   "yaw": 90,
+   "col": 4,
+   "row": 2,
+   "width": 73.44000244140625,
+   "height": 146.8800048828125,
+   "offset_x": 0.0
+  },
+  {
+   "design": "GrandDome",
+   "yaw": 0,
+   "col": 0,
+   "row": 1,
+   "width": 198.63999938964844,
+   "height": 397.2799987792969,
+   "offset_x": -7.5
+  },
+  {
+   "design": "Blade",
+   "yaw": 0,
+   "col": 1,
+   "row": 1,
+   "width": 96.94407653808594,
+   "height": 193.88815307617188,
+   "offset_x": 4.411857604980469
+  },
+  {
+   "design": "Blade",
+   "yaw": 90,
+   "col": 2,
+   "row": 1,
+   "width": 96.94407653808594,
+   "height": 193.88815307617188,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Crescent",
+   "yaw": 0,
+   "col": 3,
+   "row": 1,
+   "width": 147.67999267578125,
+   "height": 295.3599853515625,
+   "offset_x": 0.0
+  },
+  {
+   "design": "GardenHill",
+   "yaw": 0,
+   "col": 4,
+   "row": 1,
+   "width": 112.31999206542969,
+   "height": 224.63998413085938,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Hall",
+   "yaw": 0,
+   "col": 0,
+   "row": 0,
+   "width": 125.8399887084961,
+   "height": 251.6799774169922,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Fins",
+   "yaw": 0,
+   "col": 1,
+   "row": 0,
+   "width": 81.5999984741211,
+   "height": 163.1999969482422,
+   "offset_x": 1.1000003814697266
+  },
+  {
+   "design": "Platform",
+   "yaw": 0,
+   "col": 2,
+   "row": 0,
+   "width": 93.5999984741211,
+   "height": 187.1999969482422,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Orbs",
+   "yaw": 0,
+   "col": 3,
+   "row": 0,
+   "width": 76.5,
+   "height": 153.0,
+   "offset_x": 0.0
+  },
+  {
+   "design": "Lattice",
+   "yaw": 0,
+   "col": 4,
+   "row": 0,
+   "width": 137.6999969482422,
+   "height": 275.3999938964844,
+   "offset_x": 1.7401809692382812
+  }
+ ]
+}

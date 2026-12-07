@@ -15,10 +15,11 @@ use gpu_allocator::vulkan::Allocation;
 use winit::window::Window;
 
 use crate::Screenshot;
-use crate::post::{Bloom, Clouds, DepthOfField, GlobalIllumination, HDR_FORMAT, MotionBlur, PostStack, RayTracing, Ssr, Taa, Volumetrics};
+use crate::post::{SkinScattering, Bloom, Clouds, DepthOfField, GlobalIllumination, HDR_FORMAT, MotionBlur, PostStack, RayTracing, Ssr, Taa, Volumetrics};
 use context::VulkanContext;
 use swapchain::{COLOR_RANGE, Swapchain};
 
+pub(crate) use graphics::SkinFrame;
 pub use graphics::Graphics;
 pub use smartdraw::{Color, DrawStats, Rect, SmartDraw};
 pub use cubemap::TexCube;
@@ -145,9 +146,18 @@ impl Renderer {
         let render_finished = create_semaphores(&ctx.device, swapchain.images.len())?;
         let swapchain_format = swapchain.format;
         let gfx = (*ctx.gpu).clone();
+        // The profiler's timestamp queries (used only while it is on: see profile.rs).
+        unsafe {
+            let props = ctx.instance.get_physical_device_properties(ctx.physical_device);
+            let families = ctx.instance.get_physical_device_queue_family_properties(ctx.physical_device);
+            let bits = families.get(ctx.queue_family as usize).map_or(0, |f| f.timestamp_valid_bits);
+            crate::profile::gpu_init(&ctx.device, props.limits.timestamp_period, bits, FRAMES_IN_FLIGHT);
+        }
         let mut post = PostStack::new(&gfx, swapchain_format)?;
         // Bloom is there from the start, off: the scenes look the same until an app switches it on.
-        // The indirect light runs first: the later effects work on the picture with it in.
+        // Light scattering under skin comes first, on the lit surfaces alone (it does nothing in frames with no skin).
+        post.add(&gfx, SkinScattering::new)?;
+        // The indirect light runs next: the later effects work on the picture with it in.
         post.add(&gfx, |setup| GlobalIllumination::new(setup, false))?;
         // Ray tracing runs over the picture with the indirect light in, and is on only when the scene
         // has ray traced nodes (and the GPU can ray trace).
@@ -347,8 +357,13 @@ impl Renderer {
         let frame = self.frames[self.frame_index];
         let device = &self.ctx.device;
 
-        unsafe { device.wait_for_fences(&[frame.in_flight], true, u64::MAX)? };
+        {
+            // Time spent here is the CPU waiting for the GPU: the frame is GPU-bound.
+            let _p = crate::profile::scope("wait for GPU");
+            unsafe { device.wait_for_fences(&[frame.in_flight], true, u64::MAX)? };
+        }
 
+        let acquire_scope = crate::profile::scope("acquire image");
         let acquired = unsafe {
             self.swapchain_loader.acquire_next_image(
                 self.swapchain.handle,
@@ -368,6 +383,7 @@ impl Renderer {
             }
             Err(e) => return Err(e.into()),
         };
+        drop(acquire_scope);
         let image = self.swapchain.images[image_index as usize];
         let view = self.swapchain.views[image_index as usize];
         let render_finished = self.render_finished[image_index as usize];
@@ -381,6 +397,7 @@ impl Renderer {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
+            crate::profile::gpu_frame_begin(cmd, self.frame_index);
 
             let pre = PreFrame {
                 cmd,
@@ -390,7 +407,10 @@ impl Renderer {
                 color_format: HDR_FORMAT,
                 motion: self.post.motion_targets(self.frame_index),
             };
-            hook(FrameStage::Pre(&pre));
+            {
+                let _p = crate::profile::both(cmd, "pre-draw");
+                hook(FrameStage::Pre(&pre));
+            }
 
             image_barrier(
                 device,
@@ -433,6 +453,7 @@ impl Renderer {
                 .layer_count(1)
                 .color_attachments(&color_attachments)
                 .depth_attachment(&depth_attachment);
+            let draw_scope = crate::profile::both(cmd, "scene draw");
             device.cmd_begin_rendering(cmd, &rendering_info);
             hook(FrameStage::Draw(FrameInfo {
                 cmd,
@@ -440,13 +461,17 @@ impl Renderer {
                 frame_index: self.frame_index,
             }));
             device.cmd_end_rendering(cmd);
+            drop(draw_scope);
             // The scene's depth, for the post processes that read it (depth of field).
             depth_to_read(device, cmd, depth.image);
 
             // The post processes take the scene to the screen; then the overlay (the UI) is drawn on top.
             let gfx = (*self.ctx.gpu).clone();
             let depth_view = depth.view;
-            self.post.run(&gfx, cmd, self.frame_index, view, depth_view)?;
+            {
+                let _p = crate::profile::both(cmd, "post processing");
+                self.post.run(&gfx, cmd, self.frame_index, view, depth_view)?;
+            }
             image_barrier(
                 device,
                 cmd,
@@ -467,6 +492,7 @@ impl Renderer {
                 .render_area(vk::Rect2D { offset: vk::Offset2D::default(), extent: self.swapchain.extent })
                 .layer_count(1)
                 .color_attachments(&overlay_attachments);
+            let overlay_scope = crate::profile::both(cmd, "overlay");
             device.cmd_begin_rendering(cmd, &overlay_info);
             hook(FrameStage::Overlay(FrameInfo {
                 cmd,
@@ -474,6 +500,7 @@ impl Renderer {
                 frame_index: self.frame_index,
             }));
             device.cmd_end_rendering(cmd);
+            drop(overlay_scope);
 
             if capturing {
                 // Copy the finished picture into the readback buffer on its way to the screen.
@@ -529,7 +556,9 @@ impl Renderer {
                     (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
                 );
             }
+            crate::profile::gpu_frame_end(cmd);
             device.end_command_buffer(cmd)?;
+            let _submit_scope = crate::profile::scope("submit + present");
 
             let waits = [vk::SemaphoreSubmitInfo::default()
                 .semaphore(frame.image_available)
@@ -602,6 +631,7 @@ impl Drop for Renderer {
         let device = &self.ctx.device;
         unsafe {
             let _ = device.device_wait_idle();
+            crate::profile::gpu_shutdown();
             for f in &self.frames {
                 device.destroy_semaphore(f.image_available, None);
                 device.destroy_fence(f.in_flight, None);

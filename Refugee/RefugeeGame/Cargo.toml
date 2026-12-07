@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 nano_engine = { path = "../NanoEngine" }
+rapier3d = { version = "0.36.1", default-features = false, features = ["f32", "dim3", "std"] }

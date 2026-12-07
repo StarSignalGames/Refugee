@@ -1,0 +1,141 @@
+[engine] RefugeeEngine v0.1.0
+[engine] starting "Refugee Lab"
+[engine] window created: 1280x720 (Windowed)
+[vulkan] GPU: AMD Radeon RX 7700 XT (Vulkan 1.4.359)
+[vulkan] ray tracing: available
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+Validation Error: [ VUID-VkShaderModuleCreateInfo-pCode-08740 ] | MessageID = 0x6e224e9
+vkCreateShaderModule(): SPIR-V Capability Int64 was declared, but one of the following requirements must be met (VkPhysicalDeviceFeatures::shaderInt64).
+The Vulkan spec states: If pCode is a pointer to SPIR-V code, and pCode declares any of the capabilities listed in the SPIR-V Environment appendix, one of the corresponding requirements must be satisfied (https://docs.vulkan.org/spec/latest/chapters/shaders.html#VUID-VkShaderModuleCreateInfo-pCode-08740)
+
+[audio] Creative Labs Inc. / Software / OpenAL 1.1
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710 ] | MessageID = 0x63ff8904
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].scratchData.deviceAddress (0x20bf3093c) must be aligned to minAccelerationStructureScratchOffsetAlignment (256).
+The Vulkan spec states: For each element of pInfos, its scratchData.deviceAddress member must be a multiple of VkPhysicalDeviceAccelerationStructurePropertiesKHR::minAccelerationStructureScratchOffsetAlignment (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710)
+Objects: 1
+    [0] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.vertexData.deviceAddress (0x214bf5800) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xce00000000ce, size: 768 bytes, range: [0x214bf5800, 0x214bf5b00) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xce00000000ce
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.indexData.deviceAddress (0x214bf5b00) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xcf00000000cf, size: 144 bytes, range: [0x214bf5b00, 0x214bf5b90) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xcf00000000cf
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710 ] | MessageID = 0x63ff8904
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].scratchData.deviceAddress (0x20bf3133c) must be aligned to minAccelerationStructureScratchOffsetAlignment (256).
+The Vulkan spec states: For each element of pInfos, its scratchData.deviceAddress member must be a multiple of VkPhysicalDeviceAccelerationStructurePropertiesKHR::minAccelerationStructureScratchOffsetAlignment (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710)
+Objects: 1
+    [0] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.vertexData.deviceAddress (0x214bf5b90) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xd400000000d4, size: 768 bytes, range: [0x214bf5b90, 0x214bf5e90) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xd400000000d4
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.indexData.deviceAddress (0x214bf5e90) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xd500000000d5, size: 144 bytes, range: [0x214bf5e90, 0x214bf5f20) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xd500000000d5
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710 ] | MessageID = 0x63ff8904
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].scratchData.deviceAddress (0x20bf31d3c) must be aligned to minAccelerationStructureScratchOffsetAlignment (256).
+The Vulkan spec states: For each element of pInfos, its scratchData.deviceAddress member must be a multiple of VkPhysicalDeviceAccelerationStructurePropertiesKHR::minAccelerationStructureScratchOffsetAlignment (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710)
+Objects: 1
+    [0] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.vertexData.deviceAddress (0x214bf5f20) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xda00000000da, size: 768 bytes, range: [0x214bf5f20, 0x214bf6220) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xda00000000da
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.indexData.deviceAddress (0x214bf6220) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xdb00000000db, size: 144 bytes, range: [0x214bf6220, 0x214bf62b0) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xdb00000000db
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710 ] | MessageID = 0x63ff8904
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].scratchData.deviceAddress (0x20bf3273c) must be aligned to minAccelerationStructureScratchOffsetAlignment (256).
+The Vulkan spec states: For each element of pInfos, its scratchData.deviceAddress member must be a multiple of VkPhysicalDeviceAccelerationStructurePropertiesKHR::minAccelerationStructureScratchOffsetAlignment (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710)
+Objects: 1
+    [0] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.vertexData.deviceAddress (0x214bf62b0) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xe000000000e0, size: 768 bytes, range: [0x214bf62b0, 0x214bf65b0) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xe000000000e0
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673 ] | MessageID = 0x8a7de95d
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].pGeometries[0].geometry.triangles.indexData.deviceAddress (0x214bf65b0) has no buffer(s) associated that are valid.
+The following buffers are missing VK_BUFFER_USAGE_2_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR:
+  VkBuffer 0xe100000000e1, size: 144 bytes, range: [0x214bf65b0, 0x214bf6640) has usage VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT|VK_BUFFER_USAGE_2_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT
+The Vulkan spec states: The buffers from which the buffer device addresses for all of the geometry.triangles.vertexData, geometry.triangles.indexData, geometry.triangles.transformData, geometry.aabbs.data, and geometry.instances.data members of all pInfos[i].pGeometries and pInfos[i].ppGeometries are queried must have been created with the VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR usage flag set (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-geometry-03673)
+Objects: 2
+    [0] VkBuffer 0xe100000000e1
+    [1] VkCommandBuffer 0x20d3886f870
+
+Validation Error: [ VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710 ] | MessageID = 0x63ff8904
+vkCmdBuildAccelerationStructuresKHR(): pInfos[0].scratchData.deviceAddress (0x20bf32d10) must be aligned to minAccelerationStructureScratchOffsetAlignment (256).
+The Vulkan spec states: For each element of pInfos, its scratchData.deviceAddress member must be a multiple of VkPhysicalDeviceAccelerationStructurePropertiesKHR::minAccelerationStructureScratchOffsetAlignment (https://docs.vulkan.org/spec/latest/chapters/accelstructures.html#VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710)
+Objects: 1
+    [0] VkCommandBuffer 0x20d3886f870
+
+[vulkan] swapchain 1280x720, 3 images, B8G8R8A8_SRGB, IMMEDIATE
+[engine] FPS: 839.8 (1.19 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 895.9 (1.12 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 939.5 (1.06 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 857.5 (1.17 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 873.3 (1.15 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 835.7 (1.20 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 821.8 (1.22 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 829.5 (1.21 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 821.4 (1.22 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 866.4 (1.15 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 813.0 (1.23 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 755.7 (1.32 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 766.5 (1.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 791.0 (1.26 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 806.7 (1.24 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 836.9 (1.19 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 804.6 (1.24 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 817.8 (1.22 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 809.4 (1.24 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 786.8 (1.27 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 808.0 (1.24 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 793.6 (1.26 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 769.4 (1.30 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 784.4 (1.27 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 779.5 (1.28 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 723.3 (1.38 ms/frame) | SmartDraw: 78 quads, 4 draw calls
+[engine] FPS: 642.5 (1.56 ms/frame) | SmartDraw: 78 quads, 4 draw calls
